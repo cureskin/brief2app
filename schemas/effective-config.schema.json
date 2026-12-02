@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "effective-config.schema.json",
+  "type": "object",
+  "required": ["config", "provenance", "sources", "conflicts", "warnings", "resolvedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "config": { "type": "object" },
+    "provenance": { "type": "object", "additionalProperties": { "type": "string" } },
+    "sources": { "type": "array", "items": { "type": "object", "required": ["layer", "ref"],
+      "properties": { "layer": { "type": "string" }, "ref": { "type": "string" }, "sha256": { "type": "string" }, "fromCache": { "type": "boolean" } } } },
+    "conflicts": { "type": "array", "items": { "type": "object", "required": ["key", "lockedBy", "attemptedBy"],
+      "properties": { "key": { "type": "string" }, "lockedBy": { "type": "string" }, "attemptedBy": { "type": "string" }, "attemptedValue": {} } } },
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "resolvedAt": { "type": "string", "format": "date-time" }
+  }
+}

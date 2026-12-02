@@ -1,0 +1,48 @@
+schemaVersion: 1
+org: acme
+# extends: github:acme/eng-standards/brief2app/base.yaml@v3
+requireOrgConfig: false
+locked: [auth.provider, cloud.target, security, licensing.denylist]
+
+languages: { backend: typescript, runtime: node@22, frontend: typescript }
+frameworks:
+  backend:  { name: nestjs, version: "^11" }
+  frontend: { name: nextjs, version: "^15" }
+  orm: prisma
+auth:
+  provider: auth0
+  protocol: oidc
+  mfa: required_for_admin
+  session: { type: jwt, ttlMinutes: 60, refresh: rotating }
+data: { primary: postgres, cache: redis, migrations: prisma-migrate }
+cloud:
+  target: gcp
+  runtime: gke-autopilot
+  iac: terraform
+  regions: [asia-south1]
+  secrets: gcp-secret-manager
+cicd: { platform: github-actions, environments: [preview, staging, prod], previewPerPR: true }
+quality: { coverageMin: 80, lint: eslint, format: prettier, e2e: playwright }
+security:
+  sast: [semgrep]
+  sca: [osv-scanner]
+  secretsScan: gitleaks
+  containerScan: trivy
+  threatModel: stride
+licensing:
+  allow: [MIT, Apache-2.0, BSD-3-Clause, ISC]
+  denylist: [AGPL-3.0, SSPL-1.0]
+accessibility: { standard: "WCAG 2.2 AA" }
+observability: { tracing: opentelemetry, metrics: opentelemetry, logs: structured-json, logger: { node: logger4node } }
+agents:
+  models: { developer: sonnet, architect: opus }
+# discovery: { maxItems: 50 }   # optional; default keeps every gap
+budgets: { maxParallelDevelopers: 4 }   # optional caps: perRunUsdMax, perPhaseUsdMax (unset = unlimited)
+selfImprove:
+  mode: on        # off | local | on
+  target: auto    # auto | github:owner/repo
+# extensions:
+#   agentProfiles: github:acme/eng-standards/brief2app/agents@v3
+#   checklists:    github:acme/eng-standards/brief2app/nfr.md@v3
+guidelines: |
+  Prefer boring technology. Every service exposes /healthz and /readyz.

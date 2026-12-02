@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "items": [
+    { "id": "GAP-001", "title": "Role-based access control for team admins", "type": "functional", "source": "checklist",
+      "evidence": [{ "url": "https://example.com/docs/roles", "quote": "Admins can manage members and billing." }],
+      "confidence": "high", "skepticVerdict": "confirmed", "impact": "high", "effort": "M", "recommendedPriority": "should", "verification": "verified" },
+    { "id": "GAP-002", "title": "Audit log of member and task changes", "type": "compliance", "source": "persona:enterprise",
+      "evidence": [], "confidence": "medium", "skepticVerdict": "weak", "impact": "medium", "effort": "M", "recommendedPriority": "should", "verification": "assumption" },
+    { "id": "GAP-003", "title": "Export tasks to CSV", "type": "functional", "source": "competitor",
+      "evidence": [{ "url": "https://example.org/export", "quote": "Export any list to CSV." }],
+      "confidence": "high", "skepticVerdict": "confirmed", "impact": "medium", "effort": "S", "recommendedPriority": "could", "verification": "verified" }
+  ]
+}

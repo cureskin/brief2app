@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "plan.schema.json",
+  "type": "object",
+  "required": ["version", "phases", "costForecastUsd", "assumptions"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "costForecastUsd": { "type": "number", "minimum": 0 },
+    "assumptions": { "type": "array", "items": { "type": "string" } },
+    "openQuestions": { "type": "array", "items": { "type": "string" } },
+    "phases": { "type": "array", "minItems": 1, "items": {
+      "type": "object", "required": ["id", "name", "goal", "scope", "exitCriteria", "deliverables", "tasks", "risks", "previewEnv"], "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^P[0-9]+$" },
+        "name": { "type": "string" }, "goal": { "type": "string" },
+        "scope": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^(FR|NFR)-[0-9]{3}$" } },
+        "exitCriteria": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "deliverables": { "type": "array", "items": { "type": "string" } },
+        "risks": { "type": "array", "items": { "type": "string" } },
+        "previewEnv": { "type": "boolean" },
+        "costForecastUsd": { "type": "number", "minimum": 0 },
+        "tasks": { "type": "array", "minItems": 1, "items": {
+          "type": "object", "required": ["id", "title", "ownerRole", "filesOwned", "dependsOn", "estimateTokens"], "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "pattern": "^T[0-9]+(\\.[0-9]+)?$" },
+            "title": { "type": "string" },
+            "ownerRole": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+            "filesOwned": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "dependsOn": { "type": "array", "items": { "type": "string" } },
+            "estimateTokens": { "type": "integer", "minimum": 0 }
+          } } }
+      } } }
+  }
+}

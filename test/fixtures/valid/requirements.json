@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "summary": "Team Tasks lets small teams track tasks with assignees and due dates, with a paid monthly subscription.",
+  "requirements": [
+    { "id": "FR-001", "title": "Sign up and create a team", "type": "functional", "priority": "must", "acceptance": ["A new user can sign up with email and create a team"], "origin": "brief" },
+    { "id": "FR-002", "title": "Task CRUD with assignee and due date", "type": "functional", "priority": "must", "acceptance": ["Members can create, edit, complete and delete tasks"], "origin": "brief" },
+    { "id": "FR-003", "title": "Email on assignment", "type": "functional", "priority": "must", "acceptance": ["Assignee receives an email within 1 minute"], "origin": "brief" },
+    { "id": "FR-004", "title": "Team admin roles", "type": "functional", "priority": "should", "acceptance": ["Only admins can invite or remove members"], "origin": "GAP-001" },
+    { "id": "FR-005", "title": "CSV export", "type": "functional", "priority": "could", "acceptance": ["Tasks export to CSV"], "origin": "GAP-003" },
+    { "id": "NFR-001", "title": "Audit log", "type": "compliance", "priority": "should", "acceptance": ["Member and task changes are logged"], "origin": "GAP-002" }
+  ]
+}

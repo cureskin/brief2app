@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "persona-feedback.schema.json",
+  "type": "object",
+  "required": ["persona", "profile", "answers"],
+  "additionalProperties": false,
+  "properties": {
+    "persona": { "type": "string" },
+    "profile": { "type": "object", "required": ["teamSize", "budget", "compliance"], "properties": {
+      "teamSize": { "type": "string" }, "budget": { "type": "string" }, "compliance": { "type": "array", "items": { "type": "string" } } } },
+    "answers": { "type": "object", "required": ["jobsToBeDone", "mustHaves", "dealBreakers"], "additionalProperties": { "type": "array", "items": { "type": "string" } },
+      "properties": {
+        "jobsToBeDone": { "type": "array", "items": { "type": "string" } },
+        "mustHaves": { "type": "array", "items": { "type": "string" } },
+        "dealBreakers": { "type": "array", "items": { "type": "string" } } } },
+    "label": { "const": "opinion" }
+  }
+}

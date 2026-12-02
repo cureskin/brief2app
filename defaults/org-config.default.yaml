@@ -1,0 +1,22 @@
+# Built-in defaults, used as the base layer for every run.
+# Stack keys (languages, frameworks, auth, data, cloud) are intentionally absent:
+# with no org config the architect proposes a stack and the human confirms it at G2.
+schemaVersion: 1
+locked: []
+quality: { coverageMin: 80 }
+security:
+  secretsScan: gitleaks
+  threatModel: stride
+licensing:
+  allow: [MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, MPL-2.0]
+  denylist: [AGPL-3.0, AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0, BUSL-1.1]
+accessibility: { standard: "WCAG 2.2 AA" }
+observability: { tracing: opentelemetry, metrics: opentelemetry, logs: structured-json, logger: { node: logger4node } }
+agents:
+  models: {}
+discovery: {}
+budgets: { maxParallelDevelopers: 4 }   # no USD caps by default; set perRunUsdMax/perPhaseUsdMax to opt in
+cache: { ttlMinutes: 60 }
+selfImprove:
+  mode: on
+  target: auto

@@ -1,0 +1,9 @@
+# Replace with your maintainer and security teams (e.g. @org/brief2app-maintainers).
+*                     @yog27ray
+
+# Protected paths: changes need a security code owner.
+/hooks/               @yog27ray
+/.github/             @yog27ray
+/CODEOWNERS           @yog27ray
+/schemas/org-config*  @yog27ray
+/agents/              @yog27ray

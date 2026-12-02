@@ -1,0 +1,13 @@
+{
+  "name": "brief2app",
+  "owner": { "name": "FlashSprint Solutions" },
+  "description": "brief2app: brief to built, reviewed, released app with Claude Code agents.",
+  "plugins": [
+    {
+      "name": "brief2app",
+      "source": "./",
+      "description": "Multi-agent software company: brief -> researched requirements -> approved phased plan -> built, reviewed, released app.",
+      "category": "development"
+    }
+  ]
+}

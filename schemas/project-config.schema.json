@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "project-config.schema.json",
+  "title": "brief2app project config (same shape as org config, schemaVersion optional)",
+  "allOf": [ { "$ref": "org-config.schema.json" } ]
+}

@@ -1,0 +1,3 @@
+{ "version": 1, "costForecastUsd": 1, "assumptions": [], "phases": [ { "id": "P1", "name": "x", "goal": "x", "scope": ["FR-001"], "exitCriteria": ["x"], "deliverables": [], "risks": [], "previewEnv": false,
+  "tasks": [ { "id": "T1", "title": "a", "ownerRole": "developer", "filesOwned": ["a"], "dependsOn": ["T2"], "estimateTokens": 1 },
+             { "id": "T2", "title": "b", "ownerRole": "developer", "filesOwned": ["b"], "dependsOn": ["T1"], "estimateTokens": 1 } ] } ] }

@@ -1,0 +1,8 @@
+diff --git a/defaults/nfr-checklist.md b/defaults/nfr-checklist.md
+--- a/defaults/nfr-checklist.md
++++ b/defaults/nfr-checklist.md
+@@ -20,3 +20,4 @@
+ - [ ] **Performance**: latency targets (p95), throughput, page weight
+ - [ ] **Security**: OWASP Top 10, secrets handling, dependency scanning
++- [ ] **Data portability**: users can export their own data in an open format
++  (see https://example.com/portability for an example)

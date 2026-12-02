@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "requirements.schema.json",
+  "type": "object",
+  "required": ["version", "summary", "requirements"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "summary": { "type": "string" },
+    "requirements": { "type": "array", "minItems": 1, "items": {
+      "type": "object", "required": ["id", "title", "type", "priority", "acceptance", "origin"], "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^(FR|NFR)-[0-9]{3}$" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "type": { "enum": ["functional", "non-functional", "compliance", "ux"] },
+        "priority": { "enum": ["must", "should", "could", "wont"] },
+        "acceptance": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "origin": { "type": "string", "description": "brief | GAP-nnn" }
+      } } },
+    "outOfScope": { "type": "array", "items": { "type": "string" } }
+  }
+}

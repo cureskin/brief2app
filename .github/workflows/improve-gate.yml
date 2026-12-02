@@ -1,0 +1,48 @@
+name: improve-gate
+
+# Runs on every PR to main. Self-improvement PRs (label "self-improvement") must not touch
+# protected paths.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number to check
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read  # gh pr checkout on manual dispatch
+
+env:
+  CLAUDE_CODE_VERSION: "2.1.334"
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - if: github.event_name == 'workflow_dispatch'
+        run: gh pr checkout ${{ inputs.pr }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm test
+      - run: npm i -g @anthropic-ai/claude-code@${{ env.CLAUDE_CODE_VERSION }}
+      - run: claude plugin validate --strict .
+      - run: node bin/brief2app.mjs ci validate-profiles
+      - name: Protected paths
+        run: node bin/brief2app.mjs ci protected-paths --base origin/main
+        env:
+          B2A_SELF_IMPROVEMENT_PR: ${{ contains(github.event.pull_request.labels.*.name, 'self-improvement') && '1' || '0' }}
+      - name: Secrets scan
+        run: node bin/brief2app.mjs ci secrets-scan --base origin/main
+

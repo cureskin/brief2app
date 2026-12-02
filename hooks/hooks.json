@@ -1,0 +1,21 @@
+{
+  "description": "brief2app policy enforcement. All hooks are no-ops unless .brief2app/active-run exists in the project.",
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/install-deps.mjs\"", "timeout": 180 } ] }
+    ],
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/policy-guard.mjs\"", "timeout": 10 } ] },
+      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/git-guard.mjs\"", "timeout": 10 } ] }
+    ],
+    "SubagentStop": [
+      { "hooks": [
+        { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/artifact-check.mjs\"", "timeout": 15 },
+        { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/budget-check.mjs\"", "timeout": 15 }
+      ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/budget-check.mjs\"", "timeout": 15 } ] }
+    ]
+  }
+}

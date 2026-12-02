@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gap-report.schema.json",
+  "type": "object",
+  "required": ["items", "version"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "items": { "type": "array", "items": {
+      "type": "object",
+      "required": ["id", "title", "type", "source", "evidence", "confidence", "skepticVerdict", "impact", "effort", "recommendedPriority", "verification"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^GAP-[0-9]{3}$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "type": { "enum": ["functional", "non-functional", "compliance", "ux"] },
+        "source": { "type": "string", "pattern": "^(brief|persona:[a-z0-9-]+|competitor|checklist)$" },
+        "evidence": { "type": "array", "items": { "type": "object", "required": ["url", "quote"], "additionalProperties": false, "properties": {
+          "url": { "type": "string", "pattern": "^https://" }, "quote": { "type": "string", "maxLength": 500 } } } },
+        "confidence": { "enum": ["high", "medium", "low"] },
+        "skepticVerdict": { "enum": ["confirmed", "weak", "rejected"] },
+        "impact": { "enum": ["high", "medium", "low"] },
+        "effort": { "enum": ["S", "M", "L"] },
+        "recommendedPriority": { "enum": ["must", "should", "could", "wont"] },
+        "verification": { "enum": ["verified", "unverified", "assumption"] },
+        "humanDecision": { "enum": ["accepted", "rejected"] }
+      }
+    } }
+  }
+}

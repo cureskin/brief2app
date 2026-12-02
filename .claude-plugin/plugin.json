@@ -1,0 +1,30 @@
+{
+  "name": "brief2app",
+  "displayName": "brief2app",
+  "version": "0.1.0",
+  "description": "Multi-agent software company: brief -> researched requirements -> approved phased plan -> built, reviewed, released app.",
+  "author": { "name": "FlashSprint Solutions" },
+  "repository": "https://github.com/flashsprintsolutions/brief2app",
+  "homepage": "https://github.com/flashsprintsolutions/brief2app#readme",
+  "license": "Apache-2.0",
+  "keywords": ["multi-agent", "planning", "code-generation", "workflow"],
+  "engines": { "claude-code": ">=2.1.323" },
+  "userConfig": {
+    "orgConfigPath": {
+      "type": "string",
+      "title": "Org config",
+      "description": "Optional. Org standards: local path, https URL, or github:owner/repo/path@ref. Leave blank to use built-in defaults.",
+      "required": false,
+      "sensitive": false
+    },
+    "selfImprove": {
+      "type": "string",
+      "title": "Self-improvement",
+      "description": "off | local | on (default: on = PR to the repo this plugin was installed from, after your review)",
+      "required": false,
+      "default": "on",
+      "options": ["off", "local", "on"],
+      "sensitive": false
+    }
+  }
+}

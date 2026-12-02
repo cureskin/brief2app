@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "release-record.schema.json",
+  "type": "object",
+  "required": ["tag", "changelog", "environment", "timestamp"],
+  "properties": {
+    "tag": { "type": "string" }, "changelog": { "type": "string" },
+    "environment": { "type": "string" }, "timestamp": { "type": "string", "format": "date-time" },
+    "deployUrl": { "type": "string" }
+  }
+}

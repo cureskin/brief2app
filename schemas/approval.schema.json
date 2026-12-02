@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "approval.schema.json",
+  "type": "object",
+  "required": ["gate", "artifact", "sha256", "decision", "approver", "timestamp", "pluginVersion"],
+  "additionalProperties": false,
+  "properties": {
+    "gate": { "enum": ["G1", "G2", "G3", "G4", "G5", "BUDGET"] },
+    "artifact": { "type": "string" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "decision": { "enum": ["approve", "approve_with_changes", "reject"] },
+    "comments": { "type": "string" },
+    "approver": { "type": "string" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "pluginVersion": { "type": "string" },
+    "phase": { "type": "string" },
+    "data": { "type": "object" },
+    "upstream": { "type": "object", "additionalProperties": { "type": "string" } }
+  },
+  "if": { "properties": { "gate": { "const": "G3" } } },
+  "then": { "properties": { "phase": true }, "required": ["phase"] },
+  "else": { "not": { "properties": { "phase": true }, "required": ["phase"] } }
+}

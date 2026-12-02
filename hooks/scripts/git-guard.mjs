@@ -1,0 +1,213 @@
+#!/usr/bin/env node
+// PreToolUse (Bash) guard: restrict git/gh during a brief2app run to the allowed set.
+// Allowed targets: the generated project's own repo (b2a/* branches) and the resolved
+// self-improvement target or the user's fork (improve/* branches). Fails closed.
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
+import { segments, stripPrefix, SHELL_WRAPPERS } from './shell-parse.mjs';
+import { parseRepo } from '../../lib/improve-target.mjs';
+
+export const GIT_ALLOWED = new Set([
+  'clone', 'fetch', 'checkout', 'switch', 'branch', 'add', 'commit', 'diff', 'log', 'status', 'merge', 'rebase', 'worktree',
+  // read-only additions, see docs/DEVIATIONS.md
+  'show', 'rev-parse', 'ls-files',
+  // local history repair for the integrator's rollback steps; pushes stay restricted
+  'revert', 'reset',
+]);
+const GIT_GLOBAL_OPTS_WITH_ARG = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+const PUSH_FORBIDDEN_FLAGS = /^(-f|--force|--force-with-lease.*|--force-if-includes|--mirror|--all|--tags|--delete|-d|--prune|-o|--push-option.*|--follow-tags|--repo.*|--receive-pack.*|--exec.*)$/;
+const PROTECTED_BRANCHES = new Set(['main', 'master', 'develop', 'trunk', 'release', 'production', 'prod', 'staging']);
+
+/** Parse `git [global opts] <sub> args...` */
+export function parseGit(seg) {
+  let i = 1;
+  let cwdOverride = null;
+  while (i < seg.length && seg[i].startsWith('-')) {
+    // --config-env sets config from an env var we cannot see: reject outright
+    if (/^--config-env(=|$)/.test(seg[i])) return { sub: null, args: [], cwdOverride, unsafe: 'git --config-env is not allowed' };
+    if (GIT_GLOBAL_OPTS_WITH_ARG.has(seg[i])) {
+      if (seg[i] === '-C') cwdOverride = seg[i + 1];
+      if (seg[i] === '-c' && /^(alias\.|core\.sshCommand|core\.hooksPath|credential\.|url\.|remote\.|include)/i.test(seg[i + 1] || '')) {
+        return { sub: null, args: [], cwdOverride, unsafe: `git -c ${seg[i + 1]} is not allowed` };
+      }
+      i += 2;
+    } else i += 1;
+  }
+  return { sub: seg[i], args: seg.slice(i + 1), cwdOverride, globals: seg.slice(1, i) };
+}
+
+/** Destination branch names of `git push` args (after remote). */
+export function pushDestinations(args) {
+  const positional = args.filter((a) => !a.startsWith('-'));
+  const flags = args.filter((a) => a.startsWith('-'));
+  const bad = flags.find((f) => PUSH_FORBIDDEN_FLAGS.test(f));
+  if (bad) return { error: `git push ${bad} is not allowed` };
+  if (positional.length < 2) return { error: 'git push must name a remote and an explicit branch (e.g. git push -u origin b2a/<run>/<task>)' };
+  const [remote, ...refspecs] = positional;
+  const dests = [];
+  for (const r of refspecs) {
+    if (r.startsWith('+')) return { error: `forced refspec ${r} is not allowed` };
+    if (r.startsWith(':')) return { error: `deleting refspec ${r} is not allowed` };
+    const parts = r.split(':');
+    if (parts.length > 2) return { error: `invalid refspec ${r}` };
+    let dest = parts[parts.length - 1].replace(/^refs\/heads\//, '');
+    if (dest === 'HEAD' || dest.startsWith('refs/')) return { error: `ambiguous push destination ${r}; name a branch explicitly` };
+    dests.push(dest);
+  }
+  return { remote, dests };
+}
+
+// Only GitHub URLs identify a repo; a bare owner/repo as a URL is a local path.
+const githubRepo = (url) => (/^(https:\/\/github\.com\/|git@github\.com:)/.test(url) ? parseRepo(url)?.toLowerCase() : null);
+
+/** Every repo a push to `remote` would reach (all push URLs), or null if any URL is unidentifiable. */
+export function pushRepos(remote, cwd, exec) {
+  let urls = [remote];
+  if (!/[:/]/.test(remote)) {
+    try {
+      urls = exec('git', ['-C', cwd, 'remote', 'get-url', '--push', '--all', remote]).split('\n').map((u) => u.trim()).filter(Boolean);
+    } catch {
+      return null;
+    }
+  }
+  const repos = urls.map(githubRepo);
+  return repos.length && repos.every(Boolean) ? repos : null;
+}
+
+const defaultExec = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
+
+function flagValue(args, names) {
+  for (let i = 0; i < args.length; i++) {
+    for (const n of names) {
+      if (args[i] === n) return args[i + 1];
+      if (args[i].startsWith(`${n}=`)) return args[i].slice(n.length + 1);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Decide on one Bash command. ctx: {cwd, projectRepo, improveRepos:Set<lowercase owner/repo>, exec}
+ * Returns null if allowed, else a reason string.
+ */
+export function checkCommand(command, ctx) {
+  const exec = ctx.exec || defaultExec;
+  for (const raw of segments(command)) {
+    // GIT_CONFIG_*, GIT_DIR, ... in the environment can redirect a push after we inspect it
+    // (export/env/prefix forms alike; fail closed on any GIT_*= word)
+    if (raw.some((a) => /^GIT_\w*=/.test(a))) {
+      return 'setting GIT_* environment variables is not allowed during a brief2app run';
+    }
+    const seg = stripPrefix(raw);
+    if (!seg.length) continue;
+    if (/[$`]/.test(seg[0])) return `command name "${seg[0]}" comes from a substitution and cannot be checked`;
+    const cmd = path.basename(seg[0]);
+    if (SHELL_WRAPPERS.has(cmd)) {
+      // Normalization only adds refusals: strip quotes/escapes so g\it or "gi"t still reads as git.
+      const args = seg.slice(1);
+      if (args.some((a) => /(^|[\s;&|(`])(git|gh)(\s|$)/.test(a.replace(/[\\'"]/g, '')))) {
+        return `running git/gh through "${cmd}" is not allowed during a brief2app run`;
+      }
+      // sh -c '<cmd>' / eval <cmd>: the inner command gets the same checks.
+      const ci = args.findIndex((a) => /^-\w*c\w*$/.test(a));
+      const inner = cmd === 'eval' ? args.join(' ') : ci >= 0 ? args[ci + 1] : null;
+      if (inner && (ctx.depth || 0) < 3) {
+        const r = checkCommand(inner, { ...ctx, depth: (ctx.depth || 0) + 1 });
+        if (r) return r;
+      }
+    }
+    if (cmd === 'hub') return 'hub is not allowed during a brief2app run; use gh';
+    if (cmd === 'curl' && seg.some((a) => /api\.github\.com/.test(a))) return 'direct GitHub API calls with curl are not allowed; use the allowed gh commands';
+
+    if (cmd === 'git') {
+      const g = parseGit(seg);
+      if (g.unsafe) return g.unsafe;
+      if (!g.sub) return 'bare git invocation is not allowed';
+      if (g.sub === 'push') {
+        const p = pushDestinations(g.args);
+        if (p.error) return p.error;
+        if (g.globals.some((a) => /^--(git-dir|work-tree|namespace)/.test(a))) return 'git push with --git-dir/--work-tree/--namespace is not allowed';
+        const cwd = g.cwdOverride ? path.resolve(ctx.cwd, g.cwdOverride) : ctx.cwd;
+        const repos = pushRepos(p.remote, cwd, exec);
+        const project = ctx.projectRepo?.toLowerCase();
+        for (const d of p.dests) {
+          if (PROTECTED_BRANCHES.has(d)) return `git push to protected branch "${d}" is not allowed`;
+          if (d.startsWith('b2a/')) {
+            if (!project || !repos || repos.some((r) => r !== project)) return `b2a/* branches may only be pushed to the generated project's remote (${ctx.projectRepo || 'unknown'}), not ${repos?.join(', ') || `unidentified remote "${p.remote}"`}`;
+            continue;
+          }
+          if (d.startsWith('improve/')) {
+            if (!repos || repos.some((r) => !ctx.improveRepos.has(r))) return `improve/* branches may only be pushed to the improvement target or your fork (${[...ctx.improveRepos].join(', ') || 'none resolved'})`;
+            continue;
+          }
+          return `git push to "${d}" is not allowed; only b2a/* and improve/* branches may be pushed`;
+        }
+        continue;
+      }
+      if (g.sub === 'branch' && g.args.some((a) => /^(-D|-d|--delete)$/.test(a))) {
+        return 'deleting branches with git branch -D is not allowed';
+      }
+      if (!GIT_ALLOWED.has(g.sub)) return `git ${g.sub} is not allowed during a brief2app run`;
+      continue;
+    }
+
+    if (cmd === 'gh') {
+      const sub = seg.slice(1).filter((a) => !a.startsWith('-'));
+      const [group, action] = sub;
+      const repoFlag = flagValue(seg, ['--repo', '-R']);
+      if (group === 'auth' && action === 'status') continue;
+      if (group === 'auth' && action === 'token') return 'gh auth token would print the credential; not allowed';
+      if (group === 'repo' && action === 'fork') {
+        if (seg.includes('--clone') && !seg.includes('--clone=false')) return 'gh repo fork must use --clone=false';
+        continue;
+      }
+      if (group === 'pr' && (action === 'create' || action === 'view')) {
+        const allowedRepos = new Set([ctx.projectRepo, ...ctx.improveRepos].filter(Boolean).map((r) => r.toLowerCase()));
+        if (repoFlag && !allowedRepos.has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr ${action} against ${repoFlag} is not allowed`;
+        continue;
+      }
+      if (group === 'api') {
+        const method = (flagValue(seg, ['-X', '--method']) || 'GET').toUpperCase();
+        if (method !== 'GET') return `gh api with method ${method} is not allowed`;
+        if (seg.some((a) => /^(-f|-F|--field|--raw-field|--input)(=|$)/.test(a))) return 'gh api with fields/input (implicit POST) is not allowed';
+        if (seg.some((a) => /^(graphql)$/.test(a))) return 'gh api graphql is not allowed';
+        continue;
+      }
+      return `gh ${[group, action].filter(Boolean).join(' ')} is not allowed during a brief2app run`;
+    }
+  }
+  return null;
+}
+
+export function decide(input, { env = process.env, exec = defaultExec } = {}) {
+  if (input.tool_name !== 'Bash') return allow();
+  const projectRoot = projectRootOf(input, env);
+  const run = activeRun(projectRoot);
+  if (!run || !run.dir) return allow();
+  // no text prefilter: quoting (g\it, gi""t) and substitutions hide the command name from a regex
+  const command = String(input.tool_input?.command || '');
+  const improve = readJsonSafe(path.join(run.dir, 'improve.json')) || {};
+  let projectRepo;
+  const ctx = {
+    cwd: path.resolve(input.cwd || projectRoot),
+    improveRepos: new Set([improve.target, improve.fork].filter(Boolean).map((r) => r.toLowerCase())),
+    exec,
+    get projectRepo() { // resolved only when a push or gh pr needs it
+      if (projectRepo === undefined) {
+        try {
+          projectRepo = parseRepo(exec('git', ['-C', projectRoot, 'remote', 'get-url', 'origin']));
+        } catch {
+          projectRepo = null; // no remote yet
+        }
+      }
+      return projectRepo;
+    },
+  };
+  const reason = checkCommand(command, ctx);
+  if (!reason) return allow();
+  hookLog(run, { role: 'git-guard', tool: 'Bash', decision: 'deny', reason });
+  return deny(reason);
+}
+
+if (isMain(import.meta.url)) runHook((input) => decide(input), { failClosed: true });

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pending-gate.schema.json",
+  "type": "object",
+  "required": ["runId", "gate", "artifact", "sha256", "createdAt", "instructions"],
+  "properties": {
+    "runId": { "type": "string" }, "gate": { "enum": ["G1", "G2", "G3", "G4", "G5", "BUDGET"] },
+    "artifact": { "type": "string" }, "sha256": { "type": "string" }, "phase": { "type": "string" },
+    "createdAt": { "type": "string", "format": "date-time" }, "instructions": { "type": "string" }
+  },
+  "if": { "properties": { "gate": { "const": "G3" } } },
+  "then": { "properties": { "phase": true }, "required": ["phase"] },
+  "else": { "not": { "properties": { "phase": true }, "required": ["phase"] } }
+}

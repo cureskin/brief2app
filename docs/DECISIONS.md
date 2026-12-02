@@ -1,0 +1,37 @@
+# Decisions
+
+## Open questions from the spec: defaults taken
+
+The spec asked these before deciding. Each one was set to the spec's assumed value or a conservative default. Each can be changed independently.
+
+| # | Question | Decision | Where to change |
+|---|---|---|---|
+| 1 | Upstream licence | **Apache-2.0** | `LICENSE`, `plugin.json` `license`, `package.json` |
+| 2 | Upstream GitHub owner | **flashsprintsolutions** (from the git remote) | `plugin.json` `repository`/`homepage`, README install line |
+| 3 | Default `selfImprove` | **on**, and G5 human review is always required | `defaults/org-config.default.yaml`, `plugin.json` userConfig default |
+| 4 | Commit `.brief2app/runs/`? | **No**. Gitignored and kept local, because runs hold transcripts-derived cost data and drafts. Approved artifacts that matter (plan, ADRs, `project-config.yaml`) are copied into the project | `lib/state.mjs` `createRun` gitignore entries |
+| 5 | Evals | **None.** The plugin eval suite was removed (2026-12-02). `npm test` covers what code enforces; real runs feed improvements back through retro pull requests (G5); `npm run e2e` is the local live check | Owner decision |
+| 6 | Non-GitHub forges | **GitHub only** in v1. GitLab/Bitbucket are deferred | `lib/gh-auth.mjs`, `lib/improve.mjs` |
+
+## ADRs
+
+### ADR-001: Plugin and marketplace in one repo
+`marketplace.json` lists the plugin with `source: "./"`. This gives one tag, one release and one install line, and plugin.json is the single version source (the marketplace entry has no `version`).
+
+### ADR-002: Orchestration in the main-thread skill, not a forked skill or agent team
+Gates need AskUserQuestion, which subagents cannot use. `skills/build` therefore runs in the main thread as a state machine backed by `run-state.json`. Workflows are used only for fan-out stages: gap discovery and review.
+
+### ADR-003: Deterministic CLI for state, hooks for policy
+Everything that must be exact runs as code in `bin/brief2app.mjs` and is unit-tested: state transitions, approvals, hashes, budgets, config merge and plan checks. Prompts decide content. Hooks enforce rules, whatever the prompt says.
+
+### ADR-004: Hash-chained approvals
+Each approval records the artifact SHA-256. Validity chains G1 → G2 → G3 (per phase) → G4. Editing an approved artifact invalidates that gate and the gates after it, without any extra bookkeeping.
+
+### ADR-005: Session-owned run lock
+A short-lived CLI process cannot own a lock by PID. The lock is therefore keyed to the Claude session ID, renewed on every step, and treated as stale after 2h. A headless gate releases the lock so a later session can resume.
+
+### ADR-006: Runtime dependencies in `CLAUDE_PLUGIN_DATA`
+The plugin cache directory may be read-only or replaced on update. A SessionStart hook runs `npm ci --omit=dev --ignore-scripts` into the data dir. The install is keyed on the lockfile hash, so it runs once per version.
+
+### ADR-007: Budget from transcripts
+Cost is computed from each message's usage in the transcript, deduplicated by message ID, with prices for cache reads and writes. Unknown models are charged at the highest known rate (fail expensive), so a budget is never under-counted.

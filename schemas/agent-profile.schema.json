@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent-profile.schema.json",
+  "title": "x-brief2app block of an agent profile",
+  "type": "object",
+  "required": ["role", "tier", "goals", "inputs", "outputs", "budget"],
+  "additionalProperties": false,
+  "$defs": {
+    "artifactRef": { "type": "object", "required": ["artifact"], "additionalProperties": false, "properties": {
+      "artifact": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+      "schema": { "type": "string", "pattern": "^[a-z0-9-]+\\.schema\\.json$" },
+      "version": { "type": "integer", "minimum": 1 },
+      "many": { "type": "boolean" },
+      "optional": { "type": "boolean", "description": "Output only produced in some modes (e.g. demo vs release)" },
+      "format": { "enum": ["json", "markdown"] } } }
+  },
+  "properties": {
+    "role": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "tier": { "enum": ["leadership", "customer", "research", "delivery", "review", "meta"] },
+    "goals": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+    "inputs": { "type": "array", "items": { "$ref": "#/$defs/artifactRef" } },
+    "outputs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/artifactRef" } },
+    "budget": { "type": "object", "required": ["maxTokens", "maxUsd"], "additionalProperties": false, "properties": {
+      "maxTokens": { "type": "integer", "minimum": 1000 },
+      "maxUsd": { "type": "number", "exclusiveMinimum": 0 } } },
+    "escalation": { "type": "string" },
+    "parallelSafe": { "type": "boolean" }
+  }
+}

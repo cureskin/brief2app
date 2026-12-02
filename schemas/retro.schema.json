@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "retro.schema.json",
+  "type": "object",
+  "required": ["runId", "problems", "proposals"],
+  "additionalProperties": false,
+  "properties": {
+    "runId": { "type": "string" },
+    "problems": { "type": "array", "items": { "type": "object", "required": ["theme", "evidence"], "properties": {
+      "theme": { "type": "string" }, "evidence": { "type": "array", "items": { "type": "string" } } } } },
+    "proposals": { "type": "array", "items": { "type": "object", "required": ["slug", "title", "scope", "rationale", "files"], "additionalProperties": false, "properties": {
+      "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 50 },
+      "title": { "type": "string", "pattern": "^(feat|fix|docs|refactor|test|chore|perf)(\\([a-z0-9-]+\\))?: .+" },
+      "scope": { "enum": ["generic", "org"] },
+      "rationale": { "type": "string", "maxLength": 300 },
+      "files": { "type": "array", "items": { "type": "string" } },
+      "patch": { "type": "string", "description": "unified diff relative to plugin root" } } } }
+  }
+}

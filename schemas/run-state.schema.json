@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "run-state.schema.json",
+  "type": "object",
+  "required": ["runId", "pluginVersion", "stage", "status", "steps", "artifacts", "answers", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "runId": { "type": "string", "pattern": "^[0-9]{8}-[0-9]{6}-[a-f0-9]{6}$" },
+    "pluginVersion": { "type": "string" },
+    "stage": { "enum": ["intake", "discovery", "requirements", "architecture", "plan", "build", "demo", "release", "retro", "done"] },
+    "status": { "enum": ["running", "awaiting_approval", "blocked", "failed", "rejected", "done"] },
+    "blockedReason": { "type": "string" },
+    "currentPhase": { "type": "string" },
+    "steps": { "type": "object", "additionalProperties": { "type": "object", "required": ["status"], "properties": {
+      "status": { "enum": ["pending", "running", "done", "failed", "skipped"] }, "attempts": { "type": "integer" }, "updatedAt": { "type": "string" }, "error": { "type": "string" } } } },
+    "artifacts": { "type": "object", "additionalProperties": { "type": "object", "required": ["path", "sha256"], "properties": {
+      "path": { "type": "string" }, "sha256": { "type": "string" }, "version": { "type": "integer" }, "dependsOn": { "type": "array", "items": { "type": "string" } } } } },
+    "answers": { "type": "object" },
+    "budgetOverrides": { "type": "object", "properties": { "perRunUsdMax": { "type": "number" }, "perPhaseUsdMax": { "type": "number" } } },
+    "headless": { "type": "boolean" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" }
+  }
+}

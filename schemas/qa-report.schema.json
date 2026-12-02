@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "qa-report.schema.json",
+  "type": "object",
+  "required": ["phase", "checks", "passed"],
+  "properties": {
+    "phase": { "type": "string" }, "passed": { "type": "boolean" },
+    "coverage": { "type": "number", "minimum": 0, "maximum": 100 },
+    "checks": { "type": "array", "items": { "type": "object", "required": ["name", "command", "passed"], "properties": {
+      "name": { "type": "string" }, "command": { "type": "string" }, "passed": { "type": "boolean" }, "output": { "type": "string", "maxLength": 4000 } } } },
+    "exitCriteria": { "type": "array", "items": { "type": "object", "required": ["criterion", "met"], "properties": { "criterion": { "type": "string" }, "met": { "type": "boolean" }, "evidence": { "type": "string" } } } }
+  },
+  "if": { "properties": { "passed": { "const": true } } },
+  "then": { "properties": {
+    "checks": { "type": "array", "items": { "type": "object", "properties": { "passed": { "const": true } } } },
+    "exitCriteria": { "type": "array", "items": { "type": "object", "properties": { "met": { "const": true } } } } } }
+}

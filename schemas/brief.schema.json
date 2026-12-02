@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "brief.schema.json",
+  "type": "object",
+  "required": ["title", "text", "source", "version"],
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "text": { "type": "string", "minLength": 20, "maxLength": 100000 },
+    "source": { "type": "string" },
+    "preferences": { "type": "object", "description": "Stack preferences stated in the brief; lowest-priority-but-last config layer" },
+    "version": { "type": "integer", "minimum": 1 }
+  }
+}

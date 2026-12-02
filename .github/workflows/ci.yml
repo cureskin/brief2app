@@ -1,0 +1,93 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CLAUDE_CODE_VERSION: "2.1.334"
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run validate
+      - name: Upload coverage to Codecov
+        if: matrix.node == 22
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: lcov.info
+          disable_search: true
+          # OIDC needs id-token, which fork PRs don't get; those upload tokenless (public repo).
+          use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
+          fail_ci_if_error: false
+
+  plugin:
+    name: plugin validate + install smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm i -g @anthropic-ai/claude-code@${{ env.CLAUDE_CODE_VERSION }}
+      - name: claude plugin validate --strict
+        run: claude plugin validate --strict .
+      - name: Release metadata (plugin.json version, marketplace entry has no version)
+        run: node bin/brief2app.mjs ci release-check
+      - name: Forks must point plugin.json repository at the fork
+        run: node bin/brief2app.mjs ci check-repository
+      - name: Tag dry run (plugin.json and marketplace agree)
+        run: claude plugin tag --dry-run --force .  # --force: tag may already exist on main
+      - name: Install from local marketplace
+        run: |
+          claude plugin marketplace add "$GITHUB_WORKSPACE"
+          claude plugin install brief2app@brief2app
+          claude plugin details brief2app
+      - name: Effective config with provenance (no org config, blank orgConfigPath)
+        working-directory: ${{ runner.temp }}
+        run: |
+          node "$GITHUB_WORKSPACE/bin/brief2app.mjs" config show --user-org-config "" > effective.json
+          node -e 'const e=require("./effective.json"); if (e.sources[0].layer!=="defaults"||!e.provenance["budgets.maxParallelDevelopers"]||e.config.budgets.perRunUsdMax!==undefined) process.exit(1); console.log(JSON.stringify(e.sources))'
+
+  # Single stable required-check name for branch protection (matrix job names include the Node version).
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [test, plugin]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "test=${{ needs.test.result }} plugin=${{ needs.plugin.result }}"
+          [ "${{ needs.test.result }}" = success ] && [ "${{ needs.plugin.result }}" = success ]

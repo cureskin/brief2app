@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "adr.schema.json",
+  "type": "object",
+  "required": ["id", "title", "status", "context", "decision", "consequences"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^ADR-[0-9]{3}$" },
+    "title": { "type": "string" }, "status": { "enum": ["proposed", "accepted", "superseded"] },
+    "context": { "type": "string" }, "decision": { "type": "string" }, "consequences": { "type": "string" }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "task-result.schema.json",
+  "type": "object",
+  "required": ["taskId", "branch", "status", "filesChanged", "tests"],
+  "properties": {
+    "taskId": { "type": "string" }, "branch": { "type": "string", "pattern": "^b2a/" },
+    "status": { "enum": ["done", "blocked", "failed"] },
+    "filesChanged": { "type": "array", "items": { "type": "string" } },
+    "tests": { "type": "object", "required": ["passed", "command"], "properties": { "passed": { "type": "boolean" }, "command": { "type": "string" } } },
+    "notes": { "type": "string" }
+  }
+}

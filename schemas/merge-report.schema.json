@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "merge-report.schema.json",
+  "type": "object",
+  "required": ["phase", "branch", "merged", "failures"],
+  "properties": {
+    "phase": { "type": "string" }, "branch": { "type": "string", "pattern": "^b2a/" },
+    "merged": { "type": "array", "items": { "type": "string" } },
+    "failures": { "type": "array", "items": { "type": "object", "required": ["taskId", "error", "attempt"], "properties": {
+      "taskId": { "type": "string" }, "error": { "type": "string" }, "attempt": { "type": "integer", "minimum": 1, "maximum": 3 } } } }
+  }
+}

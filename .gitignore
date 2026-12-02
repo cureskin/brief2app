@@ -1,0 +1,7 @@
+*.log
+.DS_Store
+.brief2app/active-run
+.brief2app/runs/
+coverage/
+lcov.info
+node_modules/

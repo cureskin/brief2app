@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ledger-entry.schema.json",
+  "type": "object",
+  "required": ["timestamp", "role", "model", "inputTokens", "outputTokens", "usd"],
+  "additionalProperties": false,
+  "properties": {
+    "timestamp": { "type": "string", "format": "date-time" },
+    "role": { "type": "string" }, "model": { "type": "string" },
+    "phase": { "type": "string" }, "taskId": { "type": "string" }, "agentId": { "type": "string" },
+    "inputTokens": { "type": "integer", "minimum": 0 },
+    "outputTokens": { "type": "integer", "minimum": 0 },
+    "cacheReadTokens": { "type": "integer", "minimum": 0 },
+    "cacheWriteTokens": { "type": "integer", "minimum": 0 },
+    "usd": { "type": "number", "minimum": 0 },
+    "durationMs": { "type": "integer", "minimum": 0 }
+  }
+}
