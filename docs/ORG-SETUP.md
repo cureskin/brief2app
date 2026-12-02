@@ -8,7 +8,11 @@ Rules for the file:
 
 - **`locked`** lists keys a project or brief cannot override. If a brief or project config conflicts with a locked key, the conflict is shown at G1 instead of being applied silently.
 - **Merging:** objects deep-merge and arrays replace.
-- **`extends`** takes another ref, up to 3 levels deep. Cycles are rejected.
+- **`extends`** takes another ref, or a list of refs, up to 3 levels deep. Bases merge in list order (later ones win), then the file itself. Cycles are rejected. Inside a `github:` or `https://` config, a relative path such as `stacks/nodejs.yaml` resolves to the same repo and ref (or the same URL base). A list lets one org config pull in a file per language or framework:
+  ```yaml
+  # github:acme/eng-standards/brief2app/org-config.yaml: general rules every application follows
+  extends: [stacks/nodejs.yaml, stacks/react.yaml, stacks/python.yaml]   # how each stack does it
+  ```
 - **No secrets.** Values that look like secrets are rejected. Name the secret manager instead (`cloud.secrets`).
 - **Validate:** a local file: `/brief2app:config validate <path>` (schema check of that one file). A remote ref (`github:`/`https://`): `/brief2app:config validate --org-config <ref>`, which fetches it, follows `extends` and validates the merged result. `/brief2app:config show` prints the effective config, with the layer each key came from.
 

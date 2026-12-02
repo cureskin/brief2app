@@ -1,6 +1,6 @@
 schemaVersion: 1
 org: acme
-# extends: github:acme/eng-standards/brief2app/base.yaml@v3
+# extends: github:acme/eng-standards/brief2app/base.yaml@v3   # or a list: [stacks/nodejs.yaml, stacks/react.yaml]
 requireOrgConfig: false
 locked: [auth.provider, cloud.target, security, licensing.denylist]
 

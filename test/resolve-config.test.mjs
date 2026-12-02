@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, write, fakeFetch } from './helpers.mjs';
 import {
-  resolveConfig, parseRef, findOrgSource, mergeLayers, migrate, ConfigError, loadRefText, MAX_BYTES, managedDir,
+  resolveConfig, parseRef, findOrgSource, mergeLayers, migrate, ConfigError, loadRefText, MAX_BYTES, managedDir, relativeToRemote,
 } from '../lib/resolve-config.mjs';
 import { sha256, atomicWrite, appendJsonl, isInside } from '../lib/fsutil.mjs';
 
@@ -205,6 +205,32 @@ test('extends chain merges base first; cycle and depth errors', async (t) => {
   for (const [n, next] of [['l0', 'l1'], ['l1', 'l2'], ['l2', 'l3'], ['l3', 'l4']]) write(path.join(dir, `${n}.yaml`), `schemaVersion: 1\nextends: ./${next}.yaml\n`);
   write(path.join(dir, 'l4.yaml'), 'schemaVersion: 1\n');
   await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'l0.yaml') }), /deeper than 3/);
+});
+
+test('extends list merges each base in order; relative refs resolve against a remote parent', async (t) => {
+  const dir = tmpProject(t);
+  write(path.join(dir, 'stacks', 'node.yaml'), 'schemaVersion: 1\nx-stacks: { node: { runtime: node@26 } }\nquality: { coverageMin: 80 }\n');
+  write(path.join(dir, 'stacks', 'react.yaml'), 'schemaVersion: 1\nx-stacks: { react: { build: vite } }\nquality: { coverageMin: 85 }\n');
+  write(path.join(dir, 'org.yaml'), 'schemaVersion: 1\nextends: [./stacks/node.yaml, ./stacks/react.yaml]\norg: acme\n');
+  const eff = await resolveConfig({ projectRoot: dir, flag: path.join(dir, 'org.yaml') });
+  assert.deepEqual(eff.config['x-stacks'], { node: { runtime: 'node@26' }, react: { build: 'vite' } });
+  assert.equal(eff.config.quality.coverageMin, 85);
+  assert.equal(eff.sources.filter((s) => s.layer.startsWith('extends')).length, 2);
+
+  const gh = parseRef('github:acme/std/brief2app/org.yaml@v2', dir);
+  assert.equal(relativeToRemote(gh, 'stacks/node.yaml'), 'github:acme/std/brief2app/stacks/node.yaml@v2');
+  assert.equal(relativeToRemote(gh, './stacks/node.yaml#sha256=' + 'a'.repeat(64)), `github:acme/std/brief2app/stacks/node.yaml@v2#sha256=${'a'.repeat(64)}`);
+  assert.equal(relativeToRemote(gh, 'github:other/x/y.yaml'), 'github:other/x/y.yaml');
+  assert.equal(relativeToRemote(gh, 'C:/policies/base.yaml'), 'C:/policies/base.yaml');
+  assert.throws(() => relativeToRemote(gh, '../../../etc.yaml'), /escapes/);
+  const url = parseRef('https://cfg.example.com/a/org.yaml', dir);
+  assert.equal(relativeToRemote(url, 'stacks/node.yaml'), 'https://cfg.example.com/a/stacks/node.yaml');
+  assert.equal(relativeToRemote(parseRef(path.join(dir, 'org.yaml'), dir), './x.yaml'), './x.yaml');
+
+  const top = 'https://cfg.example.com/a/org.yaml';
+  const f = fakeFetch({ [top]: { body: 'schemaVersion: 1\nextends: [stacks/node.yaml]\n' }, 'https://cfg.example.com/a/stacks/node.yaml': { body: 'schemaVersion: 1\nx-stacks: { node: { runtime: node@26 } }\n' } });
+  const remote = await resolveConfig({ projectRoot: dir, flag: top, fetchImpl: f, env: {}, creds: noCreds });
+  assert.equal(remote.config['x-stacks'].node.runtime, 'node@26');
 });
 
 test('locked keys: project config and brief cannot override; conflicts listed; deep-merge objects, arrays replace', async (t) => {
