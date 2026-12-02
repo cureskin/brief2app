@@ -8,7 +8,7 @@ These steps take you from a fork to a working install.
 4. **Repo settings:**
    - branch protection on `main`: required checks `ci-ok` and `gate` (see [CI.md](CI.md)), PRs required, and code-owner review if you have several maintainers;
    - label `self-improvement`;
-   - "Allow GitHub Actions to create pull requests".
+   - a `PAT_GITHUB` secret (repo or org) with `contents` and `pull-requests` write, which release-please uses to open release PRs whose CI runs without approval.
 5. **E2E.** `npm run e2e` runs locally with a logged-in `claude` CLI, so CI needs no Anthropic key. See [CI.md](CI.md).
 6. **Release.** Merge to `main` with Conventional Commits. release-please opens a release PR, and merging that PR tags `brief2app--v<x.y.z>`.
 7. **Install** from the fork:

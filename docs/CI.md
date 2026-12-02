@@ -15,6 +15,7 @@ All third-party actions are pinned to commit SHAs. The Claude Code CLI is pinned
 | Name | Used by | Notes |
 |---|---|---|
 | `GITHUB_TOKEN` | all | default; release needs `contents`, `pull-requests`, `id-token` and `attestations` write access (declared in the workflow) |
+| `PAT_GITHUB` (org secret) | release | release-please opens and updates the release PR with this token, so the PR's CI runs without manual approval (runs on PRs opened with `GITHUB_TOKEN` are held). Needs `contents` and `pull-requests` write on this repo |
 
 Repository settings to apply:
 
@@ -23,7 +24,7 @@ Repository settings to apply:
    - require a pull request. Upstream requires no approvals (CodeRabbit reviews every PR); a team with several maintainers can add "require review from code owners";
    - disallow force pushes.
 2. Create the label `self-improvement`.
-3. Allow GitHub Actions to create pull requests (release-please needs this).
+3. Make the `PAT_GITHUB` org secret available to this repo (release-please opens the release PR with it).
 4. Replace `@yog27ray` in `.github/CODEOWNERS` with your maintainer and security teams.
 
 ## Coverage

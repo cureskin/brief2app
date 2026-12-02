@@ -23,6 +23,8 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # Org PAT, not GITHUB_TOKEN: PRs opened with GITHUB_TOKEN do not get CI runs without manual approval.
+          token: ${{ secrets.PAT_GITHUB }}
       - if: ${{ steps.rp.outputs.release_created }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
