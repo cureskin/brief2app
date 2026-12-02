@@ -6,14 +6,14 @@ These steps take you from a fork to a working install.
 2. **Point the manifest at the fork.** In `.claude-plugin/plugin.json`, set `"repository": "https://github.com/acme/brief2app"` and `"homepage"`. CI (`ci check-repository`) fails until you do. This field is also where self-improvement PRs go.
 3. **Owners.** In `.github/CODEOWNERS`, replace `@yog27ray` with your maintainer and security teams.
 4. **Repo settings:**
-   - branch protection on `main`: required checks `ci-ok` and `gate` (see [CI.md](CI.md)), PRs required, and code-owner review if you have several maintainers;
+   - rulesets: `main` (PR required, required checks `ci-ok` and `gate`, no force pushes) and `release tags` (`brief2app--v*` cannot be moved or deleted); see [CI.md](CI.md);
    - label `self-improvement`;
    - a `PAT_GITHUB` secret (repo or org) with `contents` and `pull-requests` write, which release-please uses to open release PRs whose CI runs without approval.
 5. **E2E.** `npm run e2e` runs locally with a logged-in `claude` CLI, so CI needs no Anthropic key. See [CI.md](CI.md).
 6. **Release.** Merge to `main` with Conventional Commits. release-please opens a release PR, and merging that PR tags `brief2app--v<x.y.z>`.
 7. **Install** from the fork:
    ```sh
-   claude plugin marketplace add acme/brief2app
+   claude plugin marketplace add https://github.com/acme/brief2app
    claude plugin install brief2app@brief2app
    claude plugin details brief2app
    ```

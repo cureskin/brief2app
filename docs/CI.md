@@ -19,10 +19,9 @@ All third-party actions are pinned to commit SHAs. The Claude Code CLI is pinned
 
 Repository settings to apply:
 
-1. Branch protection on `main`:
-   - require the `ci-ok` (from `ci.yml`) and `gate` (from `improve-gate.yml`) checks. These are the published check names; the individual jobs report as `test (node 22)`, `test (node 24)`, `test (node 26)` and `plugin validate + install smoke`, which `ci-ok` aggregates;
-   - require a pull request. Upstream requires no approvals (CodeRabbit reviews every PR); a team with several maintainers can add "require review from code owners";
-   - disallow force pushes.
+1. Rulesets (Settings → Rules → Rulesets; no classic branch protection):
+   - **`main`** (default branch): require a pull request (squash merge only; upstream requires no approvals because CodeRabbit reviews every PR, and a team with several maintainers can add code-owner review); require the `ci-ok` (from `ci.yml`) and `gate` (from `improve-gate.yml`) checks, with the branch up to date. These are the published check names; the individual jobs (`test (node N)`, `plugin validate + install smoke`, `policy`) are aggregated by `ci-ok`. Block deletion and force pushes. Repo and org admins may bypass only through a pull request;
+   - **`release tags`** (`refs/tags/brief2app--v*`): block creating, moving and deleting release tags. Only repo and org admins bypass, so the `PAT_GITHUB` owner must be an admin for release-please to tag a release. Users who pin a tag can rely on it never moving.
 2. Create the label `self-improvement`.
 3. Make the `PAT_GITHUB` org secret available to this repo (release-please opens the release PR with it).
 4. Replace `@yog27ray` in `.github/CODEOWNERS` with your maintainer and security teams.

@@ -16,7 +16,7 @@ No code is written before G2: the `policy-guard` hook blocks edits outside `.bri
 ## Install
 
 ```sh
-claude plugin marketplace add flashsprintsolutions/brief2app
+claude plugin marketplace add https://github.com/flashsprintsolutions/brief2app
 claude plugin install brief2app@brief2app
 ```
 
