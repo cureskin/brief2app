@@ -201,6 +201,15 @@ test('ci commands', (t) => {
   write(path.join(root, 'a.txt'), 'a\n'); g('add', '.'); g('commit', '-qm', 'a');
   g('checkout', '-qb', 'feat');
   write(path.join(root, 'hooks/x.mjs'), `const k = "ghp_${'z'.repeat(36)}";\n`); g('add', '.'); g('commit', '-qm', 'b');
+  const prText = (pr, env) => cli(root, ['ci', 'pr-text', '--pr', write(path.join(root, 'pr.json'), JSON.stringify(pr))], env);
+  assert.equal(prText({ title: 'feat(skills): skip UX for workers', body: 'b', comments: ['looks good'] }).code, 0);
+  assert.match(prText({ title: 'Update stuff', body: '' }).json.errors[0], /Conventional Commit/);
+  const leak = ['gh', 'p_', 'A'.repeat(36)].join('');
+  assert.match(prText({ title: 'fix: x', body: 'ok', comments: [`token ${leak}`] }).json.errors.join(), /secret .* comment 1/);
+  const si = prText({ title: 'fix: x', body: 'no sections' }, { B2A_SELF_IMPROVEMENT_PR: '1' });
+  assert.equal(si.code, 1);
+  assert.match(si.json.errors.join(), /## Problem/);
+  assert.equal(cli(root, ['ci', 'pr-text']).code, 64);
   const sec = cli(root, ['ci', 'secrets-scan', '--base', 'main']);
   assert.equal(sec.code, 1);
   assert.equal(sec.json.secrets[0].id, 'github-token');

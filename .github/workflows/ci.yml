@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]  # labels: self-improvement policy
   workflow_dispatch:
 
 permissions:
@@ -80,14 +81,35 @@ jobs:
           node "$GITHUB_WORKSPACE/bin/brief2app.mjs" config show --user-org-config "" > effective.json
           node -e 'const e=require("./effective.json"); if (e.sources[0].layer!=="defaults"||!e.provenance["budgets.maxParallelDevelopers"]||e.config.budgets.perRunUsdMax!==undefined) process.exit(1); console.log(JSON.stringify(e.sources))'
 
+  policy:
+    name: policy (profiles, protected paths, secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node bin/brief2app.mjs ci validate-profiles
+      - name: Protected paths (self-improvement PRs may not touch them)
+        run: node bin/brief2app.mjs ci protected-paths --base "origin/${{ github.base_ref || 'main' }}"
+        env:
+          B2A_SELF_IMPROVEMENT_PR: ${{ contains(github.event.pull_request.labels.*.name, 'self-improvement') && '1' || '0' }}
+      - name: Secrets scan (added lines)
+        run: node bin/brief2app.mjs ci secrets-scan --base "origin/${{ github.base_ref || 'main' }}"
+
   # Single stable required-check name for branch protection (matrix job names include the Node version).
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [test, plugin]
+    needs: [test, plugin, policy]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - run: |
-          echo "test=${{ needs.test.result }} plugin=${{ needs.plugin.result }}"
-          [ "${{ needs.test.result }}" = success ] && [ "${{ needs.plugin.result }}" = success ]
+          echo "test=${{ needs.test.result }} plugin=${{ needs.plugin.result }} policy=${{ needs.policy.result }}"
+          [ "${{ needs.test.result }}" = success ] && [ "${{ needs.plugin.result }}" = success ] && [ "${{ needs.policy.result }}" = success ]

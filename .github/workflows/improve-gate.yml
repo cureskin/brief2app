@@ -1,11 +1,11 @@
 name: improve-gate
 
-# Runs on every PR to main. Self-improvement PRs (label "self-improvement") must not touch
-# protected paths.
+# PR metadata checks only: the title, description and comments of every PR to main.
+# Code checks (tests, plugin validation, profiles, protected paths, diff secrets scan) live in ci.yml.
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
     inputs:
       pr:
@@ -14,35 +14,33 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read  # gh pr checkout on manual dispatch
+  pull-requests: read  # read PR title, body and comments
 
-env:
-  CLAUDE_CODE_VERSION: "2.1.334"
+concurrency:
+  group: improve-gate-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
 
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - if: github.event_name == 'workflow_dispatch'
-        run: gh pr checkout ${{ inputs.pr }}
-        env:
-          GH_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-      - run: npm ci && npm test
-      - run: npm i -g @anthropic-ai/claude-code@${{ env.CLAUDE_CODE_VERSION }}
-      - run: claude plugin validate --strict .
-      - run: node bin/brief2app.mjs ci validate-profiles
-      - name: Protected paths
-        run: node bin/brief2app.mjs ci protected-paths --base origin/main
+      - run: npm ci
+      - name: Collect PR title, description and comments
         env:
-          B2A_SELF_IMPROVEMENT_PR: ${{ contains(github.event.pull_request.labels.*.name, 'self-improvement') && '1' || '0' }}
-      - name: Secrets scan
-        run: node bin/brief2app.mjs ci secrets-scan --base origin/main
-
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        # PR text goes to a file through the API, never through shell interpolation.
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > pr-meta.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments" | jq '[.[][].body]' > pr-comments.json
+          jq -n --slurpfile m pr-meta.json --slurpfile c pr-comments.json \
+            '{title: $m[0].title, body: ($m[0].body // ""), comments: $c[0], selfImprovement: ([$m[0].labels[].name] | index("self-improvement") != null)}' > pr.json
+          jq -r 'if .selfImprovement then "B2A_SELF_IMPROVEMENT_PR=1" else "B2A_SELF_IMPROVEMENT_PR=0" end' pr.json >> "$GITHUB_ENV"
+      - name: Title, description and comments
+        run: node bin/brief2app.mjs ci pr-text --pr pr.json

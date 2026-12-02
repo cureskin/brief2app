@@ -673,7 +673,7 @@ function gitDiff(base) {
 }
 
 commands.ci = async ([action, ...rest]) => {
-  const { values } = parseArgs({ args: rest, options: { base: { type: 'string', default: 'origin/main' } } });
+  const { values } = parseArgs({ args: rest, options: { base: { type: 'string', default: 'origin/main' }, pr: { type: 'string' } } });
   if (action === 'validate-profiles') {
     const errors = [];
     const files = [];
@@ -721,6 +721,21 @@ commands.ci = async ([action, ...rest]) => {
     const hits = findSecrets(added).filter((h) => !/REDACTED|EXAMPLE|example/.test(h.match));
     out({ secrets: hits.map((h) => ({ id: h.id })) });
     if (hits.length) process.exitCode = 1;
+  } else if (action === 'pr-text') {
+    // PR metadata only (title, description, comments). Text comes from env/file, never argv.
+    if (!values.pr) throw new UsageError('ci pr-text --pr <file with {title, body, comments[]}>');
+    const { title = '', body = '', comments = [] } = JSON.parse(fs.readFileSync(values.pr, 'utf8'));
+    const errors = [];
+    if (!/^(feat|fix|docs|refactor|test|chore|perf|ci|build|style|revert)(\([\w./-]+\))?!?: \S/.test(title)) errors.push(`PR title is not a Conventional Commit ("type(scope): summary"); the squash merge becomes the release-please commit: ${JSON.stringify(title)}`);
+    const texts = [['title', title], ['description', body], ...comments.map((c, i) => [`comment ${i + 1}`, c])];
+    for (const [where, text] of texts) {
+      for (const h of findSecrets(text || '').filter((x) => !/REDACTED|EXAMPLE|example/.test(x.match))) errors.push(`possible secret (${h.id}) in PR ${where}`);
+    }
+    if (process.env.B2A_SELF_IMPROVEMENT_PR === '1') {
+      for (const section of ['## Problem', '## How it was tested']) if (!body.includes(section)) errors.push(`self-improvement PR description is missing "${section}"`);
+    }
+    out({ valid: !errors.length, errors });
+    if (errors.length) process.exitCode = 1;
   } else if (action === 'check-repository') {
     const r = checkForkRepository({ currentRepo: process.env.GITHUB_REPOSITORY });
     out(r);
@@ -733,7 +748,7 @@ commands.ci = async ([action, ...rest]) => {
     if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(manifest.version)) errors.push(`plugin.json version ${manifest.version} is not semver`);
     out({ valid: !errors.length, version: manifest.version, errors });
     if (errors.length) process.exitCode = 1;
-  } else throw new UsageError('ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check');
+  } else throw new UsageError('ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check|pr-text');
 };
 
 commands.version = async () => out({ version: pluginVersion(), node: process.version });
@@ -754,7 +769,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   profiles list|validate
   improve target|precheck|save-local|prepare|open-pr
   gh preflight <owner/repo>
-  ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check
+  ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check|pr-text --pr <json>
 `);
 };
 
