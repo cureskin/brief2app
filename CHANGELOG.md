@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.6.0...brief2app--v0.6.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **git-guard:** allowlist git pull instead of a denylist ([#14](https://github.com/flashsprintsolutions/brief2app/issues/14)) ([6865f56](https://github.com/flashsprintsolutions/brief2app/commit/6865f563bf158bd0f53391c12456be358c3b36fb))
+
 ## [0.6.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.5.0...brief2app--v0.6.0) (2026-12-03)
 
 
