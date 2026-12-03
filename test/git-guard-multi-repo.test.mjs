@@ -109,3 +109,24 @@ test('checkCommand: git pull only fast-forward', () => {
     assert.match(checkCommand(bad, ctx), /not allowed/, bad);
   }
 });
+
+test('checkCommand: git pull allowlist closes option and refspec bypasses', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(), improveRepos: new Set(), exec: () => '' };
+  for (const ok of ['git pull --ff-only -q origin b2a/r/T1', 'git pull --verbose --ff-only origin main', 'git pull --ff-only origin b2a/r/T1.73-review-fixes']) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const bad of [
+    'git pull --server-option --ff-only origin b2a/r/T1', // --ff-only swallowed as an option value
+    'git pull --ff-only --upload-pa=/tmp/payload .', // abbreviated --upload-pack
+    'git pull --ff-only --no-f origin x', // abbreviated --no-ff
+    'git pull --ff-only -sours origin x', // attached strategy
+    'git pull --ff-only origin +refs/heads/b2a/r/T1:refs/heads/b2a/r/T1', // forced local update
+    'git pull --ff-only origin b2a/r/T1:b2a/r/T1', // src:dst refspec
+    'git pull --ff-only /tmp/evil-repo main', // path remote
+    'git pull --ff-only ../other main',
+    'git pull --ff-only -- origin main',
+    'git -c pull.rebase=true pull --ff-only origin main',
+  ]) {
+    assert.match(checkCommand(bad, ctx), /not allowed/, bad);
+  }
+});

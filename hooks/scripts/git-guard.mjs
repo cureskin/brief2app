@@ -110,6 +110,25 @@ export function resolveProjectRepos(projectRoot, exec, { fsImpl = fs } = {}) {
   return repos;
 }
 
+const PULL_ALLOWED_FLAGS = new Set(['--ff-only', '-q', '--quiet', '-v', '--verbose']);
+const PLAIN_REF = /^[A-Za-z0-9._/-]+$/;
+
+/** null if `git pull` is a plain fast-forward-only pull, else the reason it is denied. */
+export function checkPull(g) {
+  if (g.globals.some((a) => a === '-c' || a.startsWith('-c'))) return 'git -c ... pull is not allowed during a brief2app run (config could change how pull integrates)';
+  if (!g.args.includes('--ff-only')) return 'git pull is allowed only with --ff-only during a brief2app run';
+  for (const a of g.args) {
+    if (a === '--') return 'git pull with -- is not allowed during a brief2app run';
+    if (a.startsWith('-')) {
+      if (!PULL_ALLOWED_FLAGS.has(a)) return `git pull ${a} is not allowed during a brief2app run (allowed: --ff-only, -q, -v)`;
+      continue;
+    }
+    // remote and branch names only: no +force, no src:dst refspecs, no URLs or paths with special characters
+    if (!PLAIN_REF.test(a) || a.startsWith('/') || a.includes('..')) return `git pull ${a} is not allowed during a brief2app run (use a remote name and plain branch names)`;
+  }
+  return null;
+}
+
 const GIT_REMOTE_READONLY = new Set(['get-url', 'show']);
 
 const defaultExec = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
@@ -189,10 +208,11 @@ export function checkCommand(command, ctx) {
         return 'deleting branches with git branch -D is not allowed';
       }
       if (g.sub === 'pull') {
-        // fast-forward only: brings bot commits (e.g. lockfile updates) into a task branch without rewriting history
-        if (!g.args.includes('--ff-only')) return 'git pull is allowed only with --ff-only during a brief2app run';
-        const bad = g.args.find((a) => /^(-r|--rebase.*|--no-ff|--ff|--squash|--no-verify|-f|--force|--allow-unrelated-histories|-s|--strategy.*|-X|--strategy-option.*|--recurse-submodules.*|--upload-pack.*)$/.test(a));
-        if (bad) return `git pull ${bad} is not allowed during a brief2app run`;
+        // Fast-forward only, as an allowlist: Git accepts abbreviated options (--upload-pa), attached values (-sours)
+        // and options that swallow the next word (--server-option --ff-only), so a denylist cannot be complete.
+        // Allowed: git pull --ff-only [-q|--quiet|-v|--verbose] [<remote> [<branch>...]], with plain names only.
+        const reason = checkPull(g);
+        if (reason) return reason;
         continue;
       }
       if (g.sub === 'remote') {
