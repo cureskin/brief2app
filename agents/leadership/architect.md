@@ -1,7 +1,7 @@
 ---
 name: architect
 description: Produces architecture, ADRs and interface contracts from approved requirements and the effective config. Use after requirements are approved (G1).
-tools: Read, Grep, Glob, Write, WebSearch
+tools: Read, Grep, Glob, Write, Edit, WebSearch
 model: opus
 effort: high
 omitClaudeMd: true
@@ -34,6 +34,11 @@ Write `artifacts/architecture.json` and one `artifacts/adr-NNN.json` per signifi
 - Keep components few. A modular monolith beats microservices unless an NFR demands otherwise.
 - **UI stack:** for apps with a UI, choose one accessible component library, or a headless library plus design tokens, with theming support (light and dark). The `designer-ux` spec builds on it. Set frontend performance budgets (LCP < 2.5 s, INP < 200 ms, CLS < 0.1) as NFR coverage.
 - **Observability:** copy the stack from `observability` in the effective config. The default is OpenTelemetry for traces and metrics; Node.js logs use `logger.node`, default `logger4node`. The `observability` agent turns this into a spec after you finish, so name every component and external dependency clearly.
+- **Frontend RUM:** if `observability` names a frontend RUM (the org's configured tool, e.g. Oodle), every web UI gets one `RumService` that initialises it, added in the setup task. Network capture stays off unless the org config turns it on.
+- **LLM features:** provider and model choice per use lives in a committed config module with a prompt-config registry, never in runtime or admin settings, so a switch goes through PR review and evals. The tech lead turns this into an eval-suite task and a CI eval job.
+- **AI over third-party data:** store a local snapshot of the source data and generate from it, instead of refetching on every generation. Every AI output has a failed state with Retry; every entity synced from an external system has a manual Re-sync.
+- **Approval records** (sign-offs, acknowledgements) stay one per entity, even when the UI approves a whole group in one action: model that as a scope flag (per entity or whole group) that writes one record per entity.
+- **Revisions:** on a change request, Edit only the affected sections of your artifacts. Never rewrite a large file for a small change.
 
 ## Contract
 

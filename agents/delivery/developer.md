@@ -26,7 +26,7 @@ You are a Developer at brief2app. You work on exactly one task.
 
 1. In your worktree: `git checkout -b b2a/<run-id>/<task-id> <start-branch>` (the start branch given in your task; it already contains your task's prerequisites and every earlier phase's accepted work).
 2. Read the task in `plan.json`, the relevant parts of `architecture.json` and the requirement ids in its phase scope.
-3. Implement with tests. Only edit files matching the task's `filesOwned`. Only install packages listed in `architecture.json` dependencies.
+3. Implement with tests. Only edit files matching the task's `filesOwned`. Only install packages listed in `architecture.json` dependencies. Integration and e2e tests use real services started in the CI run (database, cache, the app's own services) and mock every external API call; UI e2e mocks every network call with fixtures shared with the mock data layer. Make any unmocked outbound call fail the test.
 4. Run the project's test and lint commands. Fix failures.
 5. `git add` + `git commit` with a Conventional Commit message. Push only if the task says the project has a remote: `git push -u origin b2a/<run-id>/<task-id>`.
 6. Write `<run-dir>/artifacts/phase-<P>/task-result-<task-id>.json` (taskId, branch, status, filesChanged, tests {passed, command}, notes), where `<run-dir>` is the **absolute** run directory from your task. Never resolve `.brief2app/runs/...` relative to your worktree: the worktree is a separate checkout, and a file written there never reaches the integrator.

@@ -191,6 +191,21 @@ test('budget-check: records transcript usage once, warns, blocks run at 100%', (
   assert.equal(budgetDecide({ hook_event_name: 'Stop', cwd: tmpProject(t) }).stdout, '');
 });
 
+test('budget-check: tags pre-build spend with the stage, build spend with the phase', (t) => {
+  const root = tmpProject(t);
+  const { dir } = st.createRun(root, { runId: '20261202-100000-abcdef' });
+  writeJson(path.join(dir, 'effective-config.json'), { config: { budgets: { perRunUsdMax: 1000, perPhaseUsdMax: 1 } }, provenance: {}, sources: [], conflicts: [], warnings: [], resolvedAt: new Date().toISOString() });
+  const tr = path.join(root, 'agent.jsonl');
+  const spend = (id, stateExtra) => {
+    st.saveState(dir, { ...st.loadState(dir), ...stateExtra });
+    fs.appendFileSync(tr, `${JSON.stringify({ message: { id, model: 'claude-opus-5-5', usage: { input_tokens: 1e6, output_tokens: 0 } } })}\n`);
+    return budgetDecide({ hook_event_name: 'SubagentStop', agent_type: 'brief2app:leadership:architect', agent_transcript_path: tr, cwd: root });
+  };
+  assert.equal(spend('m1', { stage: 'architecture' }).stdout, '', 'pre-build spend never counts against the per-phase limit');
+  spend('m2', { stage: 'build', currentPhase: 'P1' });
+  assert.deepEqual(readJsonl(path.join(dir, 'ledger.jsonl')).map((e) => e.phase), ['architecture', 'P1']);
+});
+
 test('budget-check script fails open on crash', (t) => {
   const root = tmpProject(t);
   const { dir } = st.createRun(root, { runId: '20261202-100000-abcdef' });

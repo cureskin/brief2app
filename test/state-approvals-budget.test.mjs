@@ -212,6 +212,11 @@ test('budget: estimate, ledger sums, 80% warning, 100% stop, overrides, unknown 
   assert.match(stop.messages[0], /phase budget exhausted/);
   assert.equal(budget.check(dir, { budgets: { perPhaseUsdMax: 60 }, overrides: { perPhaseUsdMax: 1000 }, phase: 'P1' }).level, 'ok');
   assert.throws(() => budget.record(dir, { role: 'x', model: 'opus', inputTokens: -1, outputTokens: 0 }), /Invalid ledger/);
+  assert.equal(budget.ledgerPhase({ stage: 'discovery' }), 'discovery');
+  assert.equal(budget.ledgerPhase({ stage: 'plan' }), 'plan');
+  assert.equal(budget.ledgerPhase({ stage: 'build', currentPhase: 'P2' }), 'P2');
+  assert.equal(budget.ledgerPhase({ stage: 'release' }), undefined);
+  assert.equal(budget.ledgerPhase(), undefined);
   process.env.B2A_PRICES_JSON = '{bad';
   t.after(() => delete process.env.B2A_PRICES_JSON);
   assert.throws(() => budget.estimateUsd('opus', 1, 1), /B2A_PRICES_JSON/);

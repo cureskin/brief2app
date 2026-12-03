@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, hookLog } from './_hook.mjs';
-import { record, check, usageFromTranscript } from '../../lib/budget.mjs';
+import { record, check, usageFromTranscript, ledgerPhase } from '../../lib/budget.mjs';
 import { writeJson } from '../../lib/fsutil.mjs';
 
 /** ledger-seen.json: {messageId: usage counted}. Legacy format (array of ids) migrates on read. */
@@ -28,9 +28,10 @@ export function decide(input, { env = process.env } = {}) {
   if (transcript && fs.existsSync(transcript)) {
     const seen = seenUsage(run.dir);
     const { byModel, seenByModel } = usageFromTranscript(fs.readFileSync(transcript, 'utf8'), seen.map);
+    const phase = ledgerPhase(state);
     // Checkpoint after each ledger append: a failed append leaves its ids uncounted (retried next time).
     for (const [model, t] of Object.entries(byModel)) {
-      record(run.dir, { role, model, ...t, ...(state.currentPhase ? { phase: state.currentPhase } : {}), ...(input.agent_id ? { agentId: input.agent_id } : {}) });
+      record(run.dir, { role, model, ...t, ...(phase ? { phase } : {}), ...(input.agent_id ? { agentId: input.agent_id } : {}) });
       Object.assign(seen.map, seenByModel[model]);
       writeJson(seen.file, seen.map);
     }
