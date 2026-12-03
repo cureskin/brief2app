@@ -98,3 +98,14 @@ test('checkCommand: git remote is read-only', () => {
     assert.match(checkCommand(bad, ctx), /git remote \S+ is not allowed/, bad);
   }
 });
+
+test('checkCommand: git pull only fast-forward', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(), improveRepos: new Set(), exec: () => '' };
+  for (const ok of ['git pull --ff-only', 'git pull --ff-only origin b2a/r/T1', 'git -C /ws/.worktrees/T1 pull --ff-only origin b2a/r/T1']) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  assert.match(checkCommand('git pull origin b2a/r/T1', ctx), /only with --ff-only/);
+  for (const bad of ['git pull --ff-only --rebase origin x', 'git pull --ff-only --upload-pack=evil origin x', 'git pull --ff-only -s ours origin x', 'git pull --ff-only --allow-unrelated-histories origin x']) {
+    assert.match(checkCommand(bad, ctx), /not allowed/, bad);
+  }
+});
