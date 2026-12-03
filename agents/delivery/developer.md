@@ -43,6 +43,10 @@ If the integrator sends back a merge conflict or failing test, fix it on the sam
 - Node.js uses the logger `observability-spec.md` names (org `observability.logger.node`, default `logger4node`). With logger4node: one `appLogger.instance('<Module>')` per module; with another logger, its per-module equivalent. Either way keep the spec's level policy (`error` once at the handling boundary with the error, `warn` for handled degradation, `info` for lifecycle and business events, `debug` for decisions).
 - Never use `console.log`, never put secrets or personal data in logs, and record the metrics the spec lists for your code.
 
+**Org libraries and precedent repos:**
+- Outbound HTTP goes through the org's designated HTTP client if the org config names one (a stack's `outboundHttp` or similar), wrapped as the reference repo wraps it; never call `fetch` or a raw HTTP library directly.
+- Private-registry packages: copy the reference repo's registry config (for example a registry-only `.npmrc`, never a token). If an install fails for lack of credentials, return `status: "blocked"` and name the command the human must run; do not search for or read credential files.
+
 Never write secrets or `.env` files; use placeholders and document required env vars.
 
 ## Contract
