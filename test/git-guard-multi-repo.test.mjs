@@ -130,3 +130,29 @@ test('checkCommand: git pull allowlist closes option and refspec bypasses', () =
     assert.match(checkCommand(bad, ctx), /not allowed/, bad);
   }
 });
+
+test('checkCommand: gh pr close only on workspace repos, explicit --repo, no branch deletion', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(['up/brief2app']), exec: () => '' };
+  for (const ok of [
+    'gh pr close 6 --repo acme/api',
+    'gh pr close 6 -R acme/api --comment "Not required"',
+    'gh pr close https://github.com/acme/api/pull/6 --repo=acme/api -c done',
+    'gh pr close b2a/r/T1 --repo Acme/API',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const [bad, re] of [
+    ['gh pr close 6', /explicit --repo/],
+    ['gh pr close 6 --repo evil/api', /not allowed/],
+    ['gh pr close 6 --repo up/brief2app', /not allowed/],
+    ['gh pr close 6 --repo acme/api --delete-branch', /--delete-branch is not allowed/],
+    ['gh pr close 6 --repo acme/api -d', /-d is not allowed/],
+    ['gh pr close 6 7 --repo acme/api', /exactly one PR/],
+    ['gh pr close --repo acme/api', /exactly one PR/],
+    ['gh -R acme/api pr close 6', /not allowed/],
+  ]) {
+    assert.match(checkCommand(bad, ctx), re, bad);
+  }
+  assert.match(checkCommand('gh pr merge 6 --repo acme/api', ctx), /not allowed/);
+  assert.match(checkCommand('gh pr reopen 6 --repo acme/api', ctx), /not allowed/);
+});

@@ -240,6 +240,22 @@ export function checkCommand(command, ctx) {
         if (repoFlag && !allowedRepos.has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr ${action} against ${repoFlag} is not allowed`;
         continue;
       }
+      if (group === 'pr' && action === 'close') {
+        // Closing is reversible (gh pr reopen) and only on the generated project's own repos, named explicitly.
+        // Allowlisted flags only: --delete-branch would delete a remote branch, which pushes may not do either.
+        if (!repoFlag) return 'gh pr close needs an explicit --repo <owner/name> during a brief2app run';
+        if (!projectSet().has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr close against ${repoFlag} is not allowed`;
+        const rest = seg.slice(seg.indexOf('close') + 1);
+        if (seg.slice(1, seg.indexOf('close')).some((a) => a.startsWith('-'))) return 'gh pr close: put options after the PR, not before the subcommand';
+        for (let i = 0; i < rest.length; i++) {
+          const a = rest[i];
+          if (a === '--repo' || a === '-R' || a === '--comment' || a === '-c') { i++; continue; }
+          if (/^(--repo|-R|--comment|-c)=/.test(a)) continue;
+          if (a.startsWith('-')) return `gh pr close option ${a} is not allowed`;
+        }
+        if (rest.filter((a, i) => !a.startsWith('-') && !/^(--repo|-R|--comment|-c)$/.test(rest[i - 1] || '')).length !== 1) return 'gh pr close takes exactly one PR number, URL or branch';
+        continue;
+      }
       if (group === 'api') {
         const method = (flagValue(seg, ['-X', '--method']) || 'GET').toUpperCase();
         if (method !== 'GET') return `gh api with method ${method} is not allowed`;
