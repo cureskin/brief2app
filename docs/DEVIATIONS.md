@@ -11,6 +11,7 @@ Each item is a place where the implementation differs from `plan.pdf`, and why. 
 | G5 bound to diff | (unspecified) | `improve prepare` records `diffSha256`; the G5 decision's `data.diffs[<slug>]` must equal the sha256 of the diff `open-pr` would publish | `approvals.jsonl` hashes only `retro.json`; `data` is the existing free-form field, so no schema change |
 | git-guard allowlist | clone…worktree | adds read-only `show`, `rev-parse`, `ls-files` | Integrator and reviewers need them; none can write |
 | git-guard read-only additions | – | `git remote` (list, `-v`, `get-url`, `show`), `gh repo view`, `gh pr list` | Agents need to see which repo a worktree pushes to and whether a task PR already exists; `git remote add/set-url/remove/rename` stay denied |
+| git-guard `pull` | – | `git pull --ff-only` only (no rebase, no-ff, squash, strategy, upload-pack or unrelated histories) | Bots push commits (lockfile updates) to open task branches; a fast-forward cannot rewrite history, and fetch + merge were already allowed |
 | Run lock | PID | Claude session id + heartbeat, 2h stale, `--force-unlock` | CLI is short-lived; PID lock broke `--resume` |
 | Managed agents path | "managed settings" | `<managed dir>/.claude/agents` | Mirrors Claude Code's managed layout |
 | Release tagging | `claude plugin tag` creates tag | release-please creates `brief2app--v<ver>`; `claude plugin tag --dry-run` verifies format + manifest agreement | Avoid two tools racing to tag |

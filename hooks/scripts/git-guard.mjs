@@ -188,6 +188,13 @@ export function checkCommand(command, ctx) {
       if (g.sub === 'branch' && g.args.some((a) => /^(-D|-d|--delete)$/.test(a))) {
         return 'deleting branches with git branch -D is not allowed';
       }
+      if (g.sub === 'pull') {
+        // fast-forward only: brings bot commits (e.g. lockfile updates) into a task branch without rewriting history
+        if (!g.args.includes('--ff-only')) return 'git pull is allowed only with --ff-only during a brief2app run';
+        const bad = g.args.find((a) => /^(-r|--rebase.*|--no-ff|--ff|--squash|--no-verify|-f|--force|--allow-unrelated-histories|-s|--strategy.*|-X|--strategy-option.*|--recurse-submodules.*|--upload-pack.*)$/.test(a));
+        if (bad) return `git pull ${bad} is not allowed during a brief2app run`;
+        continue;
+      }
       if (g.sub === 'remote') {
         const rest = g.args.filter((a) => a !== '-v' && a !== '--verbose');
         if (rest.length === 0 || GIT_REMOTE_READONLY.has(rest[0])) continue;
