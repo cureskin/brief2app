@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.3.0...brief2app--v0.4.0) (2026-12-03)
+
+
+### Features
+
+* agent and pipeline improvements from a real build run ([#8](https://github.com/flashsprintsolutions/brief2app/issues/8)) ([3bc01d7](https://github.com/flashsprintsolutions/brief2app/commit/3bc01d7645673a2329be9e02c2f266623456d2b1))
+
 ## [0.3.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.2.0...brief2app--v0.3.0) (2026-12-02)
 
 
