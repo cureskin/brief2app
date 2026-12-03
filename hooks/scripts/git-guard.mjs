@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
 import { segments, stripPrefix, SHELL_WRAPPERS } from './shell-parse.mjs';
-import { parseRepo } from '../../lib/improve-target.mjs';
+import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
 
 export const GIT_ALLOWED = new Set([
   'clone', 'fetch', 'checkout', 'switch', 'branch', 'add', 'commit', 'diff', 'log', 'status', 'merge', 'rebase', 'worktree',
@@ -145,12 +145,24 @@ function flagValue(args, names) {
 
 /**
  * Decide on one Bash command. ctx: {cwd, projectRepo, projectRepos?:Set<lowercase owner/repo>,
- * improveRepos:Set<lowercase owner/repo>, exec}. projectRepos (multi-repo workspaces) wins over projectRepo.
+ * improveRepos:Set<lowercase owner/repo>, improveTarget?:lowercase owner/repo, exec}. projectRepos (multi-repo
+ * workspaces) wins over projectRepo. improveTarget (selfImprove on) also allows improve/* pushes to a GitHub fork of it.
  * Returns null if allowed, else a reason string.
  */
 export function checkCommand(command, ctx) {
   const exec = ctx.exec || defaultExec;
   const projectSet = () => ctx.projectRepos ?? new Set(ctx.projectRepo ? [ctx.projectRepo.toLowerCase()] : []);
+  const forkParents = new Map();
+  const forkParentOf = (repo) => { // GitHub parent of a fork, lowercase; '' when not a fork or unknown
+    if (!forkParents.has(repo)) {
+      let parent = '';
+      try { parent = String(exec('gh', ['api', `repos/${repo}`, '--jq', '.parent.full_name // ""'])).trim().toLowerCase(); } catch { /* unknown: not allowed */ }
+      forkParents.set(repo, parent);
+    }
+    return forkParents.get(repo);
+  };
+  const improveAllowed = (repo) => ctx.improveRepos.has(repo)
+    || (!!ctx.improveTarget && (repo === ctx.improveTarget || forkParentOf(repo) === ctx.improveTarget));
   const projectLabel = () => [...projectSet()].join(', ') || 'unknown';
   for (const raw of segments(command)) {
     // GIT_CONFIG_*, GIT_DIR, ... in the environment can redirect a push after we inspect it
@@ -197,7 +209,7 @@ export function checkCommand(command, ctx) {
             continue;
           }
           if (d.startsWith('improve/')) {
-            if (!repos || repos.some((r) => !ctx.improveRepos.has(r))) return `improve/* branches may only be pushed to the improvement target or your fork (${[...ctx.improveRepos].join(', ') || 'none resolved'})`;
+            if (!repos || repos.some((r) => !improveAllowed(r))) return `improve/* branches may only be pushed to the improvement target or your fork (${[...ctx.improveRepos].join(', ') || 'none resolved'})`;
             continue;
           }
           return `git push to "${d}" is not allowed; only b2a/* and improve/* branches may be pushed`;
@@ -236,8 +248,24 @@ export function checkCommand(command, ctx) {
       }
       if (group === 'repo' && action === 'view') continue; // read-only
       if (group === 'pr' && (action === 'create' || action === 'view' || action === 'list')) {
-        const allowedRepos = new Set([...projectSet(), ...ctx.improveRepos].map((r) => r.toLowerCase()));
+        const allowedRepos = new Set([...projectSet(), ...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase()));
         if (repoFlag && !allowedRepos.has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr ${action} against ${repoFlag} is not allowed`;
+        continue;
+      }
+      if (group === 'pr' && action === 'close') {
+        // Closing is reversible (gh pr reopen) and only on the generated project's own repos, named explicitly.
+        // Allowlisted flags only: --delete-branch would delete a remote branch, which pushes may not do either.
+        if (!repoFlag) return 'gh pr close needs an explicit --repo <owner/name> during a brief2app run';
+        if (!projectSet().has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr close against ${repoFlag} is not allowed`;
+        const rest = seg.slice(seg.indexOf('close') + 1);
+        if (seg.slice(1, seg.indexOf('close')).some((a) => a.startsWith('-'))) return 'gh pr close: put options after the PR, not before the subcommand';
+        for (let i = 0; i < rest.length; i++) {
+          const a = rest[i];
+          if (a === '--repo' || a === '-R' || a === '--comment' || a === '-c') { i++; continue; }
+          if (/^(--repo|-R|--comment|-c)=/.test(a)) continue;
+          if (a.startsWith('-')) return `gh pr close option ${a} is not allowed`;
+        }
+        if (rest.filter((a, i) => !a.startsWith('-') && !/^(--repo|-R|--comment|-c)$/.test(rest[i - 1] || '')).length !== 1) return 'gh pr close takes exactly one PR number, URL or branch';
         continue;
       }
       if (group === 'api') {
@@ -253,6 +281,14 @@ export function checkCommand(command, ctx) {
   return null;
 }
 
+/** Lowercase owner/repo of the self-improvement target when selfImprove.mode is on, else ''. */
+export function improveTargetOf(runDir) {
+  const eff = readJsonSafe(path.join(runDir, 'effective-config.json'));
+  const si = eff?.config?.selfImprove;
+  if (!si || (si.mode ?? 'on') !== 'on') return '';
+  try { return resolveTarget({ orgTarget: si.target }).repo?.toLowerCase() || ''; } catch { return ''; }
+}
+
 export function decide(input, { env = process.env, exec = defaultExec } = {}) {
   if (input.tool_name !== 'Bash') return allow();
   const projectRoot = projectRootOf(input, env);
@@ -265,6 +301,8 @@ export function decide(input, { env = process.env, exec = defaultExec } = {}) {
   const ctx = {
     cwd: path.resolve(input.cwd || projectRoot),
     improveRepos: new Set([improve.target, improve.fork].filter(Boolean).map((r) => r.toLowerCase())),
+    // Before the G5 flow writes improve.json, selfImprove.mode on still lets improve/* go to the target or a fork of it.
+    get improveTarget() { return improveTargetOf(run.dir); },
     exec,
     get projectRepos() { // resolved only when a push or gh pr needs it: the root's origin, or each child repo's in a multi-repo workspace
       if (projectRepos === undefined) projectRepos = resolveProjectRepos(projectRoot, exec);
