@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.6.1...brief2app--v0.7.0) (2026-12-03)
+
+
+### Features
+
+* **git-guard:** allow gh pr close and improve/* pushes during a run ([#16](https://github.com/flashsprintsolutions/brief2app/issues/16)) ([9753243](https://github.com/flashsprintsolutions/brief2app/commit/975324334cb5956c166383ae8b0cac62983d59b4))
+
 ## [0.6.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.6.0...brief2app--v0.6.1) (2026-12-03)
 
 
