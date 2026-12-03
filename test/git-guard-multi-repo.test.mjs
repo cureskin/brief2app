@@ -156,3 +156,22 @@ test('checkCommand: gh pr close only on workspace repos, explicit --repo, no bra
   assert.match(checkCommand('gh pr merge 6 --repo acme/api', ctx), /not allowed/);
   assert.match(checkCommand('gh pr reopen 6 --repo acme/api', ctx), /not allowed/);
 });
+
+test('checkCommand: improve/* pushes go to the selfImprove target or a GitHub fork of it, before improve.json exists', () => {
+  const urls = { origin: 'git@github.com:cureskin/brief2app.git', up: 'https://github.com/up/brief2app.git', other: 'git@github.com:evil/brief2app.git' };
+  const parents = { 'cureskin/brief2app': 'up/brief2app', 'evil/brief2app': 'someone/else' };
+  const exec = (cmd, args) => {
+    if (cmd === 'gh') return parents[args[1].replace(/^repos\//, '')] ?? '';
+    const u = urls[args.at(-1)];
+    if (!u) throw new Error('no such remote');
+    return u;
+  };
+  const ctx = { cwd: '/ws/brief2app', projectRepos: new Set(['acme/api']), improveRepos: new Set(), improveTarget: 'up/brief2app', exec };
+  assert.equal(checkCommand('git push -u origin improve/20261203-fix', ctx), null);
+  assert.equal(checkCommand('git push up improve/20261203-fix', ctx), null);
+  assert.match(checkCommand('git push other improve/20261203-fix', ctx), /improvement target or your fork/);
+  assert.match(checkCommand('git push origin improve/x', { ...ctx, improveTarget: '' }), /improvement target or your fork/);
+  assert.equal(checkCommand('gh pr create --repo up/brief2app --base main --head cureskin:improve/x --title t --body b', ctx), null);
+  assert.match(checkCommand('gh pr close 3 --repo up/brief2app', ctx), /not allowed/);
+  assert.match(checkCommand('git push -f origin improve/x', ctx), /not allowed/);
+});
