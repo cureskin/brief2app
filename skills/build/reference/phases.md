@@ -30,6 +30,7 @@ Run `product-manager`, and in parallel `designer-ux` when the app needs a user i
 See `gate-ux.md` G1. Includes item-by-item gap acceptance via `B2A gaps apply`.
 
 ## architecture
+When the app has a UI, run `designer-ux` in the same message as `architect` to build a **clickable prototype** of the core flows (`R/artifacts/prototype/`, static HTML with demo data and a role switcher), and publish it where the human can click through it. While the architect works, the human reviews the prototype in rounds: record each change request as a requirement or UX-spec change (Edit only the affected parts, no new G1), apply it to every page that shows the same thing, and republish. Split large rework across fresh `designer-ux` agents by page group rather than one long session. When the human approves the prototype, write `R/artifacts/prototype/REVIEW.md` (date, approver, the rounds of changes) before `plan`, so the tech lead adds `T0` and no build task starts without it.
 Run `architect`, then in one message `security-reviewer` in *architecture mode* (threat model) and `observability` in *spec mode*. Outputs: `architecture.json` (`--schema architecture.schema.json --depends-on requirements,effective-config`), `adr-*.json`, `threat-model.md`, `observability-spec.md` (`--depends-on architecture`).
 Policy check: every `stack` entry whose key is in `config.locked` must match the effective config value; every dependency licence must not be on `licensing.denylist`. If either fails, send the architect the violations and re-run (max 2 times), then block.
 

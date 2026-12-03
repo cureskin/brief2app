@@ -1,6 +1,6 @@
 # Gate UX
 
-Always run `B2A gate <run-id> <G> [--phase P]` first. Present concisely; link file paths rather than pasting whole files. Then ask with `AskUserQuestion` (header ≤ 12 chars), options **Approve**, **Approve with changes**, **Reject** (the human can type details via "Other"). Record with `B2A approve`. For *Approve with changes* and *Reject*, pass the human's words as `--comment`.
+Always run `B2A gate <run-id> <G> [--phase P]` first. At every gate also show the spend so far by stage or phase (`B2A budget status`, `byPhase`) against the forecast. Present concisely; link file paths rather than pasting whole files. Then ask with `AskUserQuestion` (header ≤ 12 chars), options **Approve**, **Approve with changes**, **Reject** (the human can type details via "Other"). Record with `B2A approve`. For *Approve with changes* and *Reject*, pass the human's words as `--comment`.
 
 ## G1 — scope
 Show:
