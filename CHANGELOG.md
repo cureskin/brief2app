@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.5.0...brief2app--v0.6.0) (2026-12-03)
+
+
+### Features
+
+* **git-guard:** allow fast-forward-only git pull ([#12](https://github.com/flashsprintsolutions/brief2app/issues/12)) ([bae0454](https://github.com/flashsprintsolutions/brief2app/commit/bae04548ed9bae3a27a446e4974c837111c1a9bd))
+
 ## [0.5.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.4.0...brief2app--v0.5.0) (2026-12-03)
 
 
