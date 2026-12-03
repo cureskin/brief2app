@@ -2,6 +2,7 @@
 // PreToolUse (Bash) guard: restrict git/gh during a brief2app run to the allowed set.
 // Allowed targets: the generated project's own repo (b2a/* branches) and the resolved
 // self-improvement target or the user's fork (improve/* branches). Fails closed.
+import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
@@ -75,6 +76,42 @@ export function pushRepos(remote, cwd, exec) {
   return repos.length && repos.every(Boolean) ? repos : null;
 }
 
+/**
+ * Repos of the generated project: the project root's origin, or, when the root is not itself
+ * a git repo (a workspace holding several repos), the GitHub origin of each repo directly inside it.
+ * @returns {Set<string>} lowercase owner/repo
+ */
+export function resolveProjectRepos(projectRoot, exec, { fsImpl = fs } = {}) {
+  const originOf = (dir) => {
+    try {
+      return githubRepo(exec('git', ['-C', dir, 'remote', 'get-url', 'origin']));
+    } catch {
+      return null; // no remote yet
+    }
+  };
+  if (fsImpl.existsSync(path.join(projectRoot, '.git'))) {
+    const own = originOf(projectRoot);
+    return new Set(own ? [own] : []);
+  }
+  const repos = new Set();
+  let entries;
+  try {
+    entries = fsImpl.readdirSync(projectRoot, { withFileTypes: true });
+  } catch {
+    return repos;
+  }
+  for (const e of entries) {
+    if (!e.isDirectory() || e.name.startsWith('.')) continue;
+    const dir = path.join(projectRoot, e.name);
+    if (!fsImpl.existsSync(path.join(dir, '.git'))) continue;
+    const repo = originOf(dir);
+    if (repo) repos.add(repo);
+  }
+  return repos;
+}
+
+const GIT_REMOTE_READONLY = new Set(['get-url', 'show']);
+
 const defaultExec = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
 
 function flagValue(args, names) {
@@ -88,11 +125,14 @@ function flagValue(args, names) {
 }
 
 /**
- * Decide on one Bash command. ctx: {cwd, projectRepo, improveRepos:Set<lowercase owner/repo>, exec}
+ * Decide on one Bash command. ctx: {cwd, projectRepo, projectRepos?:Set<lowercase owner/repo>,
+ * improveRepos:Set<lowercase owner/repo>, exec}. projectRepos (multi-repo workspaces) wins over projectRepo.
  * Returns null if allowed, else a reason string.
  */
 export function checkCommand(command, ctx) {
   const exec = ctx.exec || defaultExec;
+  const projectSet = () => ctx.projectRepos ?? new Set(ctx.projectRepo ? [ctx.projectRepo.toLowerCase()] : []);
+  const projectLabel = () => [...projectSet()].join(', ') || 'unknown';
   for (const raw of segments(command)) {
     // GIT_CONFIG_*, GIT_DIR, ... in the environment can redirect a push after we inspect it
     // (export/env/prefix forms alike; fail closed on any GIT_*= word)
@@ -130,11 +170,11 @@ export function checkCommand(command, ctx) {
         if (g.globals.some((a) => /^--(git-dir|work-tree|namespace)/.test(a))) return 'git push with --git-dir/--work-tree/--namespace is not allowed';
         const cwd = g.cwdOverride ? path.resolve(ctx.cwd, g.cwdOverride) : ctx.cwd;
         const repos = pushRepos(p.remote, cwd, exec);
-        const project = ctx.projectRepo?.toLowerCase();
         for (const d of p.dests) {
           if (PROTECTED_BRANCHES.has(d)) return `git push to protected branch "${d}" is not allowed`;
           if (d.startsWith('b2a/')) {
-            if (!project || !repos || repos.some((r) => r !== project)) return `b2a/* branches may only be pushed to the generated project's remote (${ctx.projectRepo || 'unknown'}), not ${repos?.join(', ') || `unidentified remote "${p.remote}"`}`;
+            const project = projectSet();
+            if (!project.size || !repos || repos.some((r) => !project.has(r))) return `b2a/* branches may only be pushed to the generated project's remote (${projectLabel()}), not ${repos?.join(', ') || `unidentified remote "${p.remote}"`}`;
             continue;
           }
           if (d.startsWith('improve/')) {
@@ -147,6 +187,11 @@ export function checkCommand(command, ctx) {
       }
       if (g.sub === 'branch' && g.args.some((a) => /^(-D|-d|--delete)$/.test(a))) {
         return 'deleting branches with git branch -D is not allowed';
+      }
+      if (g.sub === 'remote') {
+        const rest = g.args.filter((a) => a !== '-v' && a !== '--verbose');
+        if (rest.length === 0 || GIT_REMOTE_READONLY.has(rest[0])) continue;
+        return `git remote ${rest[0]} is not allowed during a brief2app run (read-only: git remote, -v, get-url, show)`;
       }
       if (!GIT_ALLOWED.has(g.sub)) return `git ${g.sub} is not allowed during a brief2app run`;
       continue;
@@ -162,8 +207,9 @@ export function checkCommand(command, ctx) {
         if (seg.includes('--clone') && !seg.includes('--clone=false')) return 'gh repo fork must use --clone=false';
         continue;
       }
-      if (group === 'pr' && (action === 'create' || action === 'view')) {
-        const allowedRepos = new Set([ctx.projectRepo, ...ctx.improveRepos].filter(Boolean).map((r) => r.toLowerCase()));
+      if (group === 'repo' && action === 'view') continue; // read-only
+      if (group === 'pr' && (action === 'create' || action === 'view' || action === 'list')) {
+        const allowedRepos = new Set([...projectSet(), ...ctx.improveRepos].map((r) => r.toLowerCase()));
         if (repoFlag && !allowedRepos.has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr ${action} against ${repoFlag} is not allowed`;
         continue;
       }
@@ -188,20 +234,14 @@ export function decide(input, { env = process.env, exec = defaultExec } = {}) {
   // no text prefilter: quoting (g\it, gi""t) and substitutions hide the command name from a regex
   const command = String(input.tool_input?.command || '');
   const improve = readJsonSafe(path.join(run.dir, 'improve.json')) || {};
-  let projectRepo;
+  let projectRepos;
   const ctx = {
     cwd: path.resolve(input.cwd || projectRoot),
     improveRepos: new Set([improve.target, improve.fork].filter(Boolean).map((r) => r.toLowerCase())),
     exec,
-    get projectRepo() { // resolved only when a push or gh pr needs it
-      if (projectRepo === undefined) {
-        try {
-          projectRepo = parseRepo(exec('git', ['-C', projectRoot, 'remote', 'get-url', 'origin']));
-        } catch {
-          projectRepo = null; // no remote yet
-        }
-      }
-      return projectRepo;
+    get projectRepos() { // resolved only when a push or gh pr needs it: the root's origin, or each child repo's in a multi-repo workspace
+      if (projectRepos === undefined) projectRepos = resolveProjectRepos(projectRoot, exec);
+      return projectRepos;
     },
   };
   const reason = checkCommand(command, ctx);

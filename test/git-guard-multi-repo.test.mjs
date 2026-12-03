@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { checkCommand, resolveProjectRepos } from '../hooks/scripts/git-guard.mjs';
+
+/** Workspace dir with child repos; returns {root, exec} where exec answers `git -C <dir> remote get-url origin`. */
+function workspace({ rootIsRepo = false, children = {} } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'b2a-ws-'));
+  const origins = {};
+  if (rootIsRepo) {
+    fs.mkdirSync(path.join(root, '.git'));
+    origins[root] = 'git@github.com:acme/root.git';
+  }
+  for (const [name, url] of Object.entries(children)) {
+    const dir = path.join(root, name);
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    if (url) origins[dir] = url;
+  }
+  fs.mkdirSync(path.join(root, 'not-a-repo'));
+  fs.mkdirSync(path.join(root, '.hidden', '.git'), { recursive: true });
+  origins[path.join(root, '.hidden')] = 'git@github.com:acme/hidden.git';
+  const exec = (cmd, args) => {
+    const dir = args[1];
+    if (args.includes('get-url') && origins[dir]) return origins[dir];
+    throw new Error('no remote');
+  };
+  return { root, exec };
+}
+
+test('resolveProjectRepos: a root that is a repo keeps the single-repo behaviour', () => {
+  const { root, exec } = workspace({ rootIsRepo: true, children: { api: 'git@github.com:acme/api.git' } });
+  assert.deepEqual([...resolveProjectRepos(root, exec)], ['acme/root']);
+});
+
+test('resolveProjectRepos: a multi-repo workspace collects GitHub origins of direct child repos', () => {
+  const { root, exec } = workspace({
+    children: {
+      api: 'git@github.com:Acme/API.git',
+      ui: 'https://github.com/acme/ui.git',
+      noremote: null,
+      local: '/srv/git/local.git',
+    },
+  });
+  assert.deepEqual([...resolveProjectRepos(root, exec)].sort(), ['acme/api', 'acme/ui']);
+});
+
+test('resolveProjectRepos: missing root yields no repos', () => {
+  assert.equal(resolveProjectRepos('/nonexistent/b2a-root', () => '').size, 0);
+});
+
+test('checkCommand: b2a/* pushes allowed to any workspace repo, nothing else', () => {
+  const urls = { origin: 'git@github.com:acme/api.git', evil: 'git@github.com:evil/api.git' };
+  const exec = (cmd, args) => {
+    const u = urls[args.at(-1)];
+    if (!u) throw new Error('no such remote');
+    return u;
+  };
+  const ctx = { cwd: '/ws/api', projectRepos: new Set(['acme/api', 'acme/ui']), improveRepos: new Set(), exec };
+  assert.equal(checkCommand('git push -u origin b2a/r/T1', ctx), null);
+  assert.equal(checkCommand('git -C /ws/api push -u origin b2a/r/T1', ctx), null);
+  assert.equal(checkCommand('git push https://github.com/acme/ui.git b2a/r/T2', ctx), null);
+  assert.match(checkCommand('git push evil b2a/r/T1', ctx), /generated project's remote \(acme\/api, acme\/ui\)/);
+  assert.match(checkCommand('git push origin main', ctx), /protected branch/);
+  assert.match(checkCommand('git push origin feature/x', ctx), /only b2a\/\* and improve\/\*/);
+  assert.match(checkCommand('git push -f origin b2a/r/T1', ctx), /not allowed/);
+  assert.match(checkCommand('git push origin b2a/x', { ...ctx, projectRepos: new Set() }), /\(unknown\)/);
+});
+
+test('checkCommand: projectRepos wins over the legacy projectRepo', () => {
+  const exec = () => 'git@github.com:acme/ui.git';
+  const ctx = { cwd: '/ws', projectRepo: 'acme/root', projectRepos: new Set(['acme/ui']), improveRepos: new Set(), exec };
+  assert.equal(checkCommand('git push origin b2a/x', ctx), null);
+});
+
+test('checkCommand: gh pr create/view/list against workspace repos only; gh repo view is read-only', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(['up/brief2app']), exec: () => '' };
+  for (const ok of [
+    'gh pr create --repo acme/api --base main --head b2a/r/T1 --title t --body b',
+    'gh pr list --repo acme/api --head b2a/r/T1 --state open',
+    'gh pr view b2a/r/T1 --repo up/brief2app',
+    'gh repo view acme/api --json name',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  assert.match(checkCommand('gh pr create --repo evil/api --title t --body b', ctx), /not allowed/);
+  assert.match(checkCommand('gh pr merge 1 --repo acme/api', ctx), /not allowed/);
+  assert.match(checkCommand('gh repo delete acme/api', ctx), /not allowed/);
+});
+
+test('checkCommand: git remote is read-only', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(), improveRepos: new Set(), exec: () => '' };
+  for (const ok of ['git remote', 'git remote -v', 'git remote get-url origin', 'git -C api remote show origin', 'git remote --verbose']) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const bad of ['git remote add evil git@github.com:evil/x.git', 'git remote -v add evil url', 'git remote set-url origin url', 'git remote remove origin', 'git remote rename origin x']) {
+    assert.match(checkCommand(bad, ctx), /git remote \S+ is not allowed/, bad);
+  }
+});
