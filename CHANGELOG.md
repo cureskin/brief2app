@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.2.0...brief2app--v0.3.0) (2026-12-02)
+
+
+### Features
+
+* **config:** extends accepts a list; relative refs resolve against remote parents ([#6](https://github.com/flashsprintsolutions/brief2app/issues/6)) ([d02b900](https://github.com/flashsprintsolutions/brief2app/commit/d02b9004fe3ce385cf49728574c7d5694cb55179))
+
 ## [0.2.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.1.0...brief2app--v0.2.0) (2026-12-02)
 
 
