@@ -143,6 +143,49 @@ function flagValue(args, names) {
   return undefined;
 }
 
+/** Path argument of `git worktree add [options] <path> [<commit-ish>]`, or null. */
+export function worktreeAddPath(args) {
+  if (args[0] !== 'add') return null;
+  for (let i = 1; i < args.length; i++) {
+    if (/^(-b|-B|--reason)$/.test(args[i])) { i++; continue; }
+    if (args[i] === '--') return args[i + 1] ?? null;
+    if (!args[i].startsWith('-')) return args[i];
+  }
+  return null;
+}
+
+const COMMENT_ENDPOINT = /^\/?repos\/([^/]+\/[^/]+)\/(pulls\/\d+\/comments\/\d+\/replies|issues\/\d+\/comments)$/;
+
+/**
+ * `gh api` POST that replies to a review comment or adds a PR conversation comment on a workspace repo.
+ * Returns undefined when the command is not a comment endpoint (normal gh api rules apply), null when allowed,
+ * else the reason it is denied. Allowed: one `-f|--raw-field body=...` field, optional -X/--method POST, --jq/-q,
+ * --silent; nothing that reads files (-F, --input), sets headers or changes the host.
+ */
+export function checkCommentPost(seg, projectRepos) {
+  const args = seg.slice(seg.indexOf('api') + 1);
+  let endpoint; let method; const fields = []; let other = null;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const [flag, inline] = a.startsWith('-') && a.includes('=') && !/^-[a-zA-Z]$/.test(a.split('=')[0]) ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a, undefined];
+    const value = () => (inline !== undefined ? inline : args[++i]);
+    if (flag === '-X' || flag === '--method') method = String(value()).toUpperCase();
+    else if (flag === '-f' || flag === '--raw-field') fields.push(String(value()));
+    else if (flag === '--jq' || flag === '-q') value();
+    else if (flag === '--silent') { /* no output */ }
+    else if (a.startsWith('-')) other = other || a;
+    else if (endpoint === undefined) endpoint = a;
+    else other = other || a;
+  }
+  const m = COMMENT_ENDPOINT.exec(endpoint || '');
+  if (!m) return undefined;
+  if ((method ?? (fields.length ? 'POST' : 'GET')) !== 'POST') return undefined;
+  if (!projectRepos.has(m[1].toLowerCase())) return `gh api comment POST against ${m[1]} is not allowed (workspace repos only)`;
+  if (other) return `gh api comment POST: ${other} is not allowed (only -f body=..., -X POST, --jq, --silent)`;
+  if (fields.length !== 1 || !fields[0].startsWith('body=')) return 'gh api comment POST takes exactly one field: -f body=...';
+  return null;
+}
+
 /**
  * Decide on one Bash command. ctx: {cwd, projectRepo, projectRepos?:Set<lowercase owner/repo>,
  * improveRepos:Set<lowercase owner/repo>, improveTarget?:lowercase owner/repo, exec}. projectRepos (multi-repo
@@ -164,6 +207,10 @@ export function checkCommand(command, ctx) {
   const improveAllowed = (repo) => ctx.improveRepos.has(repo)
     || (!!ctx.improveTarget && (repo === ctx.improveTarget || forkParentOf(repo) === ctx.improveTarget));
   const projectLabel = () => [...projectSet()].join(', ') || 'unknown';
+  const existsSync = ctx.existsSync || fs.existsSync;
+  // `git -C <repo> worktree add <path>` earlier in this command: a push from <path> uses <repo>'s remotes. Only for
+  // paths that do not exist yet; an existing directory keeps its own remotes (the add would fail and a `;` chain go on).
+  const pendingWorktrees = new Map();
   for (const raw of segments(command)) {
     // GIT_CONFIG_*, GIT_DIR, ... in the environment can redirect a push after we inspect it
     // (export/env/prefix forms alike; fail closed on any GIT_*= word)
@@ -195,21 +242,31 @@ export function checkCommand(command, ctx) {
       const g = parseGit(seg);
       if (g.unsafe) return g.unsafe;
       if (!g.sub) return 'bare git invocation is not allowed';
+      if (g.sub === 'worktree') {
+        const wt = worktreeAddPath(g.args);
+        const repoDir = g.cwdOverride ? path.resolve(ctx.cwd, g.cwdOverride) : ctx.cwd;
+        if (wt) {
+          const wtPath = path.resolve(repoDir, wt);
+          if (!existsSync(wtPath)) pendingWorktrees.set(wtPath, repoDir);
+        }
+      }
       if (g.sub === 'push') {
         const p = pushDestinations(g.args);
         if (p.error) return p.error;
         if (g.globals.some((a) => /^--(git-dir|work-tree|namespace)/.test(a))) return 'git push with --git-dir/--work-tree/--namespace is not allowed';
         const cwd = g.cwdOverride ? path.resolve(ctx.cwd, g.cwdOverride) : ctx.cwd;
-        const repos = pushRepos(p.remote, cwd, exec);
+        const repos = pushRepos(p.remote, pendingWorktrees.get(cwd) ?? cwd, exec);
+        const missingDir = !repos && !pendingWorktrees.has(cwd) && !existsSync(cwd)
+          ? ` (${cwd} does not exist when the command is checked; create it in an earlier command, then push)` : '';
         for (const d of p.dests) {
           if (PROTECTED_BRANCHES.has(d)) return `git push to protected branch "${d}" is not allowed`;
           if (d.startsWith('b2a/')) {
             const project = projectSet();
-            if (!project.size || !repos || repos.some((r) => !project.has(r))) return `b2a/* branches may only be pushed to the generated project's remote (${projectLabel()}), not ${repos?.join(', ') || `unidentified remote "${p.remote}"`}`;
+            if (!project.size || !repos || repos.some((r) => !project.has(r))) return `b2a/* branches may only be pushed to the generated project's remote (${projectLabel()}), not ${repos?.join(', ') || `unidentified remote "${p.remote}"`}${missingDir}`;
             continue;
           }
           if (d.startsWith('improve/')) {
-            if (!repos || repos.some((r) => !improveAllowed(r))) return `improve/* branches may only be pushed to the improvement target or your fork (${[...ctx.improveRepos].join(', ') || 'none resolved'})`;
+            if (!repos || repos.some((r) => !improveAllowed(r))) return `improve/* branches may only be pushed to the improvement target or your fork (${[...ctx.improveRepos].join(', ') || 'none resolved'})${missingDir}`;
             continue;
           }
           return `git push to "${d}" is not allowed; only b2a/* and improve/* branches may be pushed`;
@@ -269,6 +326,9 @@ export function checkCommand(command, ctx) {
         continue;
       }
       if (group === 'api') {
+        const comment = checkCommentPost(seg, projectSet());
+        if (comment === null) continue;
+        if (comment) return comment;
         const method = (flagValue(seg, ['-X', '--method']) || 'GET').toUpperCase();
         if (method !== 'GET') return `gh api with method ${method} is not allowed`;
         if (seg.some((a) => /^(-f|-F|--field|--raw-field|--input)(=|$)/.test(a))) return 'gh api with fields/input (implicit POST) is not allowed';

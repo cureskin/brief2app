@@ -175,3 +175,53 @@ test('checkCommand: improve/* pushes go to the selfImprove target or a GitHub fo
   assert.match(checkCommand('gh pr close 3 --repo up/brief2app', ctx), /not allowed/);
   assert.match(checkCommand('git push -f origin improve/x', ctx), /not allowed/);
 });
+
+test('checkCommand: a push from a worktree added earlier in the same command uses the parent repo remotes', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'b2a-wt-'));
+  const repo = path.join(base, 'api');
+  fs.mkdirSync(repo);
+  const existing = path.join(base, 'existing');
+  fs.mkdirSync(existing);
+  const origins = { [repo]: 'git@github.com:acme/api.git', [existing]: 'git@github.com:evil/api.git' };
+  const exec = (cmd, args) => {
+    if (origins[args[1]]) return origins[args[1]];
+    throw new Error('not a git repo');
+  };
+  const ctx = { cwd: base, projectRepos: new Set(['acme/api']), improveRepos: new Set(), exec };
+  const wt = path.join(base, '.worktrees', 'T1');
+  assert.equal(checkCommand(`git -C ${repo} worktree add -q ${wt} -b b2a/r/T1 origin/main && git -C ${wt} push -u origin b2a/r/T1`, ctx), null);
+  assert.equal(checkCommand(`git -C ${repo} worktree add -b b2a/r/T1 -- ${wt} && git -C ${wt} push origin b2a/r/T1`, ctx), null);
+  // an existing directory keeps its own remotes, even after a worktree add naming it
+  assert.match(checkCommand(`git -C ${repo} worktree add ${existing}; git -C ${existing} push origin b2a/r/T1`, ctx), /not evil\/api/);
+  // without the worktree add, a path that does not exist gets a hint to split the command
+  assert.match(checkCommand(`git -C ${wt} push origin b2a/r/T1`, ctx), /does not exist when the command is checked/);
+  // the mapping does not leak to a different path
+  assert.match(checkCommand(`git -C ${repo} worktree add ${wt} && git -C ${wt}-other push origin b2a/r/T1`, ctx), /does not exist/);
+});
+
+test('checkCommand: gh api POST may only reply to review comments or comment on PRs of workspace repos', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), exec: () => '' };
+  for (const ok of [
+    'gh api -X POST repos/acme/api/pulls/7/comments/4789/replies -f body="Removed in feeb0c3"',
+    'gh api repos/Acme/API/pulls/7/comments/4789/replies -f body=done --jq .html_url',
+    'gh api --method POST /repos/acme/api/issues/7/comments --raw-field body=ok --silent',
+    'gh api repos/acme/api/pulls/7/comments --jq .[].body',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const [bad, re] of [
+    ['gh api -X POST repos/evil/api/pulls/7/comments/1/replies -f body=x', /workspace repos only/],
+    ['gh api -X POST repos/acme/api/pulls/7/comments/1/replies -F body=@/etc/passwd', /-F is not allowed/],
+    ['gh api -X POST repos/acme/api/issues/7/comments --input body.json', /--input is not allowed/],
+    ['gh api -X POST repos/acme/api/issues/7/comments -f body=x -f event=APPROVE', /exactly one field/],
+    ['gh api -X POST repos/acme/api/issues/7/comments -f title=x', /exactly one field/],
+    ['gh api -X POST repos/acme/api/issues/7/comments -H "X: y" -f body=x', /-H is not allowed/],
+    ['gh api -X PATCH repos/acme/api/issues/comments/1 -f body=x', /method PATCH is not allowed/],
+    ['gh api -X DELETE repos/acme/api/pulls/7/comments/1/replies', /method DELETE is not allowed/],
+    ['gh api -X POST repos/acme/api/pulls/7/reviews -f event=APPROVE', /method POST is not allowed/],
+    ['gh api -X POST repos/acme/api/pulls/7/merge', /method POST is not allowed/],
+    ['gh api repos/acme/api/issues/7/comments -f body=x --hostname evil.example', /--hostname is not allowed/],
+  ]) {
+    assert.match(checkCommand(bad, ctx), re, bad);
+  }
+});
