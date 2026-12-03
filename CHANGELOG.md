@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.7.0...brief2app--v0.8.0) (2026-12-03)
+
+
+### Features
+
+* **git-guard:** allow comment replies and worktree-add-then-push ([#18](https://github.com/flashsprintsolutions/brief2app/issues/18)) ([3908d5e](https://github.com/flashsprintsolutions/brief2app/commit/3908d5e59ced6cb34be9236bc0069584679218db))
+
 ## [0.7.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.6.1...brief2app--v0.7.0) (2026-12-03)
 
 
