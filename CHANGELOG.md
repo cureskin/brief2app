@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.8.0...brief2app--v0.9.0) (2026-12-04)
+
+
+### Features
+
+* **git-guard:** allow creating (never moving or deleting) branches on workspace repos via gh api ([#21](https://github.com/flashsprintsolutions/brief2app/issues/21)) ([c91defa](https://github.com/flashsprintsolutions/brief2app/commit/c91defac067afad17c8a7b0c2b256474e6cf00ac))
+* reference patterns first, review fixes and CI-reading guard allowances ([#20](https://github.com/flashsprintsolutions/brief2app/issues/20)) ([90f60fd](https://github.com/flashsprintsolutions/brief2app/commit/90f60fd631ee16b117c0172374b76f2054cdea9c))
+
 ## [0.8.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.7.0...brief2app--v0.8.0) (2026-12-03)
 
 
