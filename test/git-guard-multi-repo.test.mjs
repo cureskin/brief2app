@@ -225,3 +225,30 @@ test('checkCommand: gh api POST may only reply to review comments or comment on 
     assert.match(checkCommand(bad, ctx), re, bad);
   }
 });
+
+test('checkCommand: gh api may create (never update or delete) a branch on a workspace repo', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), exec: () => '' };
+  const sha = '86476620ce9c54793eb5c8173b4e4741ddceeb10';
+  for (const ok of [
+    `gh api repos/acme/api/git/refs -f ref=refs/heads/test -f sha=${sha} --jq .ref`,
+    `gh api -X POST /repos/Acme/API/git/refs -f ref=refs/heads/release-candidate.dist -f sha=${sha}`,
+    `gh api --method POST repos/acme/api/git/refs --raw-field sha=${sha} --raw-field ref=refs/heads/production --silent`,
+    'gh api repos/acme/api/git/refs/heads/main --jq .object.sha',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const [bad, re] of [
+    [`gh api repos/evil/api/git/refs -f ref=refs/heads/test -f sha=${sha}`, /workspace repos only/],
+    [`gh api -X PATCH repos/acme/api/git/refs/heads/main -f sha=${sha} -F force=true`, /method PATCH is not allowed/],
+    ['gh api -X DELETE repos/acme/api/git/refs/heads/production', /method DELETE is not allowed/],
+    [`gh api repos/acme/api/git/refs -f ref=refs/heads/test -f sha=${sha} -F force=true`, /-F is not allowed/],
+    [`gh api repos/acme/api/git/refs -f ref=refs/heads/test -f sha=${sha} -f force=true`, /exactly two fields/],
+    [`gh api repos/acme/api/git/refs -f ref=refs/tags/v1 -f sha=${sha}`, /not a valid refs\/heads/],
+    [`gh api repos/acme/api/git/refs -f ref=refs/heads/a..b -f sha=${sha}`, /not a valid refs\/heads/],
+    ['gh api repos/acme/api/git/refs -f ref=refs/heads/test -f sha=main', /40-character/],
+    [`gh api repos/acme/api/git/refs -f ref=refs/heads/test -f sha=${sha} --input x.json`, /--input is not allowed/],
+    [`gh api repos/acme/api/git/refs -f ref=refs/heads/test -f sha=${sha} --hostname evil.example`, /--hostname is not allowed/],
+  ]) {
+    assert.match(checkCommand(bad, ctx), re, bad);
+  }
+});
