@@ -75,7 +75,7 @@ To opt in to limits, set `budgets.perRunUsdMax` and/or `perPhaseUsdMax` (and `di
 
 The `budget` block in each agent profile (`maxTokens`, `maxUsd`) is a forecast hint, not a cap; nothing stops an agent when it is exceeded.
 
-Developer concurrency follows the machine load by default (`budgets.parallelism.mode: adaptive`): the orchestrator runs `brief2app parallelism <run> --running N` before starting developers. It starts more while CPU is below `scaleUpBelowCpuPct` (85) and free memory stays above `minFreeMemoryMb` (1536). Above `scaleDownAboveCpuPct` (95) it stops refilling slots, and after `sustainedHighMinutes` (5) it stops the newest developer, never going below `minDevelopers` (1). `maxDevelopers` (16) is the ceiling. `mode: fixed` uses `maxParallelDevelopers` (default 4) instead. Neither limits spend.
+Developer concurrency follows the machine load by default (`budgets.parallelism.mode: adaptive`): the orchestrator runs `brief2app parallelism <run> --running N` before starting developers. It starts more while CPU is below `scaleUpBelowCpuPct` (80) and free memory stays above `minFreeMemoryMb` (1536). Above `scaleDownAboveCpuPct` (90) it stops refilling slots, and after `sustainedHighMinutes` (5) it stops the newest developer, never going below `minDevelopers` (1). `maxDevelopers` (16) is the ceiling. `mode: fixed` uses `maxParallelDevelopers` (default 4) instead. Neither limits spend.
 
 ## 6. Auto-update and pinning
 

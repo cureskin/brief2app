@@ -9,16 +9,17 @@ test('adaptive: starts more while CPU is low and memory allows', () => {
   assert.equal(d.action, 'start');
   assert.equal(d.canStart, 3, 'memory allows 3 (4000 - 1536) / 700');
   assert.equal(decide({ cpuPct: 15, availableMemoryMb: 20000, running: 4, cfg }).canStart, 12, 'capped at maxDevelopers 16 - 4 running');
-  assert.equal(decide({ cpuPct: 60, availableMemoryMb: 20000, running: 4, cfg }).canStart, 1, 'CPU allows (85 - 60) / 15 per developer');
+  assert.equal(decide({ cpuPct: 60, availableMemoryMb: 20000, running: 4, cfg }).canStart, 1, 'CPU allows (80 - 60) / 15 per developer');
 });
 
 test('adaptive: holds between the marks and when memory is short', () => {
-  assert.equal(decide({ cpuPct: 90, availableMemoryMb: 8000, running: 3, cfg }).action, 'hold');
+  assert.equal(decide({ cpuPct: 85, availableMemoryMb: 8000, running: 3, cfg }).action, 'hold');
+  assert.equal(decide({ cpuPct: 90, availableMemoryMb: 8000, running: 3, cfg }).action, 'hold', '90% is the scale-down mark itself');
   assert.equal(decide({ cpuPct: 20, availableMemoryMb: 1800, running: 3, cfg }).action, 'hold');
   assert.equal(decide({ cpuPct: 20, availableMemoryMb: 8000, running: 16, cfg }).action, 'hold');
 });
 
-test('adaptive: above 95% stops refilling, then stops the newest, never below the minimum', () => {
+test('adaptive: above 90% stops refilling, then stops the newest, never below the minimum', () => {
   const now = Date.parse('2026-12-04T16:00:00Z');
   const first = decide({ cpuPct: 97, availableMemoryMb: 4000, running: 5, now, cfg });
   assert.equal(first.action, 'noRefill');
@@ -45,4 +46,16 @@ test('sample reports CPU percent and available memory', async () => {
   const s = await sample(50);
   assert.ok(s.cpuPct >= 0 && s.cpuPct <= 100);
   assert.ok(s.availableMemoryMb > 0);
+});
+
+test('adaptive: with no developer running and room, starts by load, not only up to the minimum', () => {
+  const d = decide({ cpuPct: 7, availableMemoryMb: 14000, running: 0, cfg });
+  assert.equal(d.action, 'start');
+  assert.ok(d.canStart > 1, `expected more than 1, got ${d.canStart}`);
+});
+
+test('adaptive: scale marks are 80% up and 90% down', () => {
+  assert.equal(DEFAULTS.scaleUpBelowCpuPct, 80);
+  assert.equal(DEFAULTS.scaleDownAboveCpuPct, 90);
+  assert.equal(decide({ cpuPct: 91, availableMemoryMb: 8000, running: 3, cfg }).action, 'noRefill');
 });
