@@ -41,6 +41,7 @@ Because everything you need is in this file, a restarted session resumes from it
    - **Closed without merge since the last check**: the PR and the reason if a comment gives one; the coordinator decides whether the task is dropped or redone.
    - **Ready for the human to merge**: open PRs that are green, approved and conflict-free. Never merge them yourself.
    - **For the coordinator**: anything that needs another repo or a human decision (a contract change, a secret, a deploy step).
-6. Update `R/artifacts/pr-tracker.json`: `checkedAt` = now, and for each PR its state, head sha, newest comment and review ids, `mergedAt`/`closedAt`, and `reported: true` once its merge or close is in `pr-status.md`. Change only these fields; never remove an entry. Write the file whole (read, change, write) so a crash leaves the previous version or the new one.
+6. Set each open PR's `watchPhase` in the tracker. Use `ci` when any check on the head commit is still pending, or when the head moved since the last check. Use `backoff` when every check has completed and nothing in **For the developers** names the PR. Under **Now watching**, list each PR with its phase.
+7. Update `R/artifacts/pr-tracker.json`: `checkedAt` = now, and for each PR its state, head sha, newest comment and review ids, `mergedAt`/`closedAt`, and `reported: true` once its merge or close is in `pr-status.md`. Change only these fields; never remove an entry. Write the file whole (read, change, write) so a crash leaves the previous version or the new one.
 
 Return the agent-result JSON with the status path in `outputs`.
