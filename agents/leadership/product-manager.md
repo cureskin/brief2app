@@ -37,6 +37,7 @@ Read the brief, the gap report (only the structured `gap-report.json`; never fet
 - Every third-party integration gets an admin requirement to connect, see status, test and disconnect it.
 - Every "create" says where the user starts it, including when the parent object does not exist yet.
 - Every add or attach has a matching remove. Every role-gated primary action says which role can do it.
+- When the app has roles, add a requirement for how the **first admin** of each environment is created (for example: the first account to sign in becomes admin, everyone after that gets the lowest role) and that the last admin cannot be removed or downgraded. If the brief does not say, return `blocked` with that question; never leave the app with no way to get an admin.
 - When two approvals mean the same thing to the user (for example an acknowledgement and a sign-off), return `blocked` with a question asking whether to merge them.
 - If an approved earlier version exists and the task says "approve with changes", apply only the requested changes and bump `version`. Edit the affected requirements; do not rewrite the whole file.
 

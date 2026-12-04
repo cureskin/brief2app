@@ -377,6 +377,29 @@ export function checkCommand(command, ctx) {
         if (job ? positional.length > 1 : positional.length !== 1) return 'gh run rerun takes exactly one run id (or --job <id>)';
         continue;
       }
+      if (group === 'pr' && (action === 'comment' || action === 'edit')) {
+        // A conversation comment (same as the allowed gh api issues/<n>/comments POST) or a corrected title/body on a
+        // workspace repo PR, e.g. to fix a cross-reference or note a commit added to an open PR. Explicit --repo, one PR,
+        // allowlisted flags only: no labels, reviewers, base-branch or milestone changes, no --edit-last/--web.
+        if (!repoFlag) return `gh pr ${action} needs an explicit --repo <owner/name> during a brief2app run`;
+        if (!projectSet().has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr ${action} against ${repoFlag} is not allowed`;
+        if (seg.slice(1, seg.indexOf(action)).some((a) => a.startsWith('-'))) return `gh pr ${action}: put options after the PR, not before the subcommand`;
+        const valueFlags = action === 'comment' ? ['--body', '-b', '--body-file', '-F'] : ['--body', '-b', '--body-file', '-F', '--title', '-t'];
+        const rest = seg.slice(seg.indexOf(action) + 1);
+        const positional = [];
+        let content = false;
+        for (let i = 0; i < rest.length; i++) {
+          const a = rest[i];
+          const flag = a.startsWith('--') && a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
+          if (flag === '--repo' || flag === '-R') { if (flag === a) i++; continue; }
+          if (valueFlags.includes(flag)) { content = true; if (flag === a) i++; continue; }
+          if (a.startsWith('-')) return `gh pr ${action} option ${a} is not allowed`;
+          positional.push(a);
+        }
+        if (positional.length !== 1) return `gh pr ${action} takes exactly one PR number, URL or branch`;
+        if (!content) return `gh pr ${action} needs ${action === 'comment' ? '--body or --body-file' : '--body, --body-file or --title'} (no editor during a run)`;
+        continue;
+      }
       if (group === 'pr' && action === 'close') {
         // Closing is reversible (gh pr reopen) and only on the generated project's own repos, named explicitly.
         // Allowlisted flags only: --delete-branch would delete a remote branch, which pushes may not do either.

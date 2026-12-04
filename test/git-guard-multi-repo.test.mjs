@@ -188,6 +188,35 @@ test('checkCommand: gh pr close only on workspace repos, explicit --repo, no bra
   assert.match(checkCommand('gh pr reopen 6 --repo acme/api', ctx), /not allowed/);
 });
 
+test('checkCommand: gh pr comment / edit only on workspace repos, explicit --repo, text flags only', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(['up/brief2app']), exec: () => '' };
+  for (const ok of [
+    'gh pr comment 6 --repo acme/api --body "Added a second commit"',
+    'gh pr comment 6 -R acme/api -F notes.md',
+    'gh pr comment https://github.com/acme/api/pull/6 --repo=acme/api --body-file=-',
+    'gh pr edit 6 --repo acme/api --body-file body.md',
+    'gh pr edit 6 --repo acme/api --title "ci: fix" -b "text"',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const [bad, re] of [
+    ['gh pr comment 6 --body x', /explicit --repo/],
+    ['gh pr comment 6 --repo evil/api --body x', /not allowed/],
+    ['gh pr edit 6 --repo up/brief2app --title x', /not allowed/],
+    ['gh pr edit 6 --repo acme/api --base main', /--base is not allowed/],
+    ['gh pr edit 6 --repo acme/api --add-label x', /--add-label is not allowed/],
+    ['gh pr edit 6 --repo acme/api --add-reviewer bob', /--add-reviewer is not allowed/],
+    ['gh pr comment 6 --repo acme/api --title x', /--title is not allowed/],
+    ['gh pr comment 6 --repo acme/api --edit-last --body x', /--edit-last is not allowed/],
+    ['gh pr comment 6 --repo acme/api --web', /--web is not allowed/],
+    ['gh pr comment 6 7 --repo acme/api --body x', /exactly one PR/],
+    ['gh pr comment 6 --repo acme/api', /needs --body/],
+    ['gh -R acme/api pr comment 6 --body x', /not allowed/],
+  ]) {
+    assert.match(checkCommand(bad, ctx), re, bad);
+  }
+});
+
 test('checkCommand: improve/* pushes go to the selfImprove target or a GitHub fork of it, before improve.json exists', () => {
   const urls = { origin: 'git@github.com:cureskin/brief2app.git', up: 'https://github.com/up/brief2app.git', other: 'git@github.com:evil/brief2app.git' };
   const parents = { 'cureskin/brief2app': 'up/brief2app', 'evil/brief2app': 'someone/else' };
