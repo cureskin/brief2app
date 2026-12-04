@@ -12,7 +12,9 @@ import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
 export const GIT_ALLOWED = new Set([
   'clone', 'fetch', 'checkout', 'switch', 'branch', 'add', 'commit', 'diff', 'log', 'status', 'merge', 'rebase', 'worktree',
   // read-only additions, see docs/DEVIATIONS.md
-  'show', 'rev-parse', 'ls-files',
+  'show', 'rev-parse', 'ls-files', 'ls-tree',
+  // local rename staged like add + rm; review fixes move files (e.g. tests beside the source)
+  'mv',
   // local history repair for the integrator's rollback steps; pushes stay restricted
   'revert', 'reset',
 ]);
@@ -304,9 +306,15 @@ export function checkCommand(command, ctx) {
         continue;
       }
       if (group === 'repo' && action === 'view') continue; // read-only
-      if (group === 'pr' && (action === 'create' || action === 'view' || action === 'list')) {
+      if (group === 'pr' && (action === 'create' || action === 'view' || action === 'list' || action === 'checks')) {
         const allowedRepos = new Set([...projectSet(), ...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase()));
         if (repoFlag && !allowedRepos.has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr ${action} against ${repoFlag} is not allowed`;
+        continue;
+      }
+      if (group === 'run' && (action === 'view' || action === 'list')) {
+        // Read-only CI inspection (status, failed-step logs) on the workspace repos, so agents can diagnose a red check.
+        if (!repoFlag) return `gh run ${action} needs an explicit --repo <owner/name> during a brief2app run`;
+        if (!projectSet().has(parseRepo(repoFlag)?.toLowerCase())) return `gh run ${action} against ${repoFlag} is not allowed`;
         continue;
       }
       if (group === 'pr' && action === 'close') {

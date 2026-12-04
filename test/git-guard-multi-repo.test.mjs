@@ -81,12 +81,26 @@ test('checkCommand: gh pr create/view/list against workspace repos only; gh repo
     'gh pr list --repo acme/api --head b2a/r/T1 --state open',
     'gh pr view b2a/r/T1 --repo up/brief2app',
     'gh repo view acme/api --json name',
+    'gh pr checks 7 --repo acme/api',
+    'gh run view --repo acme/api --job 123 --log-failed',
+    'gh run list --repo acme/api --branch b2a/r/T1',
   ]) {
     assert.equal(checkCommand(ok, ctx), null, ok);
   }
   assert.match(checkCommand('gh pr create --repo evil/api --title t --body b', ctx), /not allowed/);
   assert.match(checkCommand('gh pr merge 1 --repo acme/api', ctx), /not allowed/);
   assert.match(checkCommand('gh repo delete acme/api', ctx), /not allowed/);
+  assert.match(checkCommand('gh pr checks 7 --repo evil/api', ctx), /not allowed/);
+  assert.match(checkCommand('gh run view --job 123', ctx), /explicit --repo/);
+  assert.match(checkCommand('gh run view --repo evil/api --job 1', ctx), /not allowed/);
+  assert.match(checkCommand('gh run rerun 1 --repo acme/api', ctx), /not allowed/);
+});
+
+test('checkCommand: git mv and git ls-tree are allowed (local rename, read-only listing)', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), exec: () => '' };
+  for (const ok of ['git mv test/a.unit.test.ts src/a.unit.test.ts', 'git -C /ws/api mv a b', 'git ls-tree origin/main --name-only']) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
 });
 
 test('checkCommand: git remote is read-only', () => {
