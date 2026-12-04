@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.19.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.18.0...brief2app--v0.19.0) (2026-12-04)
+
+
+### Features
+
+* **build:** scale developers up below 80% CPU and down above 90% ([#46](https://github.com/flashsprintsolutions/brief2app/issues/46)) ([cd57c3e](https://github.com/flashsprintsolutions/brief2app/commit/cd57c3eb7c65aa302428cb0e5ba6841b681170ce))
+
+
+### Bug Fixes
+
+* **developer:** run dev and e2e servers on a per-task port ([#49](https://github.com/flashsprintsolutions/brief2app/issues/49)) ([1a87a7d](https://github.com/flashsprintsolutions/brief2app/commit/1a87a7dbcfc56882204da5ee3f82ffc333276c40))
+* **developer:** run evals locally before AI pushes; never touch the shared git store ([#48](https://github.com/flashsprintsolutions/brief2app/issues/48)) ([8fd4700](https://github.com/flashsprintsolutions/brief2app/commit/8fd4700fd2c0b9c68e14d14844d76b84da1a74c5))
+* **hooks:** git-guard follows cd before git push ([#50](https://github.com/flashsprintsolutions/brief2app/issues/50)) ([6a5bde3](https://github.com/flashsprintsolutions/brief2app/commit/6a5bde357b9d1677fbcba4445ea7ce5fba434fab))
+
 ## [0.18.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.17.0...brief2app--v0.18.0) (2026-12-04)
 
 
