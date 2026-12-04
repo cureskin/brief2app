@@ -38,7 +38,7 @@ Repeat until `next` is `null`, the status is `awaiting_approval`, `blocked` or `
 2. `B2A step <run-id> <step> running --session "${CLAUDE_SESSION_ID}"`.
 3. Execute the step as described in `reference/phases.md` (agents, inputs, outputs, CLI checks).
 4. On success: record outputs (`B2A record-artifact ...`) and `B2A step <run-id> <step> done`. On failure: `B2A step <run-id> <step> failed --error "<short reason>"`, tell the human, and stop.
-5. After each agent call, `B2A budget status <run-id>`. At `warn`, tell the human the percentage. At `stop`, the run is `blocked: budget`: ask whether to raise the limit (`B2A budget raise <run-id> --run-usd N [--phase-usd N] --comment "..."`) or stop.
+5. **Budget: unlimited unless set.** A run has no spend cap unless the effective org config sets `budgets.perRunUsdMax` / `perPhaseUsdMax`, or the human states a limit in chat; record a chat limit at once with `B2A budget raise <run-id> --run-usd N [--phase-usd N] --comment "set by the human in chat"`. Without a limit, cost is reporting only: never pause, warn or ask about spend. After each agent call, `B2A budget status <run-id>`; only when a limit is set: at `warn`, tell the human the percentage; at `stop`, the run is `blocked: budget`: ask whether to raise the limit or stop. The per-agent `budget` in agent profiles is a forecast hint, never a cap.
 
 Step names: `intake`, `discovery`, `requirements`, `gate:G1`, `architecture`, `plan`, `gate:G2`, then per phase `build:P1`, `demo:P1`, `gate:G3:P1`, …, `release`, `gate:G4`, `retro`, `gate:G5`.
 

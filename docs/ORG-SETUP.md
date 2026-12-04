@@ -71,6 +71,9 @@ To opt in to limits, set `budgets.perRunUsdMax` and/or `perPhaseUsdMax` (and `di
 - At 80% of a budget, the run warns.
 - At 100%, the run moves to `blocked: budget` and new subagents are denied.
 - `/brief2app:approve` or `brief2app budget raise <run> --run-usd N` raises the limit, and the raise is logged as a BUDGET approval.
+- A limit the human gives in chat during a run is recorded the same way (`brief2app budget raise <run> --run-usd N [--phase-usd N]`), so it applies only to that run.
+
+The `budget` block in each agent profile (`maxTokens`, `maxUsd`) is a forecast hint, not a cap; nothing stops an agent when it is exceeded.
 
 `maxParallelDevelopers` (default 4) limits concurrency, not spend.
 
