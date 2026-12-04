@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.13.0...brief2app--v0.13.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **budget:** release the unlimited-by-default budget instructions ([#32](https://github.com/flashsprintsolutions/brief2app/issues/32)) ([a692254](https://github.com/flashsprintsolutions/brief2app/commit/a6922542a69fc642559fadafe4cc4ac112690f5b))
+
 ## [0.13.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.12.0...brief2app--v0.13.0) (2026-12-04)
 
 

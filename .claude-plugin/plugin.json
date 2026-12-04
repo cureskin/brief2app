@@ -1,7 +1,7 @@
 {
   "name": "brief2app",
   "displayName": "brief2app",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "Multi-agent software company: brief -> researched requirements -> approved phased plan -> built, reviewed, released app.",
   "author": {
     "name": "FlashSprint Solutions"
