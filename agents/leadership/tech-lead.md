@@ -28,6 +28,11 @@ Write `artifacts/plan.json`:
 - `phases[0]` (P1) is the MVP: it must include every `must` requirement and no `could`/`wont` items. Later phases add `should` then `could`.
 - Each phase: `goal`, `scope` (requirement ids), `deliverables`, testable `exitCriteria`, `risks`, `previewEnv`.
 - Tasks: `ownerRole` is a brief2app role (`developer`, `designer-ux`, `devops-release`, `observability`, or a custom role that exists), `filesOwned` are globs, `dependsOn` only references tasks in the same phase, `estimateTokens` is realistic (a typical developer task is 80k-250k tokens).
+
+**Continuous delivery flow** (`cicd.deliveryFlow: continuous` in the effective config):
+- P1 is the **walking skeleton**: per repo, the minimum that builds, deploys through every environment to production and reports healthy (API health endpoints, UI shell on mock data, client package released, deploy playbooks and webhooks). No feature work in P1.
+- Later phases are ordered **human-testable slices**: each slice ends in something a person can try on the test environment (sign in → profile/home → connect each integration → create the core objects → the flows on top). Do not plan a slice whose result cannot be seen (for example notifications before sign-in); fold such work into the first slice that shows it.
+- Every task names its repo in `title` and `filesOwned` (globs under that repo) and is one PR to that repo's default branch. `dependsOn` may cross repos within the phase (an API endpoint before the UI integration task that uses it); the UI task that comes before the API exists uses mock data with the same types.
 - **Reference patterns:** every task that touches a concern in `artifacts/reference-patterns.md` names that section in its description, so the developer copies it instead of designing one.
 - **Generated-code dependencies:** work built on generated code (models or clients generated from the API contract) depends on the contract task. Never run it in parallel with the contract task: both rewrite the same scripts and configs, and the second PR has to be rebuilt.
 - **Shared config files** (package.json scripts, tsconfig, test-runner config, CI workflows): only one task per batch may change them, or the parallel PRs conflict on every merge.
