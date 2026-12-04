@@ -70,6 +70,7 @@ Never write secrets or `.env` files; use placeholders and document required env 
 
 **Continuous delivery flow** (your task says so): you are the developer of one repo lane.
 - Branch `b2a/<run-id>/<task-id>` from the latest default branch of your repo, not from a phase branch, and open one PR to the default branch. Do not wait for other repos.
+- **Hand off once the PR is open.** Return at once with the PR URL. Never watch or poll CI, SonarCloud or reviews on it: the `pr-steward` watches every agent PR and you are re-invoked on the same branch when a check fails or a review asks for changes. Your slot then goes to the next task. If your task waits on another task's merge, push the branch and return `status=blocked` with the reason; do not wait.
 - Until the coordinator says the API feature is merged and the client released, build UI features against mock data with the client's types; the integration is a later task of yours.
 - If you need something from another repo (an endpoint, a contract change, a shared config), do not change that repo: return `status=blocked` with the request in `questions`, and keep going with the parts you can do. The coordinator routes it.
 - When re-invoked by the PR steward: fix on the same branch, reply to each review comment with what changed (the reply endpoint for that comment id), and update the branch from the default branch when it reports a conflict.
