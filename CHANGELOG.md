@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.9.0...brief2app--v0.10.0) (2026-12-04)
+
+
+### Features
+
+* **git-guard:** allow gh run rerun on workspace repos ([#23](https://github.com/flashsprintsolutions/brief2app/issues/23)) ([5ed3ff9](https://github.com/flashsprintsolutions/brief2app/commit/5ed3ff9072d70fd1bac5585da2a7cc9f5194eed4))
+
 ## [0.9.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.8.0...brief2app--v0.9.0) (2026-12-04)
 
 
