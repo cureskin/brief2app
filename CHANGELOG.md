@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.16.0...brief2app--v0.17.0) (2026-12-04)
+
+
+### Features
+
+* **build:** PR steward on an exponential backoff ([#40](https://github.com/flashsprintsolutions/brief2app/issues/40)) ([81dffe4](https://github.com/flashsprintsolutions/brief2app/commit/81dffe470272b937c1733ee1f868204adf93d1c0))
+
 ## [0.16.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.15.0...brief2app--v0.16.0) (2026-12-04)
 
 
