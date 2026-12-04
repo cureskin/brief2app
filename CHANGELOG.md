@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.14.0...brief2app--v0.15.0) (2026-12-04)
+
+
+### Features
+
+* **build:** per-repo developer agents; never run roles as general-purpose ([#36](https://github.com/flashsprintsolutions/brief2app/issues/36)) ([9526fc9](https://github.com/flashsprintsolutions/brief2app/commit/9526fc96847c7bfe76a8dadc10616c5657cf34fa))
+
 ## [0.14.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.13.1...brief2app--v0.14.0) (2026-12-04)
 
 
