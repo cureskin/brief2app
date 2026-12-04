@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.11.0...brief2app--v0.12.0) (2026-12-04)
+
+
+### Features
+
+* **pr-steward:** track agent PRs in a file, check every 6h, report merges ([#27](https://github.com/flashsprintsolutions/brief2app/issues/27)) ([81d565b](https://github.com/flashsprintsolutions/brief2app/commit/81d565b25c9e688cd3a3880fd553cc48820e7895))
+
 ## [0.11.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.10.0...brief2app--v0.11.0) (2026-12-04)
 
 
