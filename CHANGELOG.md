@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.10.0...brief2app--v0.11.0) (2026-12-04)
+
+
+### Features
+
+* **build:** continuous delivery flow with coordinator and PR steward ([#25](https://github.com/flashsprintsolutions/brief2app/issues/25)) ([5106789](https://github.com/flashsprintsolutions/brief2app/commit/5106789a597f249fbdac0e9169af691a62349d9e))
+
 ## [0.10.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.9.0...brief2app--v0.10.0) (2026-12-04)
 
 
