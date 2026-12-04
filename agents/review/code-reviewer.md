@@ -30,6 +30,10 @@ Also flag the following:
   - raw colors or spacing instead of tokens;
   - an inaccessible control (no label, not reachable by keyboard);
   - extra steps or options in a core flow that the spec does not have.
+- **Org precedent violations** (`blocking`):
+  - an own implementation of something `artifacts/reference-patterns.md` or the org stack file names (validator, models, DB access, config, HTTP client);
+  - unit tests outside the stack's test location;
+  - hand-written models where the pattern generates them.
 - **Logging misuse** (`minor`):
   - `error` used for a handled case;
   - a log-and-rethrow;

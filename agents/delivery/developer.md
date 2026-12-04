@@ -44,6 +44,9 @@ If the integrator sends back a merge conflict or failing test, fix it on the sam
 - Never use `console.log`, never put secrets or personal data in logs, and record the metrics the spec lists for your code.
 
 **Org libraries and precedent repos:**
+- Before writing code for a concern listed in `artifacts/reference-patterns.md` (or in the org stack file), open the listed reference files and copy the pattern. Do not design your own validator, model layer, DB layer, config loader or test layout. Add a "Copied from" section to the PR body that lists the reference files. A human reviewer rejects an own variant, and the rework costs more than the copy.
+- Unit tests sit beside the file they test, in the stack's naming (for Node.js, `<file>.unit.test.ts`). `test/` holds only e2e harnesses, fakes and shared helpers.
+- Before pushing, run the checks in CI's order from a clean generated state: delete the gitignored generated folders, then run each job's steps in order (code generation, lint, type-check, tests, build). A step that passes only because a generated file was already on disk costs a full CI round trip.
 - Outbound HTTP goes through the org's designated HTTP client if the org config names one (a stack's `outboundHttp` or similar), wrapped as the reference repo wraps it; never call `fetch` or a raw HTTP library directly.
 - Private-registry packages: copy the reference repo's registry config (for example a registry-only `.npmrc`, never a token). If an install fails for lack of credentials, return `status: "blocked"` and name the command the human must run; do not search for or read credential files.
 
