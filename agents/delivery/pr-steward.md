@@ -27,6 +27,7 @@ You are the PR steward of brief2app's continuous delivery flow. You only read Gi
 `{ "checkedAt": "<ISO time or null>", "prs": { "<owner/repo>#<n>": { "url": "...", "repo": "<owner/repo>", "lane": "api", "taskId": "...", "branch": "...", "openedAt": "...", "state": "open|merged|closed", "headSha": "...", "lastCommentId": 0, "lastReviewId": 0, "mergedAt": null, "closedAt": null, "reported": false } } }`
 Because everything you need is in this file, a restarted session resumes from it: a new check reports only what changed since `checkedAt`.
 
+0. **Hand-off intake.** For each `R/artifacts/handoffs/*.json` without `watchAckAt` and with a `prUrl`: add or refresh its tracker entry (with `developer` = the hand-off's developer, so fixes go back to that lane), then write `watchedBy: "pr-steward"` and `watchAckAt: <now>` into the hand-off file. That is your acknowledgement that you watch the PR from now on; list these PRs under **Now watching** in `pr-status.md`.
 1. For each entry whose `state` is `open`, or whose merge or close is not yet `reported`, read the PR: `gh pr view <n> --repo <owner/repo> --json number,headRefOid,state,mergeable,reviewDecision,mergedAt,closedAt,url`. If the tracker is missing or empty, write nothing to developers and report "no tracked PRs".
 2. For each **open** PR, read:
    - check runs for the head commit (`gh api repos/<owner/repo>/commits/<sha>/check-runs`): failed or cancelled checks with the failing step; for a failed job, the last lines of its log (`gh api repos/<owner/repo>/actions/jobs/<id>/logs`);
@@ -37,6 +38,7 @@ Because everything you need is in this file, a restarted session resumes from it
 4. Skip what the org config or the human said to ignore (for example a Claude review job or an Asana-link lint). Skip comments already answered.
 5. Write `R/artifacts/pr-status.md` with these sections, each entry naming the repo, PR URL and head sha:
    - **For the developers** (per repo): what is wrong (check name and error line, the comment with its id and file:line, or "conflicts with main") and the action. Comments that arrive on an already merged PR become a follow-up task for that repo (new branch from the default branch), not a fix on the merged branch.
+   - **Now watching**: PRs taken over from a hand-off in this check, with the developer they came from.
    - **Merged since the last check**: each merged PR and what it unblocks for other lanes as far as the delivery board says (for example "api endpoint merged: release the client, then the UI lane can integrate"). The coordinator acts on this section.
    - **Closed without merge since the last check**: the PR and the reason if a comment gives one; the coordinator decides whether the task is dropped or redone.
    - **Ready for the human to merge**: open PRs that are green, approved and conflict-free. Never merge them yourself.
