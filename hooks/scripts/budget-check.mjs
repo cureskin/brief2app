@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Stop / SubagentStop: record token usage from the transcript into ledger.jsonl, then
-// check run/phase budgets. At 80% warn; at 100% mark the run blocked (budget) — the
-// policy guard then refuses further Agent calls. Fails open with a logged warning.
+// check run/phase budgets. Runs are unlimited unless the org config (budgets.*) or the human
+// (`budget raise`) sets a limit; only then: at 80% warn, at 100% mark the run blocked (budget) and
+// the policy guard refuses further Agent calls. Fails open with a logged warning.
 import fs from 'node:fs';
 import path from 'node:path';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, hookLog } from './_hook.mjs';
