@@ -19,6 +19,7 @@ import { precheck, findSecrets, diffPaths, SENSITIVE_PATHS } from '../lib/redact
 import { resolveTarget, checkForkRepository, readManifest } from '../lib/improve-target.mjs';
 import { detectCredentials, preflight } from '../lib/gh-auth.mjs';
 import * as improve from '../lib/improve.mjs';
+import * as parallelism from '../lib/parallelism.mjs';
 
 class UsageError extends Error {}
 
@@ -403,6 +404,23 @@ function writeProjectConfig(dir) {
   }
 }
 
+// ---- parallelism
+
+commands.parallelism = async ([runId, ...rest]) => {
+  const { dir } = runCtx(runId);
+  const { values } = parseArgs({ args: rest, options: { running: { type: 'string' }, 'sample-ms': { type: 'string', default: '1000' } } });
+  const running = Number(values.running);
+  if (!Number.isInteger(running) || running < 0) throw new UsageError('parallelism <runId> --running <number of developers running now>');
+  const cfg = parallelism.settings(effectiveOf(dir)?.config?.budgets);
+  const file = artifactPath(dir, 'parallelism.json');
+  const prev = readJsonIfExists(file);
+  const load = await parallelism.sample(Number(values['sample-ms']));
+  const d = parallelism.decide({ ...load, running, highSince: prev?.highSince ? Date.parse(prev.highSince) : null, cfg });
+  const result = { ...load, running, ...d, highSince: d.highSince ? new Date(d.highSince).toISOString() : null, settings: cfg, checkedAt: new Date().toISOString() };
+  writeJson(file, result);
+  out(result);
+};
+
 // ---- budget
 
 commands.budget = async ([action, runId, ...rest]) => {
@@ -765,6 +783,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   plan check|render <runId>            plan batches <runId> <phaseId>
   gate <runId> <G1..G5> [--phase P1] [--headless]   approve <runId> --gate G2 [--phase P1] [--decision ...] [--comment ...] [--sha256 <digest shown by gate>]
   budget status|raise|record <runId>
+  parallelism <runId> --running N      (adaptive developer count from CPU and memory)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
   improve target|precheck|save-local|prepare|open-pr

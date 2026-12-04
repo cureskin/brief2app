@@ -37,7 +37,16 @@
     "budgets": { "type": "object", "additionalProperties": false, "properties": {
       "perRunUsdMax": { "type": "number", "exclusiveMinimum": 0 },
       "perPhaseUsdMax": { "type": "number", "exclusiveMinimum": 0 },
-      "maxParallelDevelopers": { "type": "integer", "minimum": 1, "maximum": 16 } } },
+      "maxParallelDevelopers": { "type": "integer", "minimum": 1, "maximum": 16 },
+      "parallelism": { "type": "object", "additionalProperties": false, "properties": {
+        "mode": { "enum": ["adaptive", "fixed"] },
+        "scaleUpBelowCpuPct": { "type": "number", "minimum": 1, "maximum": 100 },
+        "scaleDownAboveCpuPct": { "type": "number", "minimum": 1, "maximum": 100 },
+        "sustainedHighMinutes": { "type": "number", "minimum": 0 },
+        "minDevelopers": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "maxDevelopers": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "minFreeMemoryMb": { "type": "integer", "minimum": 0 },
+        "memoryPerDeveloperMb": { "type": "integer", "minimum": 1 } } } } },
     "cache": { "type": "object", "additionalProperties": false, "properties": {
       "ttlMinutes": { "type": "number", "minimum": 0 } } },
     "selfImprove": { "type": "object", "additionalProperties": false, "properties": {
