@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
-import { segments, stripPrefix, SHELL_WRAPPERS } from './shell-parse.mjs';
+import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL } from './shell-parse.mjs';
 import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
 
 export const GIT_ALLOWED = new Set([
@@ -76,6 +76,34 @@ export function pushRepos(remote, cwd, exec) {
   }
   const repos = urls.map(githubRepo);
   return repos.length && repos.every(Boolean) ? repos : null;
+}
+
+/**
+ * Repos a push may reach when the command may run in any of `bases` (ctx.cwd plus earlier `cd` targets).
+ * A base that exists but is not a git repo is skipped: a push there fails. Any other unresolvable base makes
+ * the result null (unidentified), and so does having no git repo among the bases.
+ */
+export function pushReposAcross(remote, cwdOverride, bases, pendingWorktrees, exec, existsSync = fs.existsSync) {
+  const dirs = [...new Set(bases.map((b) => (cwdOverride ? path.resolve(b, cwdOverride) : b)))];
+  if (dirs.length === 1) { // no cd in the command: the push runs in this one directory
+    const dir = dirs[0];
+    const repos = pushRepos(remote, pendingWorktrees.get(dir) ?? dir, exec);
+    return { repos, missingDir: !repos && !pendingWorktrees.has(dir) && !existsSync(dir) ? dir : null };
+  }
+  const repos = new Set();
+  let resolved = 0;
+  for (const dir of dirs) {
+    const repoDir = pendingWorktrees.get(dir);
+    if (!repoDir && !existsSync(dir)) return { repos: null, missingDir: dir };
+    if (!repoDir) {
+      try { exec('git', ['-C', dir, 'rev-parse', '--git-dir']); } catch { continue; } // not a repo: the push fails there
+    }
+    const r = pushRepos(remote, repoDir ?? dir, exec);
+    if (!r) return { repos: null, missingDir: null };
+    r.forEach((x) => repos.add(x));
+    resolved++;
+  }
+  return { repos: resolved ? [...repos] : null, missingDir: null };
 }
 
 /**
@@ -251,6 +279,10 @@ export function checkCommand(command, ctx) {
   // `git -C <repo> worktree add <path>` earlier in this command: a push from <path> uses <repo>'s remotes. Only for
   // paths that do not exist yet; an existing directory keeps its own remotes (the add would fail and a `;` chain go on).
   const pendingWorktrees = new Map();
+  // `cd <dir>` earlier in this command changes where a later git runs. Segments lose `&&`/`||`/subshell scoping,
+  // so a later git may run in ctx.cwd or in any cd target: check every candidate. An unreadable cd target taints them.
+  const cdTargets = [];
+  let cdUnknown = false;
   for (const raw of segments(command)) {
     // GIT_CONFIG_*, GIT_DIR, ... in the environment can redirect a push after we inspect it
     // (export/env/prefix forms alike; fail closed on any GIT_*= word)
@@ -275,6 +307,11 @@ export function checkCommand(command, ctx) {
         if (r) return r;
       }
     }
+    if (cmd === 'cd' || cmd === 'pushd') {
+      const target = seg[1];
+      if (seg.length !== 2 || !target || /[$`~]/.test(target) || target === '-' || target.startsWith(LITERAL)) cdUnknown = true;
+      else for (const base of [ctx.cwd, ...cdTargets]) cdTargets.push(path.resolve(base, target));
+    }
     if (cmd === 'hub') return 'hub is not allowed during a brief2app run; use gh';
     if (cmd === 'curl' && seg.some((a) => /api\.github\.com/.test(a))) return 'direct GitHub API calls with curl are not allowed; use the allowed gh commands';
 
@@ -294,10 +331,13 @@ export function checkCommand(command, ctx) {
         const p = pushDestinations(g.args);
         if (p.error) return p.error;
         if (g.globals.some((a) => /^--(git-dir|work-tree|namespace)/.test(a))) return 'git push with --git-dir/--work-tree/--namespace is not allowed';
-        const cwd = g.cwdOverride ? path.resolve(ctx.cwd, g.cwdOverride) : ctx.cwd;
-        const repos = pushRepos(p.remote, pendingWorktrees.get(cwd) ?? cwd, exec);
-        const missingDir = !repos && !pendingWorktrees.has(cwd) && !existsSync(cwd)
-          ? ` (${cwd} does not exist when the command is checked; create it in an earlier command, then push)` : '';
+        if (cdUnknown && !(g.cwdOverride && path.isAbsolute(g.cwdOverride))) {
+          return 'git push after a cd whose target cannot be checked is not allowed; push with git -C <absolute worktree path> push origin <branch>';
+        }
+        const r = pushReposAcross(p.remote, g.cwdOverride, [ctx.cwd, ...cdTargets], pendingWorktrees, exec, existsSync);
+        const { repos } = r;
+        const missingDir = r.missingDir
+          ? ` (${r.missingDir} does not exist when the command is checked; create it in an earlier command, then push)` : '';
         for (const d of p.dests) {
           if (PROTECTED_BRANCHES.has(d)) return `git push to protected branch "${d}" is not allowed`;
           if (d.startsWith('b2a/')) {
