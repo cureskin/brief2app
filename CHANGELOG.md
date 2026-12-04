@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.15.0...brief2app--v0.16.0) (2026-12-04)
+
+
+### Features
+
+* **agents:** nested CLAUDE.md per folder and the org coding standard ([#38](https://github.com/flashsprintsolutions/brief2app/issues/38)) ([bb84c46](https://github.com/flashsprintsolutions/brief2app/commit/bb84c463237dd35cc11f5ddaa245b6f4f748dfd3))
+
 ## [0.15.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.14.0...brief2app--v0.15.0) (2026-12-04)
 
 
