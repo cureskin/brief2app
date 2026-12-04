@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.18.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.17.0...brief2app--v0.18.0) (2026-12-04)
+
+
+### Features
+
+* **build:** adaptive developer parallelism from CPU and memory load ([#42](https://github.com/flashsprintsolutions/brief2app/issues/42)) ([39eb484](https://github.com/flashsprintsolutions/brief2app/commit/39eb48468eb7eb107e777d83217b5ad8bb9cf8d4))
+* **build:** steward watches each PR continuously until CI completes, then on backoff ([#44](https://github.com/flashsprintsolutions/brief2app/issues/44)) ([92224eb](https://github.com/flashsprintsolutions/brief2app/commit/92224ebb4bf334864b64710fb182b548222a32ac))
+
+
+### Bug Fixes
+
+* **build:** developers hand off once the PR is open and never watch CI ([#43](https://github.com/flashsprintsolutions/brief2app/issues/43)) ([6eed83c](https://github.com/flashsprintsolutions/brief2app/commit/6eed83cc64345fb956085e607e08002d3db455e9))
+
 ## [0.17.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.16.0...brief2app--v0.17.0) (2026-12-04)
 
 
