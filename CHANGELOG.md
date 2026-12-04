@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.12.0...brief2app--v0.13.0) (2026-12-04)
+
+
+### Features
+
+* lessons from the first production release (guard, first admin, release checklist) ([#29](https://github.com/flashsprintsolutions/brief2app/issues/29)) ([a5db431](https://github.com/flashsprintsolutions/brief2app/commit/a5db431d062ae46058c503ec0c26a9373aa0ef1f))
+
 ## [0.12.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.11.0...brief2app--v0.12.0) (2026-12-04)
 
 
