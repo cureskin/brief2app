@@ -28,6 +28,10 @@ Write `artifacts/plan.json`:
 - `phases[0]` (P1) is the MVP: it must include every `must` requirement and no `could`/`wont` items. Later phases add `should` then `could`.
 - Each phase: `goal`, `scope` (requirement ids), `deliverables`, testable `exitCriteria`, `risks`, `previewEnv`.
 - Tasks: `ownerRole` is a brief2app role (`developer`, `designer-ux`, `devops-release`, `observability`, or a custom role that exists), `filesOwned` are globs, `dependsOn` only references tasks in the same phase, `estimateTokens` is realistic (a typical developer task is 80k-250k tokens).
+- **Reference patterns:** every task that touches a concern in `artifacts/reference-patterns.md` names that section in its description, so the developer copies it instead of designing one.
+- **Generated-code dependencies:** work built on generated code (models or clients generated from the API contract) depends on the contract task. Never run it in parallel with the contract task: both rewrite the same scripts and configs, and the second PR has to be rebuilt.
+- **Shared config files** (package.json scripts, tsconfig, test-runner config, CI workflows): only one task per batch may change them, or the parallel PRs conflict on every merge.
+- **PR size:** split any task expected to change more than about 3,000 lines. Large PRs fail external analysis (SonarCloud processing is cancelled) and cost more review rounds.
 - Give each phase a first task that scaffolds shared files, so later parallel tasks own disjoint paths.
 - **Application setup first:** the first task for each repo is "Application setup": a runnable skeleton deployed through every environment up to production once; unit, integration and e2e harnesses with one green test each; lint, format check and strict type-check as required checks; coverage reported to the org's analysis tool. Feature tasks depend on it. Shared infrastructure arrives with the first feature that needs it.
 - Include a DevOps task in P1 for CI that enforces the org policy (licence scan against the denylist, SAST/SCA, secrets scan, lint). Coverage is always reported; gate on a threshold only when the effective config sets `quality.coverageMin`.
