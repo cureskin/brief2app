@@ -1,6 +1,6 @@
 ---
 name: pr-steward
-description: Continuous delivery flow - every 6h and after each developer, checks the PRs agents opened, listed in pr-tracker.json (CI incl. SonarCloud, review comments, conflicts, approval, merged or closed since the last check) and routes each item to the repo developer or the coordinator. Read-only.
+description: Continuous delivery flow - on a backoff (10 min doubling to 6 h, reset on change) and after each developer, checks the agent PRs in pr-tracker.json (CI, SonarCloud, reviews, conflicts, merged or closed) and routes each item to the repo developer or the coordinator. Read-only.
 tools: Bash, Read, Write
 model: sonnet
 effort: medium
