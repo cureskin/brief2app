@@ -20,6 +20,7 @@ import { resolveTarget, checkForkRepository, readManifest } from '../lib/improve
 import { detectCredentials, preflight } from '../lib/gh-auth.mjs';
 import * as improve from '../lib/improve.mjs';
 import * as parallelism from '../lib/parallelism.mjs';
+import * as ports from '../lib/ports.mjs';
 
 class UsageError extends Error {}
 
@@ -421,6 +422,22 @@ commands.parallelism = async ([runId, ...rest]) => {
   out(result);
 };
 
+// ---- ports
+
+commands.port = async ([runId, taskId, ...rest]) => {
+  const { dir } = runCtx(runId);
+  const { values } = parseArgs({ args: rest, options: { release: { type: 'boolean', default: false }, avoid: { type: 'string', default: '' } } });
+  if (!taskId) throw new UsageError('port <runId> <taskId> [--avoid 4200,4201] [--release]');
+  const file = artifactPath(dir, 'ports.json');
+  if (values.release) {
+    out({ taskId, released: await ports.releasePort(file, taskId) });
+    return;
+  }
+  const avoid = values.avoid.split(',').map((p) => p.trim()).filter(Boolean).map(Number);
+  if (avoid.some((p) => !Number.isInteger(p))) throw new UsageError('--avoid takes comma-separated port numbers');
+  out(await ports.reservePort(file, taskId, { avoid }));
+};
+
 // ---- budget
 
 commands.budget = async ([action, runId, ...rest]) => {
@@ -784,6 +801,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   gate <runId> <G1..G5> [--phase P1] [--headless]   approve <runId> --gate G2 [--phase P1] [--decision ...] [--comment ...] [--sha256 <digest shown by gate>]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
+  port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
   improve target|precheck|save-local|prepare|open-pr
