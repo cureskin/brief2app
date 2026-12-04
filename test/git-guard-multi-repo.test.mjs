@@ -312,3 +312,44 @@ test('checkCommand: gh api may create (never update or delete) a branch on a wor
     assert.match(checkCommand(bad, ctx), re, bad);
   }
 });
+
+/** exec that also answers `git -C <dir> rev-parse --git-dir` for dirs holding a .git directory. */
+function cdWorkspace() {
+  const ws = workspace({ children: { api: 'git@github.com:acme/api.git', other: 'git@github.com:evil/other.git' } });
+  const exec = (cmd, args) => {
+    if (args.includes('rev-parse')) {
+      if (fs.existsSync(path.join(args[1], '.git'))) return '.git';
+      throw new Error('not a git repository');
+    }
+    return ws.exec(cmd, args);
+  };
+  return { root: ws.root, exec, projectRepos: new Set(['acme/api']) };
+}
+
+test('push after cd into a project worktree is checked against that worktree, not the session cwd', () => {
+  const { root, exec, projectRepos } = cdWorkspace();
+  const api = path.join(root, 'api');
+  assert.equal(checkCommand(`cd ${api} && git push origin b2a/run/T1`, { cwd: root, exec, projectRepos, improveRepos: new Set() }), null);
+  assert.equal(checkCommand(`cd api && git push origin b2a/run/T1`, { cwd: root, exec, projectRepos, improveRepos: new Set() }), null);
+});
+
+test('push after cd into a non-project repo is denied even when the session cwd is a project repo', () => {
+  const { root, exec, projectRepos } = cdWorkspace();
+  const r = checkCommand(`cd ${path.join(root, 'other')} && git push origin b2a/run/T1`, { cwd: path.join(root, 'api'), exec, projectRepos, improveRepos: new Set() });
+  assert.match(r, /evil\/other/);
+});
+
+test('push after a cd whose target cannot be read is denied unless git -C names an absolute path', () => {
+  const { root, exec, projectRepos } = cdWorkspace();
+  const ctx = { cwd: path.join(root, 'api'), exec, projectRepos, improveRepos: new Set() };
+  assert.match(checkCommand('cd "$DIR" && git push origin b2a/run/T1', ctx), /cd whose target cannot be checked/);
+  assert.match(checkCommand('cd - && git push origin b2a/run/T1', ctx), /cd whose target cannot be checked/);
+  assert.equal(checkCommand(`cd "$DIR" && git -C ${path.join(root, 'api')} push origin b2a/run/T1`, ctx), null);
+});
+
+test('a session cwd that is not a git repo is skipped when a cd target resolves', () => {
+  const { root, exec, projectRepos } = cdWorkspace();
+  const ctx = { cwd: path.join(root, 'not-a-repo'), exec, projectRepos, improveRepos: new Set() };
+  assert.equal(checkCommand(`cd ${path.join(root, 'api')}; git push origin b2a/run/T1`, ctx), null);
+  assert.match(checkCommand('git push origin b2a/run/T1', ctx), /unidentified remote "origin"/);
+});
