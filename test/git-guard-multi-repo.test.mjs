@@ -93,7 +93,24 @@ test('checkCommand: gh pr create/view/list against workspace repos only; gh repo
   assert.match(checkCommand('gh pr checks 7 --repo evil/api', ctx), /not allowed/);
   assert.match(checkCommand('gh run view --job 123', ctx), /explicit --repo/);
   assert.match(checkCommand('gh run view --repo evil/api --job 1', ctx), /not allowed/);
-  assert.match(checkCommand('gh run rerun 1 --repo acme/api', ctx), /not allowed/);
+  for (const ok of [
+    'gh run rerun 47289926077 --repo acme/api',
+    'gh run rerun 47289926077 --failed --repo acme/api',
+    'gh run rerun --job 144858973989 -R acme/api',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const [bad, re] of [
+    ['gh run rerun 1', /explicit --repo/],
+    ['gh run rerun 1 --repo evil/api', /against evil\/api is not allowed/],
+    ['gh run rerun 1 --debug --repo acme/api', /option --debug is not allowed/],
+    ['gh run rerun --repo acme/api', /exactly one run id/],
+    ['gh run rerun 1 2 --repo acme/api', /exactly one run id/],
+    ['gh run rerun abc --repo acme/api', /numeric run id/],
+    ['gh run cancel 1 --repo acme/api', /not allowed/],
+  ]) {
+    assert.match(checkCommand(bad, ctx), re, bad);
+  }
 });
 
 test('checkCommand: git mv and git ls-tree are allowed (local rename, read-only listing)', () => {

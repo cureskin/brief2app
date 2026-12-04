@@ -355,6 +355,28 @@ export function checkCommand(command, ctx) {
         if (!projectSet().has(parseRepo(repoFlag)?.toLowerCase())) return `gh run ${action} against ${repoFlag} is not allowed`;
         continue;
       }
+      if (group === 'run' && action === 'rerun') {
+        // Re-running a workflow run on a workspace repo only repeats what CI already ran for that commit (e.g. rebuild
+        // an image after a secret changed). Named run id or --job, explicit --repo, allowlisted flags only.
+        if (!repoFlag) return 'gh run rerun needs an explicit --repo <owner/name> during a brief2app run';
+        if (!projectSet().has(parseRepo(repoFlag)?.toLowerCase())) return `gh run rerun against ${repoFlag} is not allowed`;
+        const rest = seg.slice(seg.indexOf('rerun') + 1);
+        const positional = [];
+        let job = false;
+        for (let i = 0; i < rest.length; i++) {
+          const a = rest[i];
+          if (a === '--repo' || a === '-R') { i++; continue; }
+          if (/^(--repo|-R)=/.test(a)) continue;
+          if (a === '--job' || a === '-j') { if (!/^\d+$/.test(rest[i + 1] || '')) return 'gh run rerun --job takes a numeric job id'; job = true; i++; continue; }
+          if (/^--job=\d+$/.test(a)) { job = true; continue; }
+          if (a === '--failed') continue;
+          if (a.startsWith('-')) return `gh run rerun option ${a} is not allowed`;
+          positional.push(a);
+        }
+        if (positional.some((a) => !/^\d+$/.test(a))) return 'gh run rerun takes a numeric run id';
+        if (job ? positional.length > 1 : positional.length !== 1) return 'gh run rerun takes exactly one run id (or --job <id>)';
+        continue;
+      }
       if (group === 'pr' && action === 'close') {
         // Closing is reversible (gh pr reopen) and only on the generated project's own repos, named explicitly.
         // Allowlisted flags only: --delete-branch would delete a remote branch, which pushes may not do either.
