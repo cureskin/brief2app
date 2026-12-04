@@ -15,7 +15,7 @@ observability: { tracing: opentelemetry, metrics: opentelemetry, logs: structure
 agents:
   models: {}
 discovery: {}
-budgets: { maxParallelDevelopers: 4 }   # no USD caps by default; set perRunUsdMax/perPhaseUsdMax to opt in
+budgets: { maxParallelDevelopers: 4, parallelism: { mode: adaptive } }   # no USD caps by default; set perRunUsdMax/perPhaseUsdMax to opt in. adaptive: developer count follows CPU and memory (maxParallelDevelopers applies only to mode: fixed)
 cache: { ttlMinutes: 60 }
 selfImprove:
   mode: on
