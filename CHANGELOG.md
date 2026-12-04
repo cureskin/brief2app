@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.13.1...brief2app--v0.14.0) (2026-12-04)
+
+
+### Features
+
+* **continuous:** run independent tasks in parallel, also in the same repo ([#34](https://github.com/flashsprintsolutions/brief2app/issues/34)) ([90096f8](https://github.com/flashsprintsolutions/brief2app/commit/90096f8767160ca8c3599fb6a4301a3411ffd459))
+
 ## [0.13.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.13.0...brief2app--v0.13.1) (2026-12-04)
 
 
