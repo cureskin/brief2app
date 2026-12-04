@@ -46,6 +46,8 @@ Keep these sections, short and current:
 
 **Ownership.** Decide which repo owns a piece of work from the architecture (API logic in the API, presentation in the UI, generated code only through its generator). If a developer asks for something outside its repo, route it to the owning lane instead of letting it reach across.
 
+**Merged and closed PRs.** The PR steward lists PRs merged or closed since its last check. For each merge, mark the task done, and give the lanes it unblocks their next task (for example: API endpoint merged, so the client lane releases the client, then the UI lane integrates). For a PR closed without merge, decide whether the task is dropped, redone, or needs the human.
+
 **Review findings.** When the PR steward reports something one lane cannot fix alone (a contract change, a shared config), plan it as tasks for each lane involved, in order.
 
 Return the agent-result JSON with the board path in `outputs`.
