@@ -4,10 +4,10 @@
 
 | Role | subagent_type |
 |---|---|
-| product-manager, architect, tech-lead | `brief2app:leadership:<role>` |
+| product-manager, architect, tech-lead, coordinator | `brief2app:leadership:<role>` |
 | client-smb, client-midmarket, client-enterprise | `brief2app:customers:<role>` |
 | researcher, skeptic | `brief2app:research:<role>` |
-| designer-ux, developer, integrator, qa, devops-release, observability | `brief2app:delivery:<role>` |
+| designer-ux, developer, integrator, qa, devops-release, observability, pr-steward | `brief2app:delivery:<role>` |
 | code-reviewer, security-reviewer | `brief2app:review:<role>` |
 | retro | `brief2app:meta:retro` |
 
@@ -47,6 +47,16 @@ See `gate-ux.md` G2. Nothing is built before this approval.
 4. Run the `parallel-review` workflow with `{runDir: R, phase: P, base: <pre-phase base>, branch: b2a/<run-id>/phase-<P>}`. The **pre-phase base** is the branch this phase started from: the previous phase's accepted branch `b2a/<run-id>/phase-<P-1>`, or the default branch for the first phase. It is never `phase-<P>` itself, which would diff the branch against itself and hide every change. It runs `qa` first (QA commits any tests it adds), then `code-reviewer`, `security-reviewer` and `observability` (review mode) in parallel on that revision. Without workflows, do the same yourself: `qa`, then the three reviewers in one message.
 5. Blocking findings or failed QA → send them to developers as new fix tasks on the phase branch, then re-run step 4 (so reviews always cover the final revision, including QA's edits). Max 3 rounds, then block.
 Exit check: `qa-report.json` passed, no blocking findings.
+
+## build:<P> in the continuous delivery flow (`cicd.deliveryFlow: continuous`)
+Use this instead of the phase-branch steps above when the effective config sets `cicd.deliveryFlow: continuous` (org decides; default is the phase-branch flow). Work goes to each repo's default branch as one PR per task, deploys to the test environment on every merge, and the human tests slices as they land.
+
+1. **Coordinator first.** Run `coordinator` with plan, architecture and requirements. It writes `R/artifacts/delivery-board.md`: the stage, the slice order, one lane per repo, dependencies and API requests. Re-run it whenever a slice is accepted, a lane finishes, a developer reports a cross-repo need, or the PR steward lists something "for the coordinator".
+2. **Walking skeleton (P1 in this flow).** The first slice is the smallest app that goes through the real pipeline in every repo: build, image, deploy to test and on to production, health endpoints, the UI shell on mock data, the client package released. The tech lead plans it as P1; the human releases it to production step by step (deploy templates, DNS, secrets, webhooks), and the coordinator records each manual step on the board. No feature slice starts before the human confirms production. Before the first deploy, `devops-release` builds the release artifacts locally and runs the server and every pre-deploy job (for example a database index job) against CI-like services with every required config key, so missing files, ignored build output or config keys show up once, not one deploy at a time.
+3. **Lanes.** For each repo lane on the board with a task, launch one `developer` (one message, in parallel across lanes; never two developers in the same repo at once). Each prompt: run id, task id, the repo, the absolute run directory, "branch from the latest default branch, open one PR to it, do not wait for other lanes". Lanes marked `idle` get no developer. The UI lane uses mock data until the coordinator says the API feature is merged and the client released; then its next task is the integration.
+4. **PR steward.** After each developer returns, and while any run PR is open, run `pr-steward`. For each entry in `R/artifacts/pr-status.md`, re-invoke that repo's developer with the PR, the failing check or the review comment ids, and "fix on the same branch, reply to each comment". Send "for the coordinator" items to the coordinator. PRs under "ready for the human to merge" are reported to the human; agents never merge.
+5. **Slices.** When every task of a slice is merged and deployed to test, tell the human what to try (from the board) and ask them to accept the slice or send changes. Accepted slices and the human's comments go to the coordinator, which plans the next slice. Changes become tasks in the owning lanes.
+6. **Phase exit.** A phase (as planned) is done when all its slices are accepted. Run the `parallel-review` workflow on the default branch range the phase changed only if the org asks for a phase review; per-PR review by CI, reviewers and the human is the default in this flow.
 
 ## demo:<P>
 Run `devops-release` in demo mode → `R/artifacts/phase-<P>/phase-report.md` (preview env or local run instructions, exit criteria with evidence).
