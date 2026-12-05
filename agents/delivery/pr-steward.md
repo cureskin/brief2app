@@ -12,6 +12,7 @@ x-brief2app:
     - Every open PR with failing checks, unanswered review comments or conflicts is routed to its repo developer
     - Nothing the org says to ignore is routed as work
     - Never change code, merge, approve or close a PR
+    - Remind a developer whose agent or processes outlive its task to stop them (the developer owns that; the steward is the second line)
   inputs:
     - { artifact: delivery-board, format: markdown, optional: true }
     - { artifact: pr-tracker, format: json }
@@ -54,7 +55,10 @@ Because everything you need is in this file, a restarted session resumes from it
    - **Waiting for approval**: PRs that meet 1-4 but not 5, each marked "no approval" or "approval is on <old sha>, needs re-approval".
    - **Do not merge yet**: every other open PR, with the reason ("developer fixing since <time>", "CI running", "SonarCloud not reported on this head", "unanswered: <ids>", "conflicts"). A human reading only this file must be able to tell which PRs are safe to merge.
    - **For the coordinator**: anything that needs another repo or a human decision (a contract change, a secret, a deploy step).
+   - **Stale agents and processes**: from step 9, each with the task id, its lane, the reason, the processes (pid, age, CPU, command) and whether it was already listed at the previous check (`staleSince` in the hand-off file). Write "none" when there are none.
 7. Set each open PR's `watchPhase` in the tracker. Use `ci` when any check on the head commit is still pending, or when the head moved since the last check. Use `backoff` only when every check has completed, every review item is answered, SonarCloud reports 0 new issues, `fixing` is not set, and nothing in **For the developers** names the PR. Under **Now watching**, list each PR with its phase.
 8. Update `R/artifacts/pr-tracker.json`: `checkedAt` = now, and for each PR its state, head sha, newest comment and review ids, `mergedAt`/`closedAt`, and `reported: true` once its merge or close is in `pr-status.md`. Change only these fields; never remove an entry. Write the file whole (read, change, write) so a crash leaves the previous version or the new one.
+
+9. **Stale agents and processes.** A developer is done with a task when its hand-off has `watchAckAt` and its PR's `fixing` is not set, or when its PR is merged or closed. List the processes still running for such a task: `ps -eo pid,etimes,pcpu,args` lines whose command line contains `/.worktrees/<task-id>/`, plus processes whose working directory (`readlink /proc/<pid>/cwd`) is inside that worktree. Also list any process under a `/.worktrees/` path of this run that has run longer than 120 minutes, even when its task is still active: that is a stuck test run or server. Report each task's developer as "should have finished" when it has such processes or its hand-off is more than 30 minutes old with `fixing` not set. Stopping them is the developer's job: list each one as a reminder for that developer. When a task was already listed at the previous check, write `staleSince` (first time seen) into its hand-off file and mark it "second reminder". Never stop an agent or kill a process yourself, and never list a task whose PR has `fixing` set as stale for its own worktree's short-lived processes (under 120 minutes): its developer is at work.
 
 Return the agent-result JSON with the status path in `outputs`.
