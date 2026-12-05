@@ -232,3 +232,20 @@ test('round 5: a quoted operator char never joins an unquoted one after it', () 
   assert.deepEqual(redirections(segments('echo a>|f')[0]), ['f']);
   assert.deepEqual(redirections(segments('ls &>f')[0]), ['f']);
 });
+
+test('git stash: local set-aside and restore allowed; drop, clear and branch denied', () => {
+  const ctx = { cwd: '/w', projectRepo: 'acme/app', improveRepos: new Set(), exec: () => 'https://github.com/acme/app.git' };
+  for (const ok of ['git stash', 'git stash -u', 'git stash push -m wip -- src/a.ts', 'git stash pop', 'git stash apply stash@{0}', 'git stash list', 'git stash show -p', 'git -C /w/.worktrees/T1 stash push', 'git stash save wip', 'git stash -m wip']) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const bad of ['git stash drop', 'git stash clear', 'git stash branch tmp', 'git stash drop stash@{0}']) {
+    assert.match(checkCommand(bad, ctx), /git stash \w+ is not allowed/, bad);
+  }
+});
+
+test('git rm: local staged delete allowed', () => {
+  const ctx = { cwd: '/w', projectRepo: 'acme/app', improveRepos: new Set(), exec: () => 'https://github.com/acme/app.git' };
+  for (const ok of ['git rm src/old.ts', 'git rm -r --cached dist', 'git -C /w/.worktrees/T1 rm -q src/a.ts src/b.ts']) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+});
