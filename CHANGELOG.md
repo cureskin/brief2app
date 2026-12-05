@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.19.0...brief2app--v0.20.0) (2026-12-05)
+
+
+### Features
+
+* reserve a dev/e2e server port per task in the run ([#51](https://github.com/flashsprintsolutions/brief2app/issues/51)) ([3c7cce6](https://github.com/flashsprintsolutions/brief2app/commit/3c7cce686ce3564309d9b5e0ee18688c7bdf4757))
+
+
+### Bug Fixes
+
+* detect PR conflicts early; developers merge the default branch before every push ([#55](https://github.com/flashsprintsolutions/brief2app/issues/55)) ([4c884e0](https://github.com/flashsprintsolutions/brief2app/commit/4c884e042215eaf13bdf276c4afbf5f98fd993b3))
+* developers stop their background work; the steward reminds them, the orchestrator stops what is left ([#54](https://github.com/flashsprintsolutions/brief2app/issues/54)) ([e81afee](https://github.com/flashsprintsolutions/brief2app/commit/e81afee6a7bc1ec96b918e261cf0278b79f25390))
+* steward lists a PR as ready only when it is safe to merge ([#53](https://github.com/flashsprintsolutions/brief2app/issues/53)) ([1f652bc](https://github.com/flashsprintsolutions/brief2app/commit/1f652bce40a415404ce8a5fc1274a2603e1d89a7))
+
 ## [0.19.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.18.0...brief2app--v0.19.0) (2026-12-04)
 
 
