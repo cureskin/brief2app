@@ -25,7 +25,7 @@ On the phase branch: run the test suite with coverage, lint, and every scanner t
 
 For UI phases, also run:
 - an automated accessibility scan (for example axe via Playwright) on every new screen;
-- dev and e2e servers you start listen on a port unique to the run step, not the project default, and the e2e runner never reuses a server it did not start (see the developer profile);
+- dev and e2e servers you start listen on the port reserved for your step (`brief2app port <run-id> <step-id>`), not the project default, and the e2e runner never reuses a server it did not start (see the developer profile);
 - a keyboard-only pass of each core flow;
 - a check of the `ux-spec.md` acceptance criteria: steps to the primary job, and that empty, error and loading states exist;
 - a Lighthouse/Web Vitals run against the performance budgets.
