@@ -15,6 +15,8 @@ export const GIT_ALLOWED = new Set([
   'show', 'rev-parse', 'ls-files', 'ls-tree',
   // local rename staged like add + rm; review fixes move files (e.g. tests beside the source)
   'mv',
+  // local delete staged in one step, the same as rm <file> then git add <file>; never touches a remote
+  'rm',
   // local history repair for the integrator's rollback steps; pushes stay restricted
   'revert', 'reset',
 ]);

@@ -242,3 +242,10 @@ test('git stash: local set-aside and restore allowed; drop, clear and branch den
     assert.match(checkCommand(bad, ctx), /git stash \w+ is not allowed/, bad);
   }
 });
+
+test('git rm: local staged delete allowed', () => {
+  const ctx = { cwd: '/w', projectRepo: 'acme/app', improveRepos: new Set(), exec: () => 'https://github.com/acme/app.git' };
+  for (const ok of ['git rm src/old.ts', 'git rm -r --cached dist', 'git -C /w/.worktrees/T1 rm -q src/a.ts src/b.ts']) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+});
