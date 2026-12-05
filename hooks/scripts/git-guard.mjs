@@ -160,6 +160,9 @@ export function checkPull(g) {
 }
 
 const GIT_REMOTE_READONLY = new Set(['get-url', 'show']);
+// Local only: set the working tree aside and bring it back (prove a test fails without a fix, switch branch with
+// uncommitted work). drop and clear delete saved work and stay denied; branch would create a branch from a stash.
+const GIT_STASH_ALLOWED = new Set(['push', 'save', 'pop', 'apply', 'list', 'show']);
 
 const defaultExec = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
 
@@ -368,6 +371,11 @@ export function checkCommand(command, ctx) {
         const rest = g.args.filter((a) => a !== '-v' && a !== '--verbose');
         if (rest.length === 0 || GIT_REMOTE_READONLY.has(rest[0])) continue;
         return `git remote ${rest[0]} is not allowed during a brief2app run (read-only: git remote, -v, get-url, show)`;
+      }
+      if (g.sub === 'stash') {
+        const action = g.args[0];
+        if (action === undefined || action.startsWith('-') || GIT_STASH_ALLOWED.has(action)) continue;
+        return `git stash ${action} is not allowed during a brief2app run (allowed: git stash [push|pop|apply|list|show])`;
       }
       if (!GIT_ALLOWED.has(g.sub)) return `git ${g.sub} is not allowed during a brief2app run`;
       continue;
