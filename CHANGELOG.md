@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.20.0...brief2app--v0.20.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* allow git stash push/pop/apply/list/show in git-guard; drop, clear and branch stay denied ([#56](https://github.com/flashsprintsolutions/brief2app/issues/56)) ([a346d29](https://github.com/flashsprintsolutions/brief2app/commit/a346d29c573ce85bf500f17cbc596f7788a4635f))
+
 ## [0.20.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.19.0...brief2app--v0.20.0) (2026-12-05)
 
 
