@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.22.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.21.0...brief2app--v0.22.0) (2026-12-06)
+
+
+### Features
+
+* allow all local git commands; keep push, remote/config redirect and object-store guards ([#61](https://github.com/flashsprintsolutions/brief2app/issues/61)) ([b236cd9](https://github.com/flashsprintsolutions/brief2app/commit/b236cd9dff2d7868d8551ddbcb350fe0319d6ab3))
+* developers run affected lint and tests locally; CI runs the full suites ([#64](https://github.com/flashsprintsolutions/brief2app/issues/64)) ([4f05882](https://github.com/flashsprintsolutions/brief2app/commit/4f05882d5e0866b24de23ca685d8393e1b116e48))
+* no-LLM PR watcher, delivery-manager absorbs the PR check, short plan tasks ([#62](https://github.com/flashsprintsolutions/brief2app/issues/62)) ([1a41af3](https://github.com/flashsprintsolutions/brief2app/commit/1a41af32072fb72346604f9fab6f81e890653f33))
+
 ## [0.21.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.20.1...brief2app--v0.21.0) (2026-12-06)
 
 
