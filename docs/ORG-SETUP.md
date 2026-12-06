@@ -79,6 +79,8 @@ Developer concurrency follows the machine load by default (`budgets.parallelism.
 
 Each developer's dev and e2e servers get a port reserved for its task: the orchestrator runs `brief2app port <run> <task-id> [--avoid <project default ports>]` before launching it and passes the port in the prompt. Reservations live in the run's `artifacts/ports.json` (4300-5299 by default, starting from a hash of the task id, skipping ports in use) and are released with `--release` when the task's PR merges or closes, so two parallel developers never test against each other's server.
 
+In the continuous delivery flow the orchestrator waits for PR news with `brief2app watch-prs <run> [--interval-sec 120] [--max-minutes 360]`, run as one background command. It is the plugin's own read-only poller, not an agent: every interval it reads each PR in `artifacts/pr-tracker.json` that is open or not yet reported with GET-only `gh` calls (state, head, mergeability, checks, latest reviews, newest comment ids), keeps the last fingerprints in `artifacts/pr-watch-state.json`, and exits 0 with `{changed: [{pr, fields}]}` as soon as one differs (or an open head still has no check runs after 5 minutes), 0 with `{changed: [], idle: true}` when nothing is tracked, or 8 with `{timeout: true}`. It never writes to GitHub or the tracker, so no model tokens are spent while nothing changes.
+
 ## 6. Auto-update and pinning
 
 Third-party marketplaces do not auto-update by default. Either turn auto-update on for the `brief2app` marketplace, or pin a release tag (`brief2app--v<x.y.z>`) using a marketplace source pinned to that git ref. See the Claude Code marketplace docs for the ref syntax your version supports.
