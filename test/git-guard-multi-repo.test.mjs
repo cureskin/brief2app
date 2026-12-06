@@ -281,6 +281,8 @@ test('checkCommand: gh api POST may only reply to review comments or comment on 
     ['gh api -X POST repos/acme/api/pulls/7/reviews -f event=APPROVE', /method POST is not allowed/],
     ['gh api -X POST repos/acme/api/pulls/7/merge', /method POST is not allowed/],
     ['gh api repos/acme/api/issues/7/comments -f body=x --hostname evil.example', /--hostname is not allowed/],
+    ['gh api repos/acme/api/pulls/7/comments/$id/replies -f body=x', /needs a literal endpoint/],
+    ['gh api repos/acme/api/issues/$N/comments -f body=x', /needs a literal endpoint/],
   ]) {
     assert.match(checkCommand(bad, ctx), re, bad);
   }
