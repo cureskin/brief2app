@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.20.1...brief2app--v0.21.0) (2026-12-06)
+
+
+### Features
+
+* split coordinator into technical-program-manager and delivery-manager; cheaper fix rounds ([#60](https://github.com/flashsprintsolutions/brief2app/issues/60)) ([6849627](https://github.com/flashsprintsolutions/brief2app/commit/6849627dd1a8d1fc63e5163e221d5417e9f05ad5))
+
+
+### Bug Fixes
+
+* detect stalled developers and forbid hand-written wait loops ([#58](https://github.com/flashsprintsolutions/brief2app/issues/58)) ([a195df7](https://github.com/flashsprintsolutions/brief2app/commit/a195df7ef30fb132fa9454d08928f84caa289f97))
+
 ## [0.20.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.20.0...brief2app--v0.20.1) (2026-12-05)
 
 
