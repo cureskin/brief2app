@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-// PreToolUse (Bash) guard: restrict git/gh during a brief2app run to the allowed set.
-// Allowed targets: the generated project's own repo (b2a/* branches) and the resolved
-// self-improvement target or the user's fork (improve/* branches). Fails closed.
+// PreToolUse (Bash) guard: restrict git/gh during a brief2app run.
+// Local git is allowed (human decision 2026-12-06, "All local, guard pushes") except a denylist: the shared object
+// store and repo repair, other ways to publish commits than a checked `git push`, credential helpers, and anything
+// that could redirect a push (remote and config writes, -c, --config-env, GIT_* env). Pushes go only to the generated
+// project's own repo (b2a/* branches) and the resolved self-improvement target or the user's fork (improve/*
+// branches). Fails closed.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -9,17 +12,45 @@ import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, h
 import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL } from './shell-parse.mjs';
 import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
 
-export const GIT_ALLOWED = new Set([
-  'clone', 'fetch', 'checkout', 'switch', 'branch', 'add', 'commit', 'diff', 'log', 'status', 'merge', 'rebase', 'worktree',
-  // read-only additions, see docs/DEVIATIONS.md
-  'show', 'rev-parse', 'ls-files', 'ls-tree',
-  // local rename staged like add + rm; review fixes move files (e.g. tests beside the source)
-  'mv',
-  // local delete staged in one step, the same as rm <file> then git add <file>; never touches a remote
-  'rm',
-  // local history repair for the integrator's rollback steps; pushes stay restricted
-  'revert', 'reset',
+const SHARED_STORE = 'another developer\'s in-flight work lives in the shared .git';
+const OTHER_PUBLISH = 'it would publish commits or refs outside git push, which is the only checked way to publish';
+/** Denied git subcommands, with the reason. Everything else that runs locally is allowed. */
+export const GIT_DENIED = new Map([
+  ...['gc', 'prune', 'prune-packed', 'repack', 'maintenance', 'pack-refs', 'scalar', 'fsck', 'fsck-objects']
+    .map((s) => [s, `object store maintenance and repair (${SHARED_STORE})`]),
+  ...['update-ref', 'replace', 'filter-branch', 'filter-repo'].map((s) => [s, `rewriting shared refs or history (${SHARED_STORE})`]),
+  ...['send-pack', 'http-push', 'svn', 'p4', 'cvsexportcommit', 'cvsserver', 'daemon', 'http-backend', 'instaweb', 'send-email', 'imap-send', 'for-each-repo']
+    .map((s) => [s, OTHER_PUBLISH]),
 ]);
+/** Denied actions of otherwise allowed subcommands (first non-option argument). */
+const GIT_DENIED_ACTIONS = {
+  reflog: { expire: SHARED_STORE, delete: SHARED_STORE },
+  worktree: { prune: SHARED_STORE, repair: SHARED_STORE },
+  subtree: { push: OTHER_PUBLISH },
+  lfs: { push: OTHER_PUBLISH },
+};
+/** Git builtins (git 2.4x). An unknown name may be an alias from an existing global config, so it is resolved first. */
+const GIT_BUILTINS = new Set(`add am annotate apply archive bisect blame branch bugreport bundle cat-file check-attr check-ignore
+  check-mailmap check-ref-format checkout checkout-index cherry cherry-pick clean clone column commit commit-graph commit-tree
+  config count-objects credential describe diagnose diff diff-files diff-index diff-tree difftool fast-export fast-import fetch
+  fetch-pack fmt-merge-msg for-each-ref format-patch get-tar-commit-id grep hash-object help hook index-pack init init-db
+  interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit merge merge-base merge-file merge-index merge-one-file
+  merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes pack-objects pack-redundant patch-id pull push
+  quiltimport range-diff read-tree rebase receive-pack reflog remote request-pull rerere reset restore rev-list rev-parse revert
+  rm shortlog show show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule subtree switch
+  symbolic-ref tag unpack-file unpack-objects update-index update-server-info upload-archive upload-pack var verify-commit
+  verify-pack verify-tag version whatchanged worktree write-tree`.split(/\s+/));
+/** Options whose value git runs as a command: the command gets the same checks as `sh -c`. */
+const GIT_EXEC_OPTIONS = {
+  rebase: { short: 'x', long: ['exec'] },
+  grep: { short: 'O', long: ['open-files-in-pager'] },
+  difftool: { short: 'x', long: ['extcmd'] },
+  clone: { short: 'u', long: ['upload-pack'] },
+  fetch: { long: ['upload-pack'] },
+  pull: { long: ['upload-pack'] },
+  'ls-remote': { long: ['upload-pack'] },
+  archive: { long: ['exec'] },
+};
 const GIT_GLOBAL_OPTS_WITH_ARG = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 const PUSH_FORBIDDEN_FLAGS = /^(-f|--force|--force-with-lease.*|--force-if-includes|--mirror|--all|--tags|--delete|-d|--prune|-o|--push-option.*|--follow-tags|--repo.*|--receive-pack.*|--exec.*)$/;
 const PROTECTED_BRANCHES = new Set(['main', 'master', 'develop', 'trunk', 'release', 'production', 'prod', 'staging']);
@@ -33,9 +64,8 @@ export function parseGit(seg) {
     if (/^--config-env(=|$)/.test(seg[i])) return { sub: null, args: [], cwdOverride, unsafe: 'git --config-env is not allowed' };
     if (GIT_GLOBAL_OPTS_WITH_ARG.has(seg[i])) {
       if (seg[i] === '-C') cwdOverride = seg[i + 1];
-      if (seg[i] === '-c' && /^(alias\.|core\.sshCommand|core\.hooksPath|credential\.|url\.|remote\.|include)/i.test(seg[i + 1] || '')) {
-        return { sub: null, args: [], cwdOverride, unsafe: `git -c ${seg[i + 1]} is not allowed` };
-      }
+      // any -c can redirect a push (url.*, remote.*, include.*) or run a command (alias.*, core.*): reject outright
+      if (seg[i] === '-c') return { sub: null, args: [], cwdOverride, unsafe: `git -c ${seg[i + 1] ?? ''} is not allowed during a brief2app run (config could redirect a push)` };
       i += 2;
     } else i += 1;
   }
@@ -142,29 +172,84 @@ export function resolveProjectRepos(projectRoot, exec, { fsImpl = fs } = {}) {
   return repos;
 }
 
-const PULL_ALLOWED_FLAGS = new Set(['--ff-only', '-q', '--quiet', '-v', '--verbose']);
-const PLAIN_REF = /^[A-Za-z0-9._/-]+$/;
+const GIT_REMOTE_READONLY = new Set(['get-url', 'show']);
+const CONFIG_READ_ACTIONS = new Set(['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--get-color', '--get-colorbool', '--list', '-l']);
+const CONFIG_VALUE_OPTS = new Set(['--type', '--default', '--file', '-f', '--blob', '--value', '--url']);
+const CONFIG_READ_OPTS = /^(--global|--system|--local|--worktree|--show-origin|--show-scope|--name-only|-z|--null|--includes|--no-includes|--bool|--int|--bool-or-int|--path|--expiry-date|--fixed-value|--all|--regexp|--show-names|(--type|--default|--file|--blob|--value|--url)=.*)$/;
 
-/** null if `git pull` is a plain fast-forward-only pull, else the reason it is denied. */
-export function checkPull(g) {
-  if (g.globals.some((a) => a === '-c' || a.startsWith('-c'))) return 'git -c ... pull is not allowed during a brief2app run (config could change how pull integrates)';
-  if (!g.args.includes('--ff-only')) return 'git pull is allowed only with --ff-only during a brief2app run';
-  for (const a of g.args) {
-    if (a === '--') return 'git pull with -- is not allowed during a brief2app run';
-    if (a.startsWith('-')) {
-      if (!PULL_ALLOWED_FLAGS.has(a)) return `git pull ${a} is not allowed during a brief2app run (allowed: --ff-only, -q, -v)`;
-      continue;
+/**
+ * null if `git config <args>` only reads config, else the reason it is denied. An allowlist of options, because git
+ * accepts abbreviated long options (--unse, --rep): a read needs --get*, --list/-l, or the `get`/`list` subcommand.
+ */
+export function checkConfigRead(args) {
+  const why = 'config writes could redirect a push; reads: git config --get/--get-all/--get-regexp/--list or git config get/list';
+  let read = false;
+  let positional = 0;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (CONFIG_READ_ACTIONS.has(a)) read = true;
+    else if (CONFIG_VALUE_OPTS.has(a)) i++;
+    else if (CONFIG_READ_OPTS.test(a)) { /* read modifier */ }
+    else if (a.startsWith('-')) return `git config ${a} is not allowed during a brief2app run (${why})`;
+    else if (positional++ === 0 && !read && (a === 'get' || a === 'list')) read = true;
+  }
+  return read ? null : `git config ${args.join(' ')} is a write or ambiguous and not allowed during a brief2app run (${why})`;
+}
+
+/** Commands a local git subcommand would run through a shell (rebase --exec, submodule foreach, bisect run, ...). */
+export function gitExecCommands(sub, args) {
+  const action = args.find((a) => !a.startsWith('-'));
+  if (sub === 'submodule' && action === 'foreach') return [args.slice(args.indexOf('foreach') + 1).filter((a) => !/^(--recursive|-q|--quiet)$/.test(a)).join(' ')];
+  if (sub === 'bisect' && action === 'run') return [args.slice(args.indexOf('run') + 1).join(' ')];
+  const spec = GIT_EXEC_OPTIONS[sub];
+  if (!spec) return [];
+  const cmds = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') break;
+    if (a.startsWith('--')) {
+      const [name, inline] = a.includes('=') ? [a.slice(2, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a.slice(2), undefined];
+      // git accepts unambiguous abbreviations of long options (--exe for --exec)
+      if (name.length >= 3 && spec.long.some((l) => l.startsWith(name))) cmds.push(inline ?? args[++i] ?? '');
+    } else if (spec.short && /^-[a-zA-Z]/.test(a) && a.slice(1).includes(spec.short)) {
+      // bundled short options (-ix cmd, -xcmd): the value follows the letter or is the next word
+      const rest = a.slice(a.indexOf(spec.short, 1) + 1);
+      if (rest) cmds.push(rest);
+      else if (sub !== 'grep') cmds.push(args[++i] ?? ''); // grep -O alone uses the default pager
     }
-    // remote and branch names only: no +force, no src:dst refspecs, no URLs or paths with special characters
-    if (!PLAIN_REF.test(a) || a.startsWith('/') || a.includes('..')) return `git pull ${a} is not allowed during a brief2app run (use a remote name and plain branch names)`;
+  }
+  return cmds;
+}
+
+/** True when `name` is an alias in the git config (an existing global or system config may define one). */
+function isGitAlias(name, dir, exec) {
+  try {
+    return exec('git', ['-C', dir, 'config', '--get', `alias.${name}`]) !== '';
+  } catch (e) {
+    return e?.status !== 1; // exit 1: no such key; anything else (git missing, timeout): cannot tell, fail closed
+  }
+}
+
+/** null if a non-push git subcommand may run, else the reason it is denied. */
+export function checkGitLocal(g, dir, exec) {
+  const action = g.args.find((a) => !a.startsWith('-'));
+  if (GIT_DENIED.has(g.sub)) return `git ${g.sub} is not allowed during a brief2app run: ${GIT_DENIED.get(g.sub)}`;
+  if (/^remote-/.test(g.sub)) return `git ${g.sub} is not allowed during a brief2app run: ${OTHER_PUBLISH}`;
+  if (/^credential/.test(g.sub)) return `git ${g.sub} is not allowed during a brief2app run: it would print stored credentials`;
+  const deniedAction = GIT_DENIED_ACTIONS[g.sub]?.[action];
+  if (deniedAction) return `git ${g.sub} ${action} is not allowed during a brief2app run: ${deniedAction}`;
+  if (g.sub === 'remote') {
+    const rest = g.args.filter((a) => a !== '-v' && a !== '--verbose');
+    if (rest.length === 0 || GIT_REMOTE_READONLY.has(rest[0])) return null;
+    return `git remote ${rest[0]} is not allowed during a brief2app run (it could redirect a push; read-only: git remote, -v, get-url, show)`;
+  }
+  if (g.sub === 'config') return checkConfigRead(g.args);
+  // A builtin always wins over an alias; any other name may be an alias that expands to push or a shell command.
+  if (!GIT_BUILTINS.has(g.sub) && isGitAlias(g.sub, dir, exec)) {
+    return `git ${g.sub} is a git alias, and aliases are not expanded by the guard; run the git command it stands for`;
   }
   return null;
 }
-
-const GIT_REMOTE_READONLY = new Set(['get-url', 'show']);
-// Local only: set the working tree aside and bring it back (prove a test fails without a fix, switch branch with
-// uncommitted work). drop and clear delete saved work and stay denied; branch would create a branch from a stash.
-const GIT_STASH_ALLOWED = new Set(['push', 'save', 'pop', 'apply', 'list', 'show']);
 
 const defaultExec = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
 
@@ -364,28 +449,19 @@ export function checkCommand(command, ctx) {
         }
         continue;
       }
-      if (g.sub === 'branch' && g.args.some((a) => /^(-D|-d|--delete)$/.test(a))) {
-        return 'deleting branches with git branch -D is not allowed';
+      // Every other subcommand is local (human decision 2026-12-06): allowed unless denylisted.
+      const reason = checkGitLocal(g, g.cwdOverride ? path.resolve(ctx.cwd, g.cwdOverride) : ctx.cwd, exec);
+      if (reason) return reason;
+      // rebase --exec, submodule foreach, bisect run, ...: the command they run gets the same checks as sh -c
+      for (const inner of gitExecCommands(g.sub, g.args)) {
+        if (/(^|[\s;&|(`/])(git|gh)([\s-]|$)/.test(inner.replace(/[\\'"]/g, ''))) {
+          return `running git/gh through "git ${g.sub}" is not allowed during a brief2app run; run it as its own command`;
+        }
+        if ((ctx.depth || 0) < 3) {
+          const r = checkCommand(inner, { ...ctx, depth: (ctx.depth || 0) + 1 });
+          if (r) return r;
+        }
       }
-      if (g.sub === 'pull') {
-        // Fast-forward only, as an allowlist: Git accepts abbreviated options (--upload-pa), attached values (-sours)
-        // and options that swallow the next word (--server-option --ff-only), so a denylist cannot be complete.
-        // Allowed: git pull --ff-only [-q|--quiet|-v|--verbose] [<remote> [<branch>...]], with plain names only.
-        const reason = checkPull(g);
-        if (reason) return reason;
-        continue;
-      }
-      if (g.sub === 'remote') {
-        const rest = g.args.filter((a) => a !== '-v' && a !== '--verbose');
-        if (rest.length === 0 || GIT_REMOTE_READONLY.has(rest[0])) continue;
-        return `git remote ${rest[0]} is not allowed during a brief2app run (read-only: git remote, -v, get-url, show)`;
-      }
-      if (g.sub === 'stash') {
-        const action = g.args[0];
-        if (action === undefined || action.startsWith('-') || GIT_STASH_ALLOWED.has(action)) continue;
-        return `git stash ${action} is not allowed during a brief2app run (allowed: git stash [push|pop|apply|list|show])`;
-      }
-      if (!GIT_ALLOWED.has(g.sub)) return `git ${g.sub} is not allowed during a brief2app run`;
       continue;
     }
 
