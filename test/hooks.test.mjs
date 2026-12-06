@@ -116,13 +116,14 @@ test('git-guard: allowed and blocked command table', () => {
     'git fetch origin', 'git rebase main', 'git diff main...HEAD', 'git -C sub log', 'git push -u origin b2a/r/T1',
     'git push fork improve/20261202-x', 'git push up improve/20261202-x:improve/20261202-x', 'gh pr create --repo up/brief2app --title x',
     'gh pr view 12', 'gh auth status', 'gh api repos/up/brief2app --jq .permissions.push', 'gh repo fork up/brief2app --clone=false', 'ls | grep git',
+    'git clean -fdx', 'git branch -D b2a/x',
   ];
   const blocked = [
     ['git push origin HEAD:main', /ambiguous|protected/], ['git push origin main', /protected/], ['git push -f origin b2a/x', /-f/],
     ['git push --force-with-lease origin b2a/x', /force-with-lease/], ['git push origin +b2a/x', /forced/], ['git push origin :b2a/x', /deleting/],
     ['git push', /explicit branch/], ['git push origin', /explicit branch/], ['git push origin feature/x', /only b2a/], ['git push origin b2a/a improve/b', /improve/],
     ['git push fork b2a/x', /generated project/], ['git push origin --delete b2a/x', /--delete/], ['git push --mirror origin', /mirror/],
-    ['git clean -fdx', /git clean/], ['git branch -D b2a/x', /deleting branches/], ['git -c alias.st=!rm git st', /alias/],
+    ['git -c alias.st=!rm git st', /alias/],
     ['gh api -X DELETE repos/a/b', /DELETE/], ['gh api repos/a/b/issues -f title=x', /fields/], ['gh api --method=POST x', /POST/], ['gh api graphql -F q=x', /fields|graphql/],
     ['gh repo delete me/app --yes', /gh repo delete/], ['gh repo edit me/app', /gh repo edit/], ['gh secret set X', /gh secret/], ['gh workflow run x', /gh workflow/],
     ['gh pr create --repo evil/x', /evil\/x/], ['gh pr merge 1', /gh pr merge/], ['gh auth token', /print the credential/], ['gh repo fork up/brief2app --clone', /clone=false/],

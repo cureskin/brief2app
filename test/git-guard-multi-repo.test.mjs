@@ -130,36 +130,14 @@ test('checkCommand: git remote is read-only', () => {
   }
 });
 
-test('checkCommand: git pull only fast-forward', () => {
-  const ctx = { cwd: '/ws', projectRepos: new Set(), improveRepos: new Set(), exec: () => '' };
-  for (const ok of ['git pull --ff-only', 'git pull --ff-only origin b2a/r/T1', 'git -C /ws/.worktrees/T1 pull --ff-only origin b2a/r/T1']) {
+test('checkCommand: git pull is local integration, any flags; only git -c stays denied', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), exec: () => 'https://github.com/acme/api.git' };
+  for (const ok of ['git pull', 'git pull --ff-only', 'git pull --rebase origin b2a/r/T1', 'git -C /ws/.worktrees/T1 pull --ff-only origin b2a/r/T1', 'git pull --no-ff origin main',
+    'git pull -s ours origin x', 'git pull --allow-unrelated-histories origin x', 'git pull origin b2a/r/T1:b2a/r/T1', 'git pull ../other main']) {
     assert.equal(checkCommand(ok, ctx), null, ok);
   }
-  assert.match(checkCommand('git pull origin b2a/r/T1', ctx), /only with --ff-only/);
-  for (const bad of ['git pull --ff-only --rebase origin x', 'git pull --ff-only --upload-pack=evil origin x', 'git pull --ff-only -s ours origin x', 'git pull --ff-only --allow-unrelated-histories origin x']) {
-    assert.match(checkCommand(bad, ctx), /not allowed/, bad);
-  }
-});
-
-test('checkCommand: git pull allowlist closes option and refspec bypasses', () => {
-  const ctx = { cwd: '/ws', projectRepos: new Set(), improveRepos: new Set(), exec: () => '' };
-  for (const ok of ['git pull --ff-only -q origin b2a/r/T1', 'git pull --verbose --ff-only origin main', 'git pull --ff-only origin b2a/r/T1.73-review-fixes']) {
-    assert.equal(checkCommand(ok, ctx), null, ok);
-  }
-  for (const bad of [
-    'git pull --server-option --ff-only origin b2a/r/T1', // --ff-only swallowed as an option value
-    'git pull --ff-only --upload-pa=/tmp/payload .', // abbreviated --upload-pack
-    'git pull --ff-only --no-f origin x', // abbreviated --no-ff
-    'git pull --ff-only -sours origin x', // attached strategy
-    'git pull --ff-only origin +refs/heads/b2a/r/T1:refs/heads/b2a/r/T1', // forced local update
-    'git pull --ff-only origin b2a/r/T1:b2a/r/T1', // src:dst refspec
-    'git pull --ff-only /tmp/evil-repo main', // path remote
-    'git pull --ff-only ../other main',
-    'git pull --ff-only -- origin main',
-    'git -c pull.rebase=true pull --ff-only origin main',
-  ]) {
-    assert.match(checkCommand(bad, ctx), /not allowed/, bad);
-  }
+  assert.match(checkCommand('git -c pull.rebase=true pull --ff-only origin main', ctx), /git -c pull\.rebase=true is not allowed/);
+  assert.match(checkCommand('git pull --upload-pack="git push origin main" origin x', ctx), /through "git pull"/);
 });
 
 test('checkCommand: gh pr close only on workspace repos, explicit --repo, no branch deletion', () => {
