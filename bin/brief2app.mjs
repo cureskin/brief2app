@@ -21,6 +21,7 @@ import { detectCredentials, preflight } from '../lib/gh-auth.mjs';
 import * as improve from '../lib/improve.mjs';
 import * as parallelism from '../lib/parallelism.mjs';
 import * as ports from '../lib/ports.mjs';
+import * as prWatch from '../lib/pr-watch.mjs';
 
 class UsageError extends Error {}
 
@@ -438,6 +439,26 @@ commands.port = async ([runId, taskId, ...rest]) => {
   out(await ports.reservePort(file, taskId, { avoid }));
 };
 
+// ---- PR watcher (continuous delivery flow): read-only gh polling, no LLM
+
+commands['watch-prs'] = async ([runId, ...rest]) => {
+  const { dir } = runCtx(runId);
+  const usage = 'watch-prs <runId> [--interval-sec 120] [--max-minutes 360] [--max-failures 5]';
+  const { values } = parseArgs({ args: rest, options: {
+    'interval-sec': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.intervalSec) },
+    'max-minutes': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.maxMinutes) },
+    'max-failures': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.maxFailures) },
+  } });
+  const intervalSec = Number(values['interval-sec']);
+  const maxMinutes = Number(values['max-minutes']);
+  const maxFailures = Number(values['max-failures']);
+  if (!(intervalSec > 0) || !(maxMinutes > 0) || !Number.isInteger(maxFailures) || maxFailures < 1) throw new UsageError(usage);
+  const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
+  const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log });
+  out(result);
+  process.exitCode = code;
+};
+
 // ---- budget
 
 commands.budget = async ([action, runId, ...rest]) => {
@@ -802,6 +823,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
   port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
+  watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on a change or idle, 8 on timeout)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
   improve target|precheck|save-local|prepare|open-pr
