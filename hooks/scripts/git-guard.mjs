@@ -298,8 +298,14 @@ export function checkCommentPost(seg, projectRepos) {
     else other = other || a;
   }
   const m = COMMENT_ENDPOINT.exec(endpoint || '');
-  if (!m) return undefined;
-  if ((method ?? (fields.length ? 'POST' : 'GET')) !== 'POST') return undefined;
+  const posting = (method ?? (fields.length ? 'POST' : 'GET')) === 'POST';
+  if (!m) {
+    if (posting && /\/(issues|pulls)\/[^/]+\/comments(\/|$)/.test(endpoint || '')) {
+      return 'gh api comment POST needs a literal endpoint, repos/<owner>/<repo>/issues/<n>/comments or repos/<owner>/<repo>/pulls/<n>/comments/<id>/replies (numbers, no shell variables), as one command with exactly one -f body=... (keep single quotes out of the text)';
+    }
+    return undefined;
+  }
+  if (!posting) return undefined;
   if (!projectRepos.has(m[1].toLowerCase())) return `gh api comment POST against ${m[1]} is not allowed (workspace repos only)`;
   if (other) return `gh api comment POST: ${other} is not allowed (only -f body=..., -X POST, --jq, --silent)`;
   if (fields.length !== 1 || !fields[0].startsWith('body=')) return 'gh api comment POST takes exactly one field: -f body=...';
