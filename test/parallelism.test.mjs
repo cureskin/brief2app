@@ -9,7 +9,7 @@ test('adaptive: starts more while CPU is low and memory allows', () => {
   assert.equal(d.action, 'start');
   assert.equal(d.canStart, 3, 'memory allows 3 (4000 - 1536) / 700');
   assert.equal(decide({ cpuPct: 15, availableMemoryMb: 20000, running: 4, cfg }).canStart, 12, 'capped at maxDevelopers 16 - 4 running');
-  assert.equal(decide({ cpuPct: 60, availableMemoryMb: 20000, running: 4, cfg }).canStart, 1, 'CPU allows (80 - 60) / 15 per developer');
+  assert.equal(decide({ cpuPct: 60, availableMemoryMb: 20000, running: 4, cfg }).canStart, 1, 'CPU allows (75 - 60) / 15 per developer');
 });
 
 test('adaptive: holds between the marks and when memory is short', () => {
@@ -54,8 +54,8 @@ test('adaptive: with no developer running and room, starts by load, not only up 
   assert.ok(d.canStart > 1, `expected more than 1, got ${d.canStart}`);
 });
 
-test('adaptive: scale marks are 80% up and 90% down', () => {
-  assert.equal(DEFAULTS.scaleUpBelowCpuPct, 80);
+test('adaptive: scale marks are 75% up and 90% down', () => {
+  assert.equal(DEFAULTS.scaleUpBelowCpuPct, 75);
   assert.equal(DEFAULTS.scaleDownAboveCpuPct, 90);
   assert.equal(decide({ cpuPct: 91, availableMemoryMb: 8000, running: 3, cfg }).action, 'noRefill');
 });

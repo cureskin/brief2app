@@ -37,7 +37,7 @@ observability: { tracing: opentelemetry, metrics: opentelemetry, logs: structure
 agents:
   models: { developer: sonnet, architect: opus }
 # discovery: { maxItems: 50 }   # optional; default keeps every gap
-budgets: { maxParallelDevelopers: 4, parallelism: { mode: adaptive, scaleUpBelowCpuPct: 80, scaleDownAboveCpuPct: 90, minDevelopers: 1 } }   # optional caps: perRunUsdMax, perPhaseUsdMax (unset = unlimited); mode: fixed uses maxParallelDevelopers
+budgets: { maxParallelDevelopers: 4, parallelism: { mode: adaptive, scaleUpBelowCpuPct: 75, scaleDownAboveCpuPct: 90, minDevelopers: 1 } }   # optional caps: perRunUsdMax, perPhaseUsdMax (unset = unlimited); mode: fixed uses maxParallelDevelopers
 selfImprove:
   mode: on        # off | local | on
   target: auto    # auto | github:owner/repo
