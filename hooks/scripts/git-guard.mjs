@@ -514,7 +514,9 @@ export function checkCommand(command, ctx) {
         // workspace repo PR, e.g. to fix a cross-reference or note a commit added to an open PR. Explicit --repo, one PR,
         // allowlisted flags only: no labels, reviewers, base-branch or milestone changes, no --edit-last/--web.
         if (!repoFlag) return `gh pr ${action} needs an explicit --repo <owner/name> during a brief2app run`;
-        if (!projectSet().has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr ${action} against ${repoFlag} is not allowed`;
+        const prRepo = parseRepo(repoFlag)?.toLowerCase();
+        const onImproveRepo = !projectSet().has(prRepo) && [...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase()).includes(prRepo);
+        if (!projectSet().has(prRepo) && !onImproveRepo) return `gh pr ${action} against ${repoFlag} is not allowed`;
         if (seg.slice(1, seg.indexOf(action)).some((a) => a.startsWith('-'))) return `gh pr ${action}: put options after the PR, not before the subcommand`;
         const valueFlags = action === 'comment' ? ['--body', '-b', '--body-file', '-F'] : ['--body', '-b', '--body-file', '-F', '--title', '-t'];
         const rest = seg.slice(seg.indexOf(action) + 1);
@@ -530,6 +532,12 @@ export function checkCommand(command, ctx) {
         }
         if (positional.length !== 1) return `gh pr ${action} takes exactly one PR number, URL or branch`;
         if (!content) return `gh pr ${action} needs ${action === 'comment' ? '--body or --body-file' : '--body, --body-file or --title'} (no editor during a run)`;
+        if (onImproveRepo) {
+          // On the improvement target or fork, only the run's own improvement PRs (head branch improve/*), never other PRs there.
+          let head = '';
+          try { head = String((ctx.exec || defaultExec)('gh', ['pr', 'view', positional[0], '--repo', prRepo, '--json', 'headRefName', '--jq', '.headRefName'])).trim(); } catch { /* unknown: not allowed */ }
+          if (!head.startsWith('improve/')) return `gh pr ${action} on ${repoFlag} is allowed only for improve/* PRs`;
+        }
         continue;
       }
       if (group === 'pr' && action === 'close') {

@@ -180,7 +180,6 @@ test('checkCommand: gh pr comment / edit only on workspace repos, explicit --rep
   for (const [bad, re] of [
     ['gh pr comment 6 --body x', /explicit --repo/],
     ['gh pr comment 6 --repo evil/api --body x', /not allowed/],
-    ['gh pr edit 6 --repo up/brief2app --title x', /not allowed/],
     ['gh pr edit 6 --repo acme/api --base main', /--base is not allowed/],
     ['gh pr edit 6 --repo acme/api --add-label x', /--add-label is not allowed/],
     ['gh pr edit 6 --repo acme/api --add-reviewer bob', /--add-reviewer is not allowed/],
@@ -193,6 +192,18 @@ test('checkCommand: gh pr comment / edit only on workspace repos, explicit --rep
   ]) {
     assert.match(checkCommand(bad, ctx), re, bad);
   }
+});
+
+test('checkCommand: gh pr comment / edit on the improvement target only for improve/* PRs', () => {
+  const heads = { 65: 'improve/20261207-one-pr-per-feature', 7: 'feature/someone-else' };
+  const exec = (cmd, args) => { if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return heads[args[2]] ?? ''; throw new Error('unexpected'); };
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), improveTarget: 'up/brief2app', exec };
+  assert.equal(checkCommand('gh pr edit 65 --repo up/brief2app --body-file body.md', ctx), null);
+  assert.equal(checkCommand('gh pr comment 65 --repo up/brief2app --body "Updated"', ctx), null);
+  assert.match(checkCommand('gh pr edit 7 --repo up/brief2app --title x', ctx), /only for improve\/\* PRs/);
+  assert.match(checkCommand('gh pr edit 99 --repo up/brief2app --title x', ctx), /only for improve\/\* PRs/);
+  assert.match(checkCommand('gh pr edit 65 --repo up/brief2app --add-label x', ctx), /--add-label is not allowed/);
+  assert.match(checkCommand('gh pr edit 65 --repo other/brief2app --title x', ctx), /not allowed/);
 });
 
 test('checkCommand: improve/* pushes go to the selfImprove target or a GitHub fork of it, before improve.json exists', () => {
