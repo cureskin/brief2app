@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.22.0...brief2app--v0.22.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **guard:** allow gh pr edit/comment on the run's own improve/* PRs in the improvement target ([#66](https://github.com/flashsprintsolutions/brief2app/issues/66)) ([d70e3c5](https://github.com/flashsprintsolutions/brief2app/commit/d70e3c54f08d94af682c66ab4047eaa422ab1145))
+* **planning:** one feature is one PR per repo ([#65](https://github.com/flashsprintsolutions/brief2app/issues/65)) ([f56bfb2](https://github.com/flashsprintsolutions/brief2app/commit/f56bfb203f43e17e22028966f6c46faddfef5496))
+
 ## [0.22.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.21.0...brief2app--v0.22.0) (2026-12-06)
 
 
