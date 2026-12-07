@@ -98,7 +98,7 @@ Write the reply decision you expect for each item ("fix", "move to <task>", "not
 
 Overwrite it each run with these sections, short enough to read in one screen:
 
-1. **Start now**: task, lane, repo, port, brief section, why now (for example "unblocked by #95").
+1. **Start now**: task, lane, repo, port, brief section, why now (for example "unblocked by #95"), and `test-path` or `fill`; test-path tasks first, then fill tasks so no capacity idles. When a developer returned `blocked` with `FOUNDATION DONE:`, list that feature's area developers (sub-branches from the foundation commit) and its integrator here.
 2. **Fix rounds**: PR, head, mode (`code` or `reply-only`), each item with its id or rule, file:line and the expected reply. Rounds held by load are listed with "held: load <n>". Follow-up PRs for **Merged before its fixes** are listed here too.
 3. **Stop**: stalled developers and processes, with evidence.
 4. **For the TPM**: why the plan must change, or "none".
