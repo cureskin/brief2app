@@ -22,6 +22,7 @@ cloud:
   regions: [asia-south1]
   secrets: gcp-secret-manager
 cicd: { platform: github-actions, environments: [preview, staging, prod], previewPerPR: true }
+merge: { requireApprovalOnHead: false }   # true: the orchestrator merges only with a human approval of the head commit
 quality: { coverageMin: 80, lint: eslint, format: prettier, e2e: playwright }
 security:
   sast: [semgrep]

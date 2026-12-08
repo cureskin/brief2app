@@ -364,3 +364,16 @@ test('cached body failing the sha256 pin is a cache miss and is refetched', asyn
   assert.equal(f.calls.length, 1);
   assert.equal(f.calls[0].init.headers['If-None-Match'], undefined);
 });
+
+test('merge.requireApprovalOnHead defaults to false; an org can require approval of the head commit', async (t) => {
+  const dir = tmpProject(t);
+  const eff = await resolveConfig({ projectRoot: dir });
+  assert.equal(eff.config.merge.requireApprovalOnHead, false);
+  assert.equal(eff.provenance['merge.requireApprovalOnHead'], 'defaults');
+  write(path.join(dir, 'on.yaml'), 'schemaVersion: 1\nmerge: { requireApprovalOnHead: true }\n');
+  assert.equal((await resolveConfig({ projectRoot: dir, flag: path.join(dir, 'on.yaml') })).config.merge.requireApprovalOnHead, true);
+  write(path.join(dir, 'bad.yaml'), 'schemaVersion: 1\nmerge: { requireApprovalOnHead: "yes" }\n');
+  await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'bad.yaml') }), /requireApprovalOnHead/);
+  write(path.join(dir, 'extra.yaml'), 'schemaVersion: 1\nmerge: { method: squash }\n');
+  await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'extra.yaml') }), /additional properties "method"/);
+});

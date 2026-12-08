@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { watchedPrs, fingerprint, diffFingerprint, markNoChecks, watch, checksDone, checkStalls, EXIT_TIMEOUT } from '../lib/pr-watch.mjs';
+import { watchedPrs, fingerprint, diffFingerprint, markNoChecks, watch, checksDone, checkStalls, dropKnownHead, EXIT_TIMEOUT } from '../lib/pr-watch.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
 const tmpRun = (t, tracker) => {
@@ -203,4 +203,27 @@ test('watch exits once with a stall from the health check, then not again for th
   assert.equal(checkStalls(() => { throw new Error('boom\nmore'); }, path.join(dir, 'artifacts', 'pr-watch-state.json'), clock.now, (m) => logs.push(m)), null);
   assert.deepEqual(logs, ['agents-health failed, skipped: boom']);
   assert.equal(checkStalls(null, 'unused'), null);
+});
+
+test('a head the orchestrator recorded in the tracker does not wake the watcher; other changes still do', async (t) => {
+  assert.deepEqual(dropKnownHead(['head', 'reviewCommentId'], { head: 'bbbbbbbbbb' }, 'bbbbbbb'), ['reviewCommentId']);
+  assert.deepEqual(dropKnownHead(['head'], { head: 'bbbbbbbbbb' }, 'ccccccc'), ['head'], 'another head');
+  assert.deepEqual(dropKnownHead(['head'], { head: 'bbbbbbbbbb' }, 'bbb'), ['head'], 'too short to tell');
+  assert.deepEqual(dropKnownHead(['checks'], { head: 'b' }, undefined), ['checks']);
+  assert.deepEqual(watchedPrs({ prs: { 'o/api#1': { state: 'open', headSha: 'abc1234' } } })[0], { key: 'o/api#1', repo: 'o/api', number: 1, headSha: 'abc1234' });
+
+  const dir = tmpRun(t, { prs: { 'o/api#1': { state: 'open', headSha: 'bbbbbbb' } } });
+  const world = { views: { 'o/api#1': view({ headRefOid: 'aaaaaaaaaa' }) }, comments: {} };
+  const clock = fakeClock();
+  let polls = 0;
+  const sleep = async (ms) => {
+    polls += 1;
+    if (polls === 1) world.views['o/api#1'] = view({ headRefOid: 'bbbbbbbbbb' });
+    if (polls === 3) world.comments['repos/o/api/issues/1/comments'] = [5];
+    await clock.sleep(ms);
+  };
+  const r = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep, intervalSec: 60 });
+  assert.deepEqual(r.result, { changed: [{ pr: 'o/api#1', fields: ['issueCommentId'] }] }, 'the recorded push alone did not wake it');
+  assert.equal(stateOf(dir).prs['o/api#1'].head, 'bbbbbbbbbb');
+  assert.equal(polls, 3);
 });
