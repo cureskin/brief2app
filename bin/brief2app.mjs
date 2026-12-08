@@ -23,7 +23,6 @@ import * as parallelism from '../lib/parallelism.mjs';
 import * as ports from '../lib/ports.mjs';
 import * as prWatch from '../lib/pr-watch.mjs';
 import * as agentHealth from '../lib/agent-health.mjs';
-import * as prDigest from '../lib/pr-digest.mjs';
 
 class UsageError extends Error {}
 
@@ -467,29 +466,16 @@ commands['agents-health'] = async ([runId, ...rest]) => {
   out(agentHealth.checkSession(healthOptions(dir, values, usage)));
 };
 
-// ---- PR digest (continuous delivery flow): one verdict per open PR from GET-only gh calls, no LLM
-
-const ignoredChecks = (dir, extra) => [...(effectiveOf(dir)?.config?.cicd?.ignoredChecks || []), ...String(extra || '').split(',').map((s) => s.trim()).filter(Boolean)];
-
-commands['pr-digest'] = async ([runId, ...rest]) => {
-  const { dir } = runCtx(runId);
-  const { values } = parseArgs({ args: rest, options: { json: { type: 'boolean', default: false }, 'ignore-check': { type: 'string' } } });
-  const d = prDigest.digestRun(dir, { ignoredChecks: ignoredChecks(dir, values['ignore-check']) });
-  if (values.json) out(d);
-  else process.stdout.write(prDigest.formatDigest(d));
-};
-
 // ---- PR watcher (continuous delivery flow): read-only gh polling, no LLM
 
 commands['watch-prs'] = async ([runId, ...rest]) => {
   const { dir } = runCtx(runId);
-  const usage = 'watch-prs <runId> [--interval-sec 120] [--max-minutes 360] [--max-failures 5] [--no-agents-health] [--digest] [--stale-minutes 30]';
+  const usage = 'watch-prs <runId> [--interval-sec 120] [--max-minutes 360] [--max-failures 5] [--no-agents-health] [--stale-minutes 30]';
   const { values } = parseArgs({ args: rest, options: {
     'interval-sec': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.intervalSec) },
     'max-minutes': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.maxMinutes) },
     'max-failures': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.maxFailures) },
     'no-agents-health': { type: 'boolean', default: false },
-    digest: { type: 'boolean', default: false },
     ...HEALTH_OPTIONS,
   } });
   const intervalSec = Number(values['interval-sec']);
@@ -500,13 +486,6 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   const hOpts = healthOptions(dir, values, usage);
   const health = values['no-agents-health'] || !hOpts.session ? null : () => agentHealth.checkSession(hOpts);
   const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health });
-  if (values.digest && !result.idle) {
-    try {
-      result.digest = prDigest.formatDigest(prDigest.digestRun(dir, { ignoredChecks: ignoredChecks(dir) })).trimEnd().split('\n');
-    } catch (err) {
-      log(`pr-digest failed: ${String(err.message).split('\n')[0]}`);
-    }
-  }
   out(result);
   process.exitCode = code;
 };
@@ -875,8 +854,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
   port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
-  watch-prs <runId> [--interval-sec 120] [--max-minutes 360] [--digest]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
-  pr-digest <runId> [--json] [--ignore-check a,b]   (one MERGE/ROUTE/WAIT line per open tracked PR, then NEXT_MERGE; GET-only)
+  watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)
   config show|validate [file]|init|migrate <file>
   profiles list|validate

@@ -3,7 +3,7 @@ name: build
 description: Run brief2app on an application brief — discovery, requirements, architecture and a phased plan, then (after human approval) build, review and release each phase. Use ONLY when the user explicitly asks to run brief2app (or /brief2app:build) on a brief file, or to resume a named brief2app run; never start it on your own for a general "build me an app" request, ask first. A run spends model budget from the first step.
 argument-hint: "<brief.md> [--org-config <ref>] [--headless] | --resume <run-id> [--force-unlock]"
 disable-model-invocation: true
-allowed-tools: Read, Glob, Grep, Write, Agent, AskUserQuestion, Bash(B2A_DEPS_DIR="${CLAUDE_PLUGIN_DATA}" node "${CLAUDE_PLUGIN_ROOT}/bin/brief2app.mjs" *)
+allowed-tools: Read, Glob, Grep, Write, Agent, AskUserQuestion, Bash(B2A_DEPS_DIR="${CLAUDE_PLUGIN_DATA}" node "${CLAUDE_PLUGIN_ROOT}/bin/brief2app.mjs" *), Bash(gh pr merge *)
 ---
 # brief2app orchestrator
 
@@ -75,3 +75,4 @@ When `next` is `null` (or the human stops): `B2A finish <run-id> --session "${CL
 - `reference/phases.md` — what each step does, which agents run, inputs/outputs and CLI checks.
 - `reference/artifact-contracts.md` — file names, schemas and who writes them.
 - `reference/gate-ux.md` — what to show at each gate and how to ask.
+- `reference/deterministic-scripts.md` — the no-LLM scripts a run writes under `R/scripts/` at build start, and their contract.
