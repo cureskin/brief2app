@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.22.1...brief2app--v0.23.0) (2026-12-08)
+
+
+### Features
+
+* foreground commands, stall detection, deterministic run scripts, orchestrator merges ([#68](https://github.com/flashsprintsolutions/brief2app/issues/68)) ([af94e9e](https://github.com/flashsprintsolutions/brief2app/commit/af94e9e64deebcf41881fa63b6889c7848ee2524))
+
 ## [0.22.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.22.0...brief2app--v0.22.1) (2026-12-07)
 
 
