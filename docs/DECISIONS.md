@@ -76,3 +76,15 @@ A run reached 97% disk with 264 worktrees (~104 GB). When a task's PR merges or 
 
 ### ADR-019: PR work first is pick order; one developer per PR
 Human decisions 2026-12-08. "Open PRs before new tasks" (ADR-016) is the order in which free slots are filled, not a reason to leave them empty: in a live run the orchestrator started nothing at 18-20% CPU with one developer running because PRs were open. Free slots go first to PR rounds, then to new tasks at once; with free capacity and nothing briefed, the TPM is asked for work instead of reporting nothing to start. Every conflicting or routed PR gets its own developer in parallel, never one developer for several PRs in turn, and a PR whose merge-order dependency is still open gets its conflict round now (the follow-up after the dependency merges is a small later round), so PR fixes are never serialised behind dependencies or each other. With limited slots the order is first PRs whose merge-order dependency just merged (they can merge next), then approved PRs with conflicts or findings, then the other PR rounds (approved before unapproved), then new tasks in the TPM's rank order.
+
+### ADR-020: Integration options at the gates; CI triage by the failing step
+Live-run lessons, 2026-12-08.
+- A chat integration was built as a full chat app (a Cloud project per environment, API configuration, a service account, admin allow-listing). Mid-build the human switched it to an incoming webhook, which wasted the area work. Now:
+  - The product manager keeps capabilities that only an expensive delivery option provides as separate requirements, which G1 shows.
+  - The architect writes an ADR with `options` (requirement ids covered and not covered, the human's setup and running cost, what repeats per environment, limits, a recommendation; see `adr.schema.json`) for every third-party integration.
+  - The human picks at G2.
+- Setup steps for external systems carry a deep link to the exact console page, the sign-in account, the org or project prerequisites, and per-environment needs.
+- CI failures are classified by their failing step. A failure in environment setup (checkout, toolchain setup, cache, registry, service start) with the real check skipped is an infra flake: it gets no fix round, and it is re-run by a push that is coming anyway or by the human.
+- Developers lint and format every changed file (tests and docs included), and add a failed CI job's full command to their local set.
+- Briefs cite config values by file.
+- Mid-flight scope changes reach the running agent at once.

@@ -34,7 +34,7 @@ Read the brief, the gap report (only the structured `gap-report.json`; never fet
 - `summary` is 3-6 sentences describing the app and its users.
 - Ease of use is a requirement, not an afterthought. Add `NFR-nnn` usability items with measurable criteria, for example: "a new user completes <primary job> in ≤ N steps without help", "every core flow works on a phone", and "meets WCAG 2.2 AA" (or the org `accessibility.standard`).
 - Prefer fewer, simpler features. Every option or setting you add is a cost to the user. If a feature can be a sensible default instead, make it a default.
-- Every third-party integration gets an admin requirement to connect, see status, test and disconnect it.
+- Every third-party integration gets an admin requirement to connect, see status, test and disconnect it. When an integration can be delivered in ways with very different setup cost for the human (for example a chat space's incoming webhook versus a full chat app), give each capability that only the expensive way delivers its own requirement (for example direct messages, interactive cards). Then G1 can defer it, and the architect's options at G2 show what each way covers.
 - Every "create" says where the user starts it, including when the parent object does not exist yet.
 - Every add or attach has a matching remove. Every role-gated primary action says which role can do it.
 - When the app has roles, add a requirement for how the **first admin** of each environment is created (for example: the first account to sign in becomes admin, everyone after that gets the lowest role) and that the last admin cannot be removed or downgraded. If the brief does not say, return `blocked` with that question; never leave the app with no way to get an admin.

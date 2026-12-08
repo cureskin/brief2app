@@ -1,0 +1,27 @@
+{
+  "id": "ADR-004",
+  "title": "Chat notifications: space incoming webhook for the MVP",
+  "status": "proposed",
+  "context": "FR-012 posts release notices to a chat space; FR-013 sends direct messages with interactive cards.",
+  "decision": "Recommend the incoming webhook; the human picks at G2.",
+  "consequences": "FR-013 is deferred until a chat app is worth its setup cost.",
+  "options": [
+    {
+      "name": "Space incoming webhook",
+      "covers": ["FR-012"],
+      "notCovered": ["FR-013"],
+      "humanSetup": ["In the chat space, open Apps and integrations > Webhooks, add one and paste its URL into the app's settings"],
+      "perEnvironment": "One webhook URL per environment's space, so test notices never reach production users",
+      "runningCost": "None",
+      "limits": "Posts to one space only; no direct messages or interactive cards",
+      "recommended": true
+    },
+    {
+      "name": "Chat app",
+      "covers": ["FR-012", "FR-013"],
+      "humanSetup": ["Cloud project per environment", "Chat API configuration with an HTTP endpoint, triggers and App home", "Service account and key in the secret manager", "Workspace admin allow-listing"],
+      "perEnvironment": "A separate project and app per environment, because the endpoint URL differs",
+      "limits": "Admin approval needed before users can add it"
+    }
+  ]
+}
