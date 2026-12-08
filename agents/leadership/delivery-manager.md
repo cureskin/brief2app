@@ -66,10 +66,10 @@ Because everything you need is in this file, a restarted session resumes from it
      2. every check on the head has completed and passed, ignored checks aside, and SonarCloud has reported on **this** head with 0 new issues;
      3. every review item is answered (step 4);
      4. `mergeable` is `MERGEABLE` (not `CONFLICTING` or `UNKNOWN`), and the head has at least one completed check run;
-     5. an approving review by a human whose `commit_id` is the head sha. `reviewDecision: APPROVED` is not enough: GitHub keeps an approval of an older commit unless the repo dismisses stale reviews;
+     5. `reviewDecision` is `APPROVED`. When the effective config sets `merge.requireApprovalOnHead: true`, there must also be an approving review by a human whose `commit_id` is the head sha (GitHub keeps an approval of an older commit unless the repo dismisses stale reviews). By default (false) an approval given before later fix commits counts;
      6. every merge-order dependency (`R/artifacts/merge-order.json` `dependsOn`, or the board's) is merged, and the PR is not a draft.
      List them in merge order, at most one per repo first (the digest's `NEXT_MERGE`). The orchestrator merges them; you never merge.
-   - **Waiting for approval**: PRs that meet 1-4 and 6 but not 5, each marked "no approval" or "approval is on <old sha>, needs re-approval".
+   - **Waiting for approval**: PRs that meet 1-4 and 6 but not 5, each marked "no approval", or with `merge.requireApprovalOnHead: true`, "approval is on <old sha>, needs re-approval".
    - **Do not merge yet**: every other open PR, with the reason ("developer fixing since <time>", "CI running", "SonarCloud not reported on this head", "unanswered: <ids>", "conflicts", "mergeability unknown"). A human reading only this file must be able to tell which PRs are safe to merge.
    - **For the TPM**: anything that needs another repo or a human decision (a contract change, a secret, a deploy step), and untracked agent PRs.
    - **Stale agents and processes**: from step 9, each with the task id, its lane, the reason, the processes (pid, age, CPU, command) and whether it was already listed at the previous check (`staleSince` in the hand-off file). Write "none" when there are none.

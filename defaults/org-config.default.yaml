@@ -17,6 +17,7 @@ agents:
 discovery: {}
 budgets: { maxParallelDevelopers: 4, parallelism: { mode: adaptive } }   # no USD caps by default; set perRunUsdMax/perPhaseUsdMax to opt in. adaptive: developer count follows CPU and memory (maxParallelDevelopers applies only to mode: fixed)
 cache: { ttlMinutes: 60 }
+merge: { requireApprovalOnHead: false }   # true: merge only with a human approval of the head commit; false: reviewDecision APPROVED is enough (an approval before later fix commits counts)
 selfImprove:
   mode: on
   target: auto

@@ -23,6 +23,8 @@
     "cicd": { "type": "object" },
     "quality": { "type": "object", "properties": {
       "coverageMin": { "type": "number", "minimum": 0, "maximum": 100 } } },
+    "merge": { "type": "object", "additionalProperties": false, "properties": {
+      "requireApprovalOnHead": { "type": "boolean", "default": false, "description": "true: the orchestrator merges only with a human approval of the PR's head commit. false (default): GitHub's reviewDecision APPROVED is enough, so an approval given before later fix commits still counts." } } },
     "security": { "type": "object" },
     "licensing": { "type": "object", "additionalProperties": false, "properties": {
       "allow": { "type": "array", "items": { "type": "string" } },
