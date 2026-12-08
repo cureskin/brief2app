@@ -84,7 +84,10 @@ Live-run lessons, 2026-12-08.
   - The architect writes an ADR with `options` (requirement ids covered and not covered, the human's setup and running cost, what repeats per environment, limits, a recommendation; see `adr.schema.json`) for every third-party integration.
   - The human picks at G2.
 - Setup steps for external systems carry a deep link to the exact console page, the sign-in account, the org or project prerequisites, and per-environment needs.
-- CI failures are classified by their failing step. A failure in environment setup (checkout, toolchain setup, cache, registry, service start) with the real check skipped is an infra flake: it gets no fix round, and it is re-run by a push that is coming anyway or by the human.
+- CI failures are classified by their failing step. A failure in environment setup (checkout, toolchain setup, cache, registry, service start) with the real check skipped is an infra flake: it gets no fix round. The human decided (2026-12-08) "rerun infra flakes yourself, also fix the flakes":
+  - The orchestrator reruns the failed jobs itself (`gh run rerun <run-id> --failed --repo <workspace repo>`, which the guard already allowed; now pre-approved in the build skill) and records the reason on the delivery board. A push that is coming anyway replaces the rerun. At most two reruns per head; then the human gets the evidence.
+  - A check-step failure whose exact CI command passes locally on the same head is a suspected flake: one rerun, and if it fails again it is real and gets a fix round.
+  - A flake is never only rerun: each root cause gets a small PR from the default branch to the repo that owns the failing step (the org's shared workflows repo for a shared CI action).
 - Developers lint and format every changed file (tests and docs included), and add a failed CI job's full command to their local set.
 - Briefs cite config values by file.
 - Mid-flight scope changes reach the running agent at once.

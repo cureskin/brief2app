@@ -3,7 +3,7 @@ name: build
 description: Run brief2app on an application brief — discovery, requirements, architecture and a phased plan, then (after human approval) build, review and release each phase. Use ONLY when the user explicitly asks to run brief2app (or /brief2app:build) on a brief file, or to resume a named brief2app run; never start it on your own for a general "build me an app" request, ask first. A run spends model budget from the first step.
 argument-hint: "<brief.md> [--org-config <ref>] [--headless] | --resume <run-id> [--force-unlock]"
 disable-model-invocation: true
-allowed-tools: Read, Glob, Grep, Write, Agent, AskUserQuestion, Bash(B2A_DEPS_DIR="${CLAUDE_PLUGIN_DATA}" node "${CLAUDE_PLUGIN_ROOT}/bin/brief2app.mjs" *), Bash(gh pr merge *)
+allowed-tools: Read, Glob, Grep, Write, Agent, AskUserQuestion, Bash(B2A_DEPS_DIR="${CLAUDE_PLUGIN_DATA}" node "${CLAUDE_PLUGIN_ROOT}/bin/brief2app.mjs" *), Bash(gh pr merge *), Bash(gh run rerun *)
 ---
 # brief2app orchestrator
 
