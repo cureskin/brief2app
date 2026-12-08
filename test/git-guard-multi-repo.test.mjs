@@ -162,7 +162,7 @@ test('checkCommand: gh pr close only on workspace repos, explicit --repo, no bra
   ]) {
     assert.match(checkCommand(bad, ctx), re, bad);
   }
-  assert.match(checkCommand('gh pr merge 6 --repo acme/api --admin --squash', ctx), /--admin is not allowed/);
+  assert.match(checkCommand('gh pr merge 6 --repo acme/api --squash --body x', ctx), /--body is not allowed/);
   assert.match(checkCommand('gh pr reopen 6 --repo acme/api', ctx), /not allowed/);
 });
 
@@ -345,13 +345,18 @@ test('a session cwd that is not a git repo is skipped when a cd target resolves'
   assert.match(checkCommand('git push origin b2a/run/T1', ctx), /unidentified remote "origin"/);
 });
 
-test('checkCommand: gh pr merge on one workspace PR with explicit --repo; no --admin, auto-merge or branch deletion', () => {
+test('checkCommand: gh pr merge on one workspace PR with explicit --repo, allowlisted flags only', () => {
   const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(['up/brief2app']), exec: () => '' };
   for (const ok of [
     'gh pr merge 6 --repo acme/api',
     'gh pr merge 6 --repo acme/api --squash',
     'gh pr merge 6 -R acme/api --merge --match-head-commit 0123abc',
     'gh pr merge https://github.com/acme/api/pull/6 --repo=acme/api -r --match-head-commit=0123abc',
+    'gh pr merge 6 --repo acme/api --squash --admin',
+    'gh pr merge 6 --repo acme/api --auto --squash',
+    'gh pr merge 6 --repo acme/api --disable-auto',
+    'gh pr merge 6 --repo acme/api --squash --delete-branch',
+    'gh pr merge 6 --repo acme/api -s -d --match-head-commit 0123abc',
   ]) {
     assert.equal(checkCommand(ok, ctx), null, ok);
   }
@@ -359,11 +364,11 @@ test('checkCommand: gh pr merge on one workspace PR with explicit --repo; no --a
     ['gh pr merge 6', /explicit --repo/],
     ['gh pr merge 6 --repo evil/api --squash', /against evil\/api is not allowed/],
     ['gh pr merge 6 --repo up/brief2app --squash', /not allowed/],
-    ['gh pr merge 6 --repo acme/api --admin', /--admin is not allowed/],
-    ['gh pr merge 6 --repo acme/api --auto --squash', /--auto is not allowed/],
-    ['gh pr merge 6 --repo acme/api --disable-auto', /--disable-auto is not allowed/],
-    ['gh pr merge 6 --repo acme/api --delete-branch', /--delete-branch is not allowed/],
-    ['gh pr merge 6 --repo acme/api -d', /-d is not allowed/],
+    ['gh pr merge 6 --repo evil/api --admin', /against evil\/api is not allowed/],
+    ['gh pr merge 6 --repo acme/api --squash --body x', /--body is not allowed/],
+    ['gh pr merge 6 --repo acme/api --subject x', /--subject is not allowed/],
+    ['gh pr merge 6 --repo acme/api --body-file b.md', /--body-file is not allowed/],
+    ['gh pr merge 6 --repo acme/api --author-email a@b.c', /--author-email is not allowed/],
     ['gh pr merge 6 7 --repo acme/api', /exactly one PR/],
     ['gh pr merge --repo acme/api', /exactly one PR/],
     ['gh -R acme/api pr merge 6', /not allowed/],
