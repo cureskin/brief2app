@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.23.0...brief2app--v0.24.0) (2026-12-08)
+
+
+### Features
+
+* script lessons from the live run; merge.requireApprovalOnHead (default false) ([#70](https://github.com/flashsprintsolutions/brief2app/issues/70)) ([700898d](https://github.com/flashsprintsolutions/brief2app/commit/700898ddf93e9ac6063ec4dca63b1c1d56352141))
+
 ## [0.23.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.22.1...brief2app--v0.23.0) (2026-12-08)
 
 
