@@ -2,7 +2,8 @@
 // PreToolUse policy guard (all tools). Active only while a brief2app run is active.
 // Blocks: everything when .brief2app/STOP exists; Agent calls when the budget is exhausted;
 // code edits outside .brief2app/ before a valid G2 approval; secret files; edits to the
-// append-only approvals log; mutating shell commands before G2; denylisted/unapproved packages.
+// append-only approvals log; mutating shell commands before G2; denylisted/unapproved packages;
+// background commands and polling loops in developer and integrator subagents (foreground rule).
 // Fails closed on error.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,21 @@ import { isApproved } from '../../lib/approvals.mjs';
 import { isInside } from '../../lib/fsutil.mjs';
 import { findSecrets } from '../../lib/redact.mjs';
 import { check } from '../../lib/budget.mjs';
+import { isPollingLoop, isForegroundRole } from '../../lib/agent-health.mjs';
+
+export const FOREGROUND_RULE = 'developers and integrators run every command in the foreground: set the Bash timeout to 600000 ms, '
+  + 'split long suites (one e2e or integration file per command, related unit tests), and never use run_in_background, &, nohup '
+  + 'or a polling loop (until/while ... sleep). If the tool moves a command to the background, wait for its completion '
+  + 'notification, read the output once, and never return while it runs.';
+
+/** Foreground rule for developer and integrator subagents (hook input `agent_type`); null when allowed. */
+export function foregroundReason(input) {
+  if (input.tool_name !== 'Bash' || !isForegroundRole(input.agent_type)) return null;
+  const ti = input.tool_input || {};
+  if (ti.run_in_background === true) return `run_in_background is not allowed: ${FOREGROUND_RULE}`;
+  if (isPollingLoop(ti.command)) return `polling loops are not allowed: ${FOREGROUND_RULE}`;
+  return null;
+}
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
@@ -194,6 +210,8 @@ export function decide(input, { env = process.env, pluginRoot = fileURLToPath(ne
   }
 
   if (tool === 'Bash') {
+    const fg = foregroundReason(input);
+    if (fg) return blocked(fg);
     const command = String(ti.command || '');
     const pkgReason = checkPackages(command, { effective, architecture });
     if (pkgReason) return blocked(pkgReason);

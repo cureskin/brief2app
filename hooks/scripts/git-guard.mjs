@@ -476,6 +476,45 @@ export function checkCommand(command, ctx) {
         continue;
       }
       if (group === 'repo' && action === 'view') continue; // read-only
+      if (group === 'repo' && (action === 'sync' || action === 'clone')) {
+        // Only the improvement target or the user's fork of it (resolved like improve/* pushes): a stale fork blocked
+        // a plugin-improvement PR mid-run. Explicit repo, no other options except `sync --branch`, never --force.
+        const rest = seg.slice(seg.indexOf(action) + 1);
+        if (seg.slice(1, seg.indexOf(action)).some((a) => a.startsWith('-'))) return `gh repo ${action}: put options after the subcommand`;
+        const positional = [];
+        for (let i = 0; i < rest.length; i++) {
+          const a = rest[i];
+          if (action === 'sync' && (a === '--branch' || a === '-b')) { if (!rest[i + 1] || rest[i + 1].startsWith('-')) return 'gh repo sync --branch takes a branch name'; i++; continue; }
+          if (action === 'sync' && /^--branch=[^-]/.test(a)) continue;
+          if (a.startsWith('-')) return `gh repo ${action} option ${a} is not allowed`;
+          positional.push(a);
+        }
+        const max = action === 'clone' ? 2 : 1;
+        if (!positional.length || positional.length > max) return `gh repo ${action} takes the repository explicitly${action === 'clone' ? ' and an optional directory' : ''}`;
+        const repo = parseRepo(positional[0])?.toLowerCase();
+        if (!repo || !improveAllowed(repo)) return `gh repo ${action} is allowed only for the improvement target or your fork of it, not ${positional[0]}`;
+        continue;
+      }
+      if (group === 'pr' && action === 'merge') {
+        // The orchestrator merges a PR once it is human-approved and green (skills/build reference). The guard checks only
+        // the command shape: one PR on a workspace repo, explicit --repo, a merge method, --match-head-commit, and (workspace
+        // owner's decision 2026-12-08) --admin, --auto, --disable-auto and --delete-branch; any other flag is denied.
+        if (!repoFlag) return 'gh pr merge needs an explicit --repo <owner/name> during a brief2app run';
+        if (!projectSet().has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr merge against ${repoFlag} is not allowed`;
+        if (seg.slice(1, seg.indexOf('merge')).some((a) => a.startsWith('-'))) return 'gh pr merge: put options after the PR, not before the subcommand';
+        const rest = seg.slice(seg.indexOf('merge') + 1);
+        const positional = [];
+        for (let i = 0; i < rest.length; i++) {
+          const a = rest[i];
+          const flag = a.startsWith('--') && a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
+          if (flag === '--repo' || flag === '-R' || flag === '--match-head-commit') { if (flag === a) i++; continue; }
+          if (/^(--merge|-m|--squash|-s|--rebase|-r|--admin|--auto|--disable-auto|--delete-branch|-d)$/.test(a)) continue;
+          if (a.startsWith('-')) return `gh pr merge option ${a} is not allowed`;
+          positional.push(a);
+        }
+        if (positional.length !== 1) return 'gh pr merge takes exactly one PR number, URL or branch';
+        continue;
+      }
       if (group === 'pr' && (action === 'create' || action === 'view' || action === 'list' || action === 'checks')) {
         const allowedRepos = new Set([...projectSet(), ...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase()));
         if (repoFlag && !allowedRepos.has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr ${action} against ${repoFlag} is not allowed`;

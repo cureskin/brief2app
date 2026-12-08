@@ -2,12 +2,35 @@
 // SubagentStop: a brief2app subagent must end with a JSON result matching
 // agent-result.schema.json, and every declared output artifact must exist and validate.
 // Blocks (decision: block) with the errors so the subagent fixes its output.
+// Developers and integrators are also held back while background shells they started are still open
+// (read from the agent transcript), at most MAX_SHELL_BLOCKS times per agent so a missed notice never traps one.
 import fs from 'node:fs';
 import path from 'node:path';
 import { runHook, isMain, projectRootOf, activeRun, hookLog } from './_hook.mjs';
 import { validate } from '../../lib/validate.mjs';
 import { discover } from '../../lib/profiles.mjs';
-import { isInside } from '../../lib/fsutil.mjs';
+import { isInside, readJsonIfExists, writeJson } from '../../lib/fsutil.mjs';
+import { readTranscript, isForegroundRole } from '../../lib/agent-health.mjs';
+
+export const MAX_SHELL_BLOCKS = 2;
+
+/**
+ * Background shells a developer or integrator started and that have no completion notice or stop in its transcript.
+ * Returns [] when the transcript is unavailable, the role is another, or the agent was already held MAX_SHELL_BLOCKS times.
+ */
+export function openShellsAtStop(input, run) {
+  if (!isForegroundRole(input.agent_type) || !input.agent_transcript_path) return [];
+  let shells;
+  try { shells = readTranscript(input.agent_transcript_path).openShells; } catch { return []; }
+  if (!shells.length) return [];
+  const file = path.join(run.dir, 'logs', 'shell-stop-blocks.json');
+  const counts = readJsonIfExists(file) || {};
+  const id = input.agent_id || input.agent_transcript_path;
+  if ((counts[id] || 0) >= MAX_SHELL_BLOCKS) return [];
+  counts[id] = (counts[id] || 0) + 1;
+  try { writeJson(file, counts); } catch { /* counting is best effort */ }
+  return shells;
+}
 
 /** Last JSON object in a message: a ```json fenced block or a bare trailing object. */
 export function extractResult(message) {
@@ -75,6 +98,11 @@ export function decide(input, { env = process.env } = {}) {
   const profile = profiles[name];
   if (!profile) return { exitCode: 0, stdout: '' }; // not a brief2app role
   const errors = checkResult(extractResult(input.last_assistant_message), profile, { runDir: run.dir, projectRoot });
+  const shells = openShellsAtStop(input, run);
+  if (shells.length) {
+    errors.push(`background shells still running: ${shells.map((sh) => `${sh.id} (${sh.command || 'command unknown'})`).join('; ')}. `
+      + 'Wait for each completion notification and read its output once, or stop it with TaskStop; never return while a shell runs.');
+  }
   if (!errors.length) return { exitCode: 0, stdout: '' };
   hookLog(run, { role: 'artifact-check', agent: name, decision: 'block', errors });
   return {

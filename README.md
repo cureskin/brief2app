@@ -38,7 +38,7 @@ For cloud sessions, install at project scope (`--scope project`), because user-o
 | `/brief2app:config show\|validate\|init` | Effective org config with provenance |
 | `/brief2app:retro <run-id>` | Retro and self-improvement proposals |
 
-The skills call the deterministic CLI (`node bin/brief2app.mjs help` lists its commands), for example `brief2app watch-prs <run-id>`, the read-only PR poller of the continuous delivery flow (see [docs/ORG-SETUP.md](docs/ORG-SETUP.md)).
+The skills call the deterministic CLI (`node bin/brief2app.mjs help` lists its commands), for example `brief2app watch-prs <run-id>`, the read-only PR poller of the continuous delivery flow and `brief2app agents-health <run-id>` (stalled subagents), both without model tokens (see [docs/ORG-SETUP.md](docs/ORG-SETUP.md)).
 
 Run state lives in `.brief2app/runs/<run-id>/`, which is gitignored. Create `.brief2app/STOP` to halt a run within one tool call.
 

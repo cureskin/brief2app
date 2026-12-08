@@ -22,6 +22,7 @@ import * as improve from '../lib/improve.mjs';
 import * as parallelism from '../lib/parallelism.mjs';
 import * as ports from '../lib/ports.mjs';
 import * as prWatch from '../lib/pr-watch.mjs';
+import * as agentHealth from '../lib/agent-health.mjs';
 
 class UsageError extends Error {}
 
@@ -418,7 +419,8 @@ commands.parallelism = async ([runId, ...rest]) => {
   const prev = readJsonIfExists(file);
   const load = await parallelism.sample(Number(values['sample-ms']));
   const d = parallelism.decide({ ...load, running, highSince: prev?.highSince ? Date.parse(prev.highSince) : null, cfg });
-  const result = { ...load, running, ...d, highSince: d.highSince ? new Date(d.highSince).toISOString() : null, settings: cfg, checkedAt: new Date().toISOString() };
+  const disk = parallelism.disk(projectRoot());
+  const result = { ...load, running, ...d, highSince: d.highSince ? new Date(d.highSince).toISOString() : null, disk, warnings: disk.warning ? [disk.warning] : [], settings: cfg, checkedAt: new Date().toISOString() };
   writeJson(file, result);
   out(result);
 };
@@ -439,22 +441,51 @@ commands.port = async ([runId, taskId, ...rest]) => {
   out(await ports.reservePort(file, taskId, { avoid }));
 };
 
+// ---- agents health (continuous delivery flow): stall detection from transcripts, no LLM
+
+const HEALTH_OPTIONS = {
+  'stale-minutes': { type: 'string', default: String(agentHealth.HEALTH_DEFAULTS.staleMinutes) },
+  'within-hours': { type: 'string', default: String(agentHealth.HEALTH_DEFAULTS.withinHours) },
+  session: { type: 'string' },
+  transcripts: { type: 'string' },
+};
+
+/** agents-health settings from parsed options; the session defaults to the run lock's owner. */
+function healthOptions(dir, values, usage) {
+  const staleMinutes = Number(values['stale-minutes']);
+  const withinHours = Number(values['within-hours']);
+  if (!(staleMinutes > 0) || !(withinHours > 0)) throw new UsageError(usage);
+  const session = values.session || readJsonIfExists(path.join(dir, 'lock'))?.session || process.env.B2A_SESSION;
+  return { projectRoot: projectRoot(), session, transcriptsDir: values.transcripts, cacheFile: artifactPath(dir, 'agents-health-state.json'), staleMinutes, withinHours };
+}
+
+commands['agents-health'] = async ([runId, ...rest]) => {
+  const { dir } = runCtx(runId);
+  const usage = 'agents-health <runId> [--stale-minutes 30] [--within-hours 6] [--session <id>] [--transcripts <dir>]';
+  const { values } = parseArgs({ args: rest, options: HEALTH_OPTIONS });
+  out(agentHealth.checkSession(healthOptions(dir, values, usage)));
+};
+
 // ---- PR watcher (continuous delivery flow): read-only gh polling, no LLM
 
 commands['watch-prs'] = async ([runId, ...rest]) => {
   const { dir } = runCtx(runId);
-  const usage = 'watch-prs <runId> [--interval-sec 120] [--max-minutes 360] [--max-failures 5]';
+  const usage = 'watch-prs <runId> [--interval-sec 120] [--max-minutes 360] [--max-failures 5] [--no-agents-health] [--stale-minutes 30]';
   const { values } = parseArgs({ args: rest, options: {
     'interval-sec': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.intervalSec) },
     'max-minutes': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.maxMinutes) },
     'max-failures': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.maxFailures) },
+    'no-agents-health': { type: 'boolean', default: false },
+    ...HEALTH_OPTIONS,
   } });
   const intervalSec = Number(values['interval-sec']);
   const maxMinutes = Number(values['max-minutes']);
   const maxFailures = Number(values['max-failures']);
   if (!(intervalSec > 0) || !(maxMinutes > 0) || !Number.isInteger(maxFailures) || maxFailures < 1) throw new UsageError(usage);
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
-  const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log });
+  const hOpts = healthOptions(dir, values, usage);
+  const health = values['no-agents-health'] || !hOpts.session ? null : () => agentHealth.checkSession(hOpts);
+  const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health });
   out(result);
   process.exitCode = code;
 };
@@ -823,7 +854,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
   port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
-  watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on a change or idle, 8 on timeout)
+  watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
+  agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
   improve target|precheck|save-local|prepare|open-pr
