@@ -6,6 +6,24 @@
   "properties": {
     "id": { "type": "string", "pattern": "^ADR-[0-9]{3}$" },
     "title": { "type": "string" }, "status": { "enum": ["proposed", "accepted", "superseded"] },
-    "context": { "type": "string" }, "decision": { "type": "string" }, "consequences": { "type": "string" }
+    "context": { "type": "string" }, "decision": { "type": "string" }, "consequences": { "type": "string" },
+    "options": {
+      "description": "Delivery options for a decision the human picks at a gate, e.g. one per way to integrate a third-party system.",
+      "type": "array", "minItems": 2,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["name", "covers", "humanSetup", "limits"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "covers": { "type": "array", "items": { "type": "string", "pattern": "^(FR|NFR)-[0-9]{3}$" }, "description": "Requirement ids this option delivers" },
+          "notCovered": { "type": "array", "items": { "type": "string", "pattern": "^(FR|NFR)-[0-9]{3}$" }, "description": "Requirement ids it cannot deliver" },
+          "humanSetup": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Accounts, cloud projects, admin-console steps, keys, allow-listing the human must do" },
+          "perEnvironment": { "type": "string", "description": "What is duplicated per environment, and why" },
+          "runningCost": { "type": "string" },
+          "limits": { "type": "string" },
+          "recommended": { "type": "boolean" }
+        }
+      }
+    }
   }
 }

@@ -47,6 +47,7 @@ The app needs a UI when people use it through screens, whether or not the brief 
    - AI features open one app-wide AI panel with the current item as context, not a chat per feature.
    - Read-only status never looks like an action, and link labels say where they go.
    - Wherever the user references an external object (a PR, a task, a ticket), accept a pasted URL alongside any picker.
+   - "How to set up" help for an external system: every step for an external system gives a direct link to the exact console page (not the console home), the account to sign in with, the org or project prerequisite (for example, the Google Workspace and the Cloud organization must be linked: the admin console's Customer ID equals `DIRECTORY_CUSTOMER_ID` in `gcloud organizations list`), and, per environment, whether a separate app or credential is needed and why. In a live run the human had to ask for a link a step lacked, and whether separate unlinked accounts would work.
 
 3. **Information architecture.** Keep navigation to at most 5–7 top-level items, named by user goals, not data models. Global search is needed if there are more than about 50 records of any kind.
 
