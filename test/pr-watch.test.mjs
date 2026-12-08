@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { watchedPrs, fingerprint, diffFingerprint, markNoChecks, watch, EXIT_TIMEOUT } from '../lib/pr-watch.mjs';
+import { watchedPrs, fingerprint, diffFingerprint, markNoChecks, watch, checksDone, checkStalls, EXIT_TIMEOUT } from '../lib/pr-watch.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
 const tmpRun = (t, tracker) => {
@@ -75,7 +75,7 @@ test('diffFingerprint names changed fields and treats mergeable UNKNOWN as uncha
   assert.deepEqual(diffFingerprint(undefined, base), { fields: [], save: base });
   assert.deepEqual(diffFingerprint(base, { ...base }).fields, []);
   const moved = diffFingerprint(base, { ...base, head: 'b', checks: [], reviewCommentId: 9 });
-  assert.deepEqual(moved.fields, ['head', 'checks', 'reviewCommentId']);
+  assert.deepEqual(moved.fields, ['head', 'reviewCommentId'], 'checks emptied by a new head is not a change of its own');
   const unknown = diffFingerprint(base, { ...base, mergeable: 'UNKNOWN' });
   assert.deepEqual([unknown.fields, unknown.save.mergeable], [[], 'MERGEABLE']);
   assert.equal(diffFingerprint(undefined, { ...base, mergeable: 'UNKNOWN' }).save.mergeable, null);
@@ -167,4 +167,40 @@ test('watch-prs CLI: idle with an empty tracker, usage errors for bad options', 
   const bad = cli(dir, ['watch-prs', runId, '--interval-sec', '0']);
   assert.equal(bad.code, 64);
   assert.match(bad.stderr, /usage: watch-prs <runId>/);
+});
+
+test('diffFingerprint: checks count only once every check of the head has completed', () => {
+  const base = { state: 'OPEN', head: 'a', mergeable: 'MERGEABLE', mergedAt: null, closedAt: null, checks: ['build|QUEUED|', 'sonar|PENDING|'], reviews: [], issueCommentId: 1, reviewCommentId: 0 };
+  const progress = diffFingerprint(base, { ...base, checks: ['build|IN_PROGRESS|', 'sonar|PENDING|'] });
+  assert.deepEqual(progress.fields, [], 'a check progressing is not actionable');
+  const oneDone = diffFingerprint(progress.save, { ...base, checks: ['build|COMPLETED|SUCCESS', 'sonar|PENDING|'] });
+  assert.deepEqual(oneDone.fields, [], 'one check finishing while another runs is not actionable');
+  const allDone = diffFingerprint(oneDone.save, { ...base, checks: ['build|COMPLETED|SUCCESS', 'sonar|SUCCESS|'] });
+  assert.deepEqual(allDone.fields, ['checks'], 'every check of the head completed');
+  assert.deepEqual(diffFingerprint(allDone.save, { ...base, checks: ['build|COMPLETED|FAILURE', 'sonar|SUCCESS|'] }).fields, ['checks'], 'a re-run finished with another result');
+  assert.equal(checksDone([]), false);
+  assert.equal(checksDone(['x||']), false);
+  assert.equal(checksDone(['x|COMPLETED|SUCCESS', 'y|FAILURE|']), true);
+});
+
+test('watch exits once with a stall from the health check, then not again for the same stall', async (t) => {
+  const dir = tmpRun(t, { prs: { 'o/api#1': { state: 'open' } } });
+  const gh = fakeGh({ views: { 'o/api#1': view() }, comments: {} });
+  const clock = fakeClock();
+  let flagged = [];
+  const health = () => ({ flagged });
+  flagged = [{ agentId: 'a1', reasons: ['pollingLoop'] }];
+  const r = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, health, maxMinutes: 3 });
+  assert.deepEqual(r, { code: 0, result: { changed: [], stalled: [{ agentId: 'a1', reasons: ['pollingLoop'] }] } });
+  assert.deepEqual(stateOf(dir).stalls, ['a1:pollingLoop']);
+  const again = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, health, maxMinutes: 3 });
+  assert.equal(again.code, EXIT_TIMEOUT, 'the same stall is reported once');
+  assert.deepEqual(stateOf(dir).stalls, ['a1:pollingLoop'], 'PR polling keeps the stall keys');
+  flagged = [{ agentId: 'a1', reasons: ['pollingLoop'] }, { agentId: 'a2', reasons: ['idle'] }];
+  const second = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, health, maxMinutes: 3 });
+  assert.deepEqual(second.result.stalled.map((f) => f.agentId), ['a2'], 'only the new stall');
+  const logs = [];
+  assert.equal(checkStalls(() => { throw new Error('boom\nmore'); }, path.join(dir, 'artifacts', 'pr-watch-state.json'), clock.now, (m) => logs.push(m)), null);
+  assert.deepEqual(logs, ['agents-health failed, skipped: boom']);
+  assert.equal(checkStalls(null, 'unused'), null);
 });

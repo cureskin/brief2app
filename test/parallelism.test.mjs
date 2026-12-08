@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, settings, sample, DEFAULTS } from '../lib/parallelism.mjs';
+import path from 'node:path';
+import { decide, settings, sample, disk, DEFAULTS, DISK_WARN_FREE_PCT } from '../lib/parallelism.mjs';
+import { tmpProject, cli, FIX } from './helpers.mjs';
 
 const cfg = { ...DEFAULTS };
 
@@ -58,4 +60,26 @@ test('adaptive: scale marks are 75% up and 90% down', () => {
   assert.equal(DEFAULTS.scaleUpBelowCpuPct, 75);
   assert.equal(DEFAULTS.scaleDownAboveCpuPct, 90);
   assert.equal(decide({ cpuPct: 91, availableMemoryMb: 8000, running: 3, cfg }).action, 'noRefill');
+});
+
+test('disk warns below 15% free so worktrees of merged PRs get removed', () => {
+  assert.equal(DISK_WARN_FREE_PCT, 15);
+  const fs = (bavail) => () => ({ blocks: 1000, bavail, bsize: 1e8 });
+  assert.deepEqual(disk('/x', fs(500)), { freePct: 50, freeGb: 50, warning: null });
+  const low = disk('/x', fs(30));
+  assert.equal(low.freePct, 3);
+  assert.match(low.warning, /^disk 3% free \(3 GB\), below 15%: remove the worktrees of merged or closed PRs \(git worktree remove, never --force\)/);
+  assert.equal(disk('/x', fs(150)).warning, null, 'exactly 15% is fine');
+  assert.match(disk('/x', () => { throw new Error('ENOENT'); }).warning, /disk usage unknown: ENOENT/);
+  assert.equal(disk('/x', () => ({ blocks: 0, bavail: 0, bsize: 4096 })).freePct, 0);
+});
+
+test('parallelism CLI reports disk and its warnings', (t) => {
+  const dir = tmpProject(t);
+  const run = cli(dir, ['init-run', '--brief', path.join(FIX, 'brief.md')]);
+  assert.equal(run.code, 0, run.stderr);
+  const r = cli(dir, ['parallelism', run.json.runId, '--running', '1', '--sample-ms', '20']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(r.json.disk.freePct >= 0 && r.json.disk.freePct <= 100);
+  assert.deepEqual(r.json.warnings, r.json.disk.warning ? [r.json.disk.warning] : []);
 });

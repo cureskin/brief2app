@@ -88,7 +88,7 @@ test('checkCommand: gh pr create/view/list against workspace repos only; gh repo
     assert.equal(checkCommand(ok, ctx), null, ok);
   }
   assert.match(checkCommand('gh pr create --repo evil/api --title t --body b', ctx), /not allowed/);
-  assert.match(checkCommand('gh pr merge 1 --repo acme/api', ctx), /not allowed/);
+  assert.match(checkCommand('gh pr merge 1 --repo evil/api', ctx), /not allowed/);
   assert.match(checkCommand('gh repo delete acme/api', ctx), /not allowed/);
   assert.match(checkCommand('gh pr checks 7 --repo evil/api', ctx), /not allowed/);
   assert.match(checkCommand('gh run view --job 123', ctx), /explicit --repo/);
@@ -162,7 +162,7 @@ test('checkCommand: gh pr close only on workspace repos, explicit --repo, no bra
   ]) {
     assert.match(checkCommand(bad, ctx), re, bad);
   }
-  assert.match(checkCommand('gh pr merge 6 --repo acme/api', ctx), /not allowed/);
+  assert.match(checkCommand('gh pr merge 6 --repo acme/api --admin --squash', ctx), /--admin is not allowed/);
   assert.match(checkCommand('gh pr reopen 6 --repo acme/api', ctx), /not allowed/);
 });
 
@@ -343,4 +343,62 @@ test('a session cwd that is not a git repo is skipped when a cd target resolves'
   const ctx = { cwd: path.join(root, 'not-a-repo'), exec, projectRepos, improveRepos: new Set() };
   assert.equal(checkCommand(`cd ${path.join(root, 'api')}; git push origin b2a/run/T1`, ctx), null);
   assert.match(checkCommand('git push origin b2a/run/T1', ctx), /unidentified remote "origin"/);
+});
+
+test('checkCommand: gh pr merge on one workspace PR with explicit --repo; no --admin, auto-merge or branch deletion', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(['up/brief2app']), exec: () => '' };
+  for (const ok of [
+    'gh pr merge 6 --repo acme/api',
+    'gh pr merge 6 --repo acme/api --squash',
+    'gh pr merge 6 -R acme/api --merge --match-head-commit 0123abc',
+    'gh pr merge https://github.com/acme/api/pull/6 --repo=acme/api -r --match-head-commit=0123abc',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const [bad, re] of [
+    ['gh pr merge 6', /explicit --repo/],
+    ['gh pr merge 6 --repo evil/api --squash', /against evil\/api is not allowed/],
+    ['gh pr merge 6 --repo up/brief2app --squash', /not allowed/],
+    ['gh pr merge 6 --repo acme/api --admin', /--admin is not allowed/],
+    ['gh pr merge 6 --repo acme/api --auto --squash', /--auto is not allowed/],
+    ['gh pr merge 6 --repo acme/api --disable-auto', /--disable-auto is not allowed/],
+    ['gh pr merge 6 --repo acme/api --delete-branch', /--delete-branch is not allowed/],
+    ['gh pr merge 6 --repo acme/api -d', /-d is not allowed/],
+    ['gh pr merge 6 7 --repo acme/api', /exactly one PR/],
+    ['gh pr merge --repo acme/api', /exactly one PR/],
+    ['gh -R acme/api pr merge 6', /not allowed/],
+  ]) {
+    assert.match(checkCommand(bad, ctx), re, bad);
+  }
+});
+
+test('checkCommand: gh repo sync and clone only for the improvement target or a fork of it, never --force', () => {
+  const parents = { 'cureskin/brief2app': 'up/brief2app', 'evil/brief2app': 'someone/else' };
+  const exec = (cmd, args) => { if (cmd === 'gh') return parents[args[1].replace(/^repos\//, '')] ?? ''; throw new Error('unexpected'); };
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), improveTarget: 'up/brief2app', exec };
+  for (const ok of [
+    'gh repo sync cureskin/brief2app',
+    'gh repo sync cureskin/brief2app --branch main',
+    'gh repo sync cureskin/brief2app -b main',
+    'gh repo clone up/brief2app /home/u/projects/brief2app-x',
+    'gh repo clone https://github.com/cureskin/brief2app',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  assert.equal(checkCommand('gh repo sync me/brief2app', { ...ctx, improveTarget: '', improveRepos: new Set(['me/brief2app']) }), null, 'fork named in improve.json');
+  for (const [bad, re] of [
+    ['gh repo sync cureskin/brief2app --force', /--force is not allowed/],
+    ['gh repo sync acme/api', /only for the improvement target/],
+    ['gh repo sync evil/brief2app', /only for the improvement target/],
+    ['gh repo sync', /takes the repository explicitly/],
+    ['gh repo sync cureskin/brief2app --source evil/x', /--source is not allowed/],
+    ['gh repo clone acme/api', /only for the improvement target/],
+    ['gh repo clone other/thing dir', /only for the improvement target/],
+    ['gh repo clone up/brief2app dir -- --upload-pack=x', /-- is not allowed/],
+    ['gh repo clone up/brief2app dir extra', /optional directory/],
+    ['gh repo clone up/brief2app -u up', /-u is not allowed/],
+  ]) {
+    assert.match(checkCommand(bad, ctx), re, bad);
+  }
+  assert.match(checkCommand('gh repo sync cureskin/brief2app', { ...ctx, improveTarget: '' }), /only for the improvement target/, 'self-improvement off');
 });

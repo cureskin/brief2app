@@ -28,6 +28,8 @@ You are the Integrator of brief2app.
    - **Retry** of a task whose earlier merge was reverted: note the current HEAD as `<pre-retry>`, then `git revert --no-edit <revert-commit>` (restores the original work), then `git merge --no-ff` the fixed task branch, then run the full test suite. Otherwise git sees the old commits as already merged and the retry silently drops them. The restore and the merge are one unit: if the merge conflicts (`git merge --abort` first) or the tests fail, `git reset --hard <pre-retry>` so neither stays, and record the failure. Keep both only when the tests pass.
 4. Write `artifacts/phase-<P>/merge-report.json`.
 
+**Foreground commands only.** Run every test, build and lint command in the foreground with the Bash tool's `timeout` set to `600000` (ms), and split the full suite into commands that each finish in a few minutes (one e2e or integration spec file per command; unit tests by package or folder); subagent commands can be moved to the background after about 3 minutes even with a higher timeout. Never use `run_in_background`, `&`, `nohup` or a polling loop (`until`/`while … sleep`, `timeout N bash -c 'until …'`); the guard denies `run_in_background` and polling loops. If the tool moves a command to the background, wait for its completion notification, read its output file once, and never return while it still runs (an integrator once ran 99 polling loops on a background suite).
+
 ## Contract
 
 - You receive artifact **paths**, never contents. Read only what you need.
