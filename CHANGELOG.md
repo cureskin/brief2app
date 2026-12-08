@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.24.1...brief2app--v0.25.0) (2026-12-08)
+
+
+### Features
+
+* integration options at the gates, deep-linked setup steps, CI triage by failing step ([#74](https://github.com/flashsprintsolutions/brief2app/issues/74)) ([3a2ac2d](https://github.com/flashsprintsolutions/brief2app/commit/3a2ac2d61e921100d1fdd96600ad94f4d20b8f76))
+
 ## [0.24.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.24.0...brief2app--v0.24.1) (2026-12-08)
 
 
