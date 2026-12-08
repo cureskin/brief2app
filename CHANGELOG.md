@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.24.0...brief2app--v0.24.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **delivery:** PR work first is pick order, never idle; one developer per PR in parallel ([#72](https://github.com/flashsprintsolutions/brief2app/issues/72)) ([dde3a3f](https://github.com/flashsprintsolutions/brief2app/commit/dde3a3ffb94b5ca7c49cfc15c932cf4f8431032f))
+
 ## [0.24.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.23.0...brief2app--v0.24.0) (2026-12-08)
 
 
