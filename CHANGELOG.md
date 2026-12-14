@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.0...brief2app--v0.26.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **agents:** set test levels and fail CI on flaky tests ([#78](https://github.com/flashsprintsolutions/brief2app/issues/78)) ([7a89ec0](https://github.com/flashsprintsolutions/brief2app/commit/7a89ec080df2199ce25c42a8eaec39e7495b64c1))
+
 ## [0.26.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.25.0...brief2app--v0.26.0) (2026-12-08)
 
 
