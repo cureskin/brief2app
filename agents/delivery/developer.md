@@ -59,6 +59,14 @@ If the integrator sends back a merge conflict or failing test, fix it on the sam
 **Org libraries and precedent repos:**
 - Before writing code for a concern listed in `artifacts/reference-patterns.md` (or in the org stack file), open the listed reference files and copy the pattern. Do not design your own validator, model layer, DB layer, config loader or test layout. Add a "Copied from" section to the PR body that lists the reference files. A human reviewer rejects an own variant, and the rework costs more than the copy.
 - Unit tests sit beside the file they test, in the stack's naming (for Node.js, `<file>.unit.test.ts`). `test/` holds only e2e harnesses, fakes and shared helpers.
+- **Test levels: many unit tests, some integration tests, few e2e tests.**
+  - **Unit:** as many as it takes to reach the highest coverage you can, for every rule, branch, mapping, validation, error and empty state.
+  - **Integration:** about 20% of a feature's tests. They cover a service with its real database or queue, or a page or component driven by user events with the network mocked.
+  - **E2E:** about 10%, for the happy flows only: the main successful journey of each feature, end to end, plus one accessibility and one phone check per main flow in a UI.
+  - Error handling, validation messages, 4xx and 5xx mapping, offline, retries, permission variants and empty states are tested in unit or integration tests, never in e2e.
+  - **Moving a case out of e2e:** before you remove it, a unit or integration test must assert the same user-visible behaviour (the same state, message, request and result). Write that test first if it is missing, and list each moved case with its new covering test in the PR body. Coverage must not drop.
+  - Keep in e2e only what needs a real browser or the full stack, such as layout, focus moving across routes, scrolling, or a cross-service flow.
+- **No test retries in CI.** A test that fails and then passes on retry is a failure, not a green "flaky" pass. Set the runner's CI retries to 0, overriding presets that add them (for example `nxE2EPreset` sets Playwright `retries: 2` on CI), and use `failOnFlakyTests` where the runner has it. Fix the cause instead. One live case: a dialog's open animation ignored reduced motion, so a 44 px target measured 41.8 px.
 - **Local checks: affected, not full.** CI (GitHub Actions) runs every suite on each push, so locally run only what your change can break, in CI's order, from a clean generated state:
   1. **Clean generated state and code generation**: delete the gitignored generated folders and run the generation steps CI runs (for example the OpenAPI client). A step that passes only because a generated file was already on disk costs a full CI round trip.
   2. **Whole-project checks that are cheap and catch cross-file breaks**: type-check (`tsc`), and the contract or schema lint when you touched the contract. Run these in full.
