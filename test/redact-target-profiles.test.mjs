@@ -187,3 +187,12 @@ test('fetchProfileDir: refresh replaces snapshot atomically; failure keeps old; 
   // R17: access denied on a file download does not fall back either
   await assert.rejects(fetchProfileDir(ref, { projectRoot: dir, env, fetchImpl: fakeFetch({ [`${base}agents?ref=v1`]: listing('a.md'), [`${base}agents/a.md?ref=v1`]: { status: 401 } }) }), /HTTP 401/);
 });
+
+test('generic-assignment ignores a bare JWT header used as a fake token, but not a real-looking value', () => {
+  const header = ['eyJhbGciOiJIUzI1', 'NiJ9'].join('');
+  assert.deepEqual(findSecrets(`const s = { accessToken: '${header}.real-api-token' };`), []);
+  assert.ok(findSecrets(`accessToken: '${'eyJ'}${'x'.repeat(20)}'`).some((h) => h.id === 'generic-assignment'));
+  assert.ok(findSecrets(['access', 'Token = "hunter2hunter2xx"'].join('')).some((h) => h.id === 'generic-assignment'));
+  const payload = ['eyJzdWIiOiIxMjM0NTY3ODkw', 'In0'].join('');
+  assert.ok(findSecrets(`${header}.${payload}.${'s'.repeat(20)}`).some((h) => h.id === 'jwt'));
+});
