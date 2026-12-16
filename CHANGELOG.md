@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.2](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.1...brief2app--v0.26.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **guard:** do not flag a bare JWT header in a token assignment as a secret ([#80](https://github.com/flashsprintsolutions/brief2app/issues/80)) ([fdd0260](https://github.com/flashsprintsolutions/brief2app/commit/fdd0260bd5b8b6846a6a81036edd6e9b82ca7bff))
+
 ## [0.26.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.0...brief2app--v0.26.1) (2026-12-14)
 
 
