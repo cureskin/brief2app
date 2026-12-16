@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { checkCommand, resolveProjectRepos } from '../hooks/scripts/git-guard.mjs';
 
 /** Workspace dir with child repos; returns {root, exec} where exec answers `git -C <dir> remote get-url origin`. */
@@ -260,21 +261,60 @@ test('checkCommand: gh api POST may only reply to review comments or comment on 
   }
   for (const [bad, re] of [
     ['gh api -X POST repos/evil/api/pulls/7/comments/1/replies -f body=x', /workspace repos only/],
-    ['gh api -X POST repos/acme/api/pulls/7/comments/1/replies -F body=@/etc/passwd', /-F is not allowed/],
-    ['gh api -X POST repos/acme/api/issues/7/comments --input body.json', /--input is not allowed/],
-    ['gh api -X POST repos/acme/api/issues/7/comments -f body=x -f event=APPROVE', /exactly one field/],
-    ['gh api -X POST repos/acme/api/issues/7/comments -f title=x', /exactly one field/],
-    ['gh api -X POST repos/acme/api/issues/7/comments -H "X: y" -f body=x', /-H is not allowed/],
+    ['gh api -X POST repos/acme/api/pulls/7/comments/1/replies -F body=@/etc/passwd', /review reply: use exactly .*got -F\)/],
+    ['gh api -X POST repos/acme/api/issues/7/comments --input body.json', /PR comment: use exactly .*got --input\)/],
+    ['gh api -X POST repos/acme/api/issues/7/comments -f body=x -f event=APPROVE', /PR comment: use exactly .*got 2 fields\)/],
+    ['gh api -X POST repos/acme/api/issues/7/comments -f title=x', /PR comment: use exactly .*got -f title=\.\.\.\)/],
+    ['gh api -X POST repos/acme/api/issues/7/comments -H "X: y" -f body=x', /PR comment: use exactly .*got -H\)/],
     ['gh api -X PATCH repos/acme/api/issues/comments/1 -f body=x', /method PATCH is not allowed/],
     ['gh api -X DELETE repos/acme/api/pulls/7/comments/1/replies', /method DELETE is not allowed/],
     ['gh api -X POST repos/acme/api/pulls/7/reviews -f event=APPROVE', /method POST is not allowed/],
     ['gh api -X POST repos/acme/api/pulls/7/merge', /method POST is not allowed/],
-    ['gh api repos/acme/api/issues/7/comments -f body=x --hostname evil.example', /--hostname is not allowed/],
-    ['gh api repos/acme/api/pulls/7/comments/$id/replies -f body=x', /needs a literal endpoint/],
-    ['gh api repos/acme/api/issues/$N/comments -f body=x', /needs a literal endpoint/],
+    ['gh api repos/acme/api/issues/7/comments -f body=x --hostname evil.example', /PR comment: use exactly .*got --hostname\)/],
+    ['gh api repos/acme/api/pulls/7/comments/$id/replies -f body=x', /needs a literal endpoint.*review reply: use exactly/],
+    ['gh api repos/acme/api/issues/$N/comments -f body=x', /needs a literal endpoint.*PR comment: use exactly/],
   ]) {
     assert.match(checkCommand(bad, ctx), re, bad);
   }
+});
+
+test('checkCommand: a wrong-shaped comment POST names the allowed shape and the offending flag', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), exec: () => '' };
+  const reply = 'repos/acme/api/pulls/7/comments/4789/replies';
+  const issue = 'repos/acme/api/issues/7/comments';
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const shape = (kind, got) => new RegExp(`^gh api comment POST.*${kind}: use exactly gh api repos/<owner>/<repo>/${kind === 'review reply' ? 'pulls/<n>/comments/<id>/replies' : 'issues/<n>/comments'} -f body="\\.\\.\\." \\(one -f body, optional -X POST, --jq, --silent; got ${esc(got)}\\)$`);
+  for (const ok of [
+    `gh api ${reply} -f body="done"`, `gh api -X POST ${reply} --raw-field body=done --silent`, `gh api ${issue} --raw-field=body=ok --jq .id`,
+  ]) assert.equal(checkCommand(ok, ctx), null, ok);
+  for (const [bad, kind, got] of [
+    [`gh api ${reply} -F body=x`, 'review reply', '-F'],
+    [`gh api ${reply} --field body=x`, 'review reply', '--field'],
+    [`gh api ${reply} --field=body=x`, 'review reply', '--field'],
+    [`gh api ${reply} --input body.json`, 'review reply', '--input'],
+    [`gh api --input body.json ${reply}`, 'review reply', '--input'],
+    [`gh api -X POST ${reply} -F body=@x`, 'review reply', '-F'],
+    [`gh api ${reply} -f body=x -f event=y`, 'review reply', '2 fields'],
+    [`gh api ${reply} -f body=x -f body=y`, 'review reply', '2 fields'],
+    [`gh api -X POST ${reply}`, 'review reply', '0 fields'],
+    [`gh api ${reply} -f text=x`, 'review reply', '-f text=...'],
+    [`gh api ${issue} -F body=x`, 'PR comment', '-F'],
+    [`gh api ${issue} -f body=x -H "A: b"`, 'PR comment', '-H'],
+    [`gh api ${issue} -f body=x extra`, 'PR comment', 'extra argument extra'],
+    ['gh api repos/acme/api/pulls/7/comments -f body=x', 'review reply', 'endpoint repos/acme/api/pulls/7/comments'],
+    ['gh api repos/acme/api/issues/x/comments -F body=x', 'PR comment', 'endpoint repos/acme/api/issues/x/comments'],
+  ]) assert.match(checkCommand(bad, ctx), shape(kind, got), bad);
+  // the message never echoes the field values
+  assert.doesNotMatch(checkCommand(`gh api ${reply} -f body=x -f text=SECRET`, ctx), /SECRET/);
+  // the workspace check still comes first
+  assert.match(checkCommand('gh api repos/evil/api/pulls/7/comments/1/replies -F body=x', ctx), /workspace repos only/);
+  // reads and other endpoints are unchanged
+  assert.equal(checkCommand(`gh api ${issue} --jq .[].id`, ctx), null);
+  assert.match(checkCommand(`gh api -X GET ${issue} -F per_page=1`, ctx), /fields\/input \(implicit POST\) is not allowed/);
+  for (const generic of [
+    'gh api repos/acme/api/issues -f title=x', 'gh api repos/acme/api/pulls/7/reviews -F event=APPROVE', 'gh api repos/acme/api/issues/7/labels --field labels=x',
+    'gh api repos/acme/api/pulls/7 --input p.json', 'gh api repos/acme/api/issues/comments/1 -f body=x',
+  ]) assert.match(checkCommand(generic, ctx), /gh api with fields\/input \(implicit POST\) is not allowed/, generic);
 });
 
 test('checkCommand: gh api may create (never update or delete) a branch on a workspace repo', () => {
@@ -406,4 +446,69 @@ test('checkCommand: gh repo sync and clone only for the improvement target or a 
     assert.match(checkCommand(bad, ctx), re, bad);
   }
   assert.match(checkCommand('gh repo sync cureskin/brief2app', { ...ctx, improveTarget: '' }), /only for the improvement target/, 'self-improvement off');
+});
+
+test('checkCommand: git push <remote> HEAD resolves HEAD to the current named branch', () => {
+  const heads = { '/ws/api': 'refs/heads/b2a/r/T1', '/ws/main': 'refs/heads/main', '/ws/improve': 'refs/heads/improve/x', '/ws/other': 'refs/heads/feature/x', '/ws/detached': '' };
+  const calls = [];
+  const exec = (cmd, args) => {
+    if (args.includes('get-url')) return args[1] === '/ws/improve' ? 'git@github.com:me/brief2app.git' : 'git@github.com:acme/api.git';
+    if (args.includes('symbolic-ref')) {
+      calls.push(args);
+      const ref = heads[args[1]];
+      if (ref === undefined) throw new Error('not a repo');
+      if (!ref) { const e = new Error('detached'); e.status = 1; throw e; }
+      return ref;
+    }
+    return '';
+  };
+  const base = { projectRepos: new Set(['acme/api']), improveRepos: new Set(['me/brief2app']), exec, existsSync: (p) => p !== '/ws/new' };
+  const at = (cwd) => ({ ...base, cwd });
+  // same checks as an explicit branch name
+  assert.equal(checkCommand('git push -u origin HEAD', at('/ws/api')), null);
+  assert.equal(checkCommand('git push origin HEAD', at('/ws/api')), null);
+  assert.equal(checkCommand('git push -u origin HEAD', at('/ws/improve')), null);
+  assert.match(checkCommand('git push -u origin HEAD', at('/ws/main')), /protected branch "main"/);
+  assert.match(checkCommand('git push -u origin HEAD', at('/ws/other')), /only b2a\/\* and improve\/\* branches/);
+  // the repo check applies too: a b2a branch of a repo outside the workspace stays denied
+  assert.match(checkCommand('git -C /ws/improve push origin HEAD', { ...base, cwd: '/ws/api', exec: (c, a) => (a.includes('get-url') ? 'git@github.com:evil/api.git' : exec(c, a)) }), /improve\/\* branches may only be pushed/);
+  // -C is honoured, not the cwd
+  calls.length = 0;
+  assert.equal(checkCommand('git -C /ws/api push -u origin HEAD', at('/ws/main')), null);
+  assert.deepEqual(calls.at(-1), ['-C', '/ws/api', 'symbolic-ref', '-q', 'HEAD']);
+  assert.match(checkCommand('git -C /ws/main push -u origin HEAD', at('/ws/api')), /protected branch "main"/);
+  // a cd target is checked as well as the cwd
+  assert.match(checkCommand('cd /ws/main && git push origin HEAD', at('/ws/api')), /protected branch "main"/);
+  assert.equal(checkCommand('cd /ws/api && git push origin HEAD', at('/ws/api')), null);
+  // detached HEAD, an unreadable repo and an empty answer fail closed
+  assert.match(checkCommand('git push -u origin HEAD', at('/ws/detached')), /ambiguous push destination HEAD.*detached/);
+  assert.match(checkCommand('git push -u origin HEAD', at('/ws/missing')), /ambiguous push destination HEAD/);
+  assert.match(checkCommand('git push -u origin HEAD', { ...base, cwd: '/ws/api', exec: (c, a) => (a.includes('symbolic-ref') ? '' : exec(c, a)) }), /ambiguous push destination HEAD/);
+  assert.match(checkCommand('git push -u origin HEAD', { ...base, cwd: '/ws/api', exec: (c, a) => (a.includes('symbolic-ref') ? 'refs/remotes/x' : exec(c, a)) }), /ambiguous push destination HEAD/);
+  // other HEAD and refs/ destinations keep their denial; HEAD:<branch> is checked by the branch
+  for (const bad of ['git push origin HEAD:HEAD', 'git push origin HEAD:refs/tags/v1', 'git push origin b2a/r/T1:HEAD', 'git push origin refs/heads/x:refs/for/main']) {
+    assert.match(checkCommand(bad, at('/ws/api')), /ambiguous push destination/, bad);
+  }
+  assert.match(checkCommand('git push origin HEAD:main', at('/ws/api')), /protected branch "main"/);
+  assert.equal(checkCommand('git push origin HEAD:b2a/r/T1', at('/ws/api')), null);
+  // a worktree that does not exist yet cannot be resolved: fail closed
+  assert.match(checkCommand('git -C /ws/api worktree add /ws/new -b b2a/r/T2 && git -C /ws/new push origin HEAD', at('/ws/api')), /ambiguous push destination HEAD/);
+  // HEAD is not read for an explicit branch
+  calls.length = 0;
+  checkCommand('git push origin b2a/r/T1', at('/ws/api'));
+  assert.equal(calls.length, 0);
+});
+
+test('checkCommand: git push origin HEAD reads the branch of a real repo through git symbolic-ref', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'b2a-head-'));
+  const git = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });
+  git('init', '-q', '-b', 'b2a/r/T1');
+  git('remote', 'add', 'origin', 'git@github.com:acme/api.git');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x');
+  const ctx = { cwd: os.tmpdir(), projectRepos: new Set(['acme/api']), improveRepos: new Set() };
+  assert.equal(checkCommand(`git -C ${repo} push -u origin HEAD`, ctx), null);
+  git('checkout', '-q', '-b', 'main');
+  assert.match(checkCommand(`git -C ${repo} push -u origin HEAD`, ctx), /protected branch "main"/);
+  git('checkout', '-q', '--detach');
+  assert.match(checkCommand(`git -C ${repo} push -u origin HEAD`, ctx), /ambiguous push destination HEAD.*detached/);
 });
