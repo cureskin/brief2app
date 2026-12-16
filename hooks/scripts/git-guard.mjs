@@ -72,8 +72,11 @@ export function parseGit(seg) {
   return { sub: seg[i], args: seg.slice(i + 1), cwdOverride, globals: seg.slice(1, i) };
 }
 
-/** Destination branch names of `git push` args (after remote). */
-export function pushDestinations(args) {
+/**
+ * Destination branch names of `git push` args (after remote). A bare `HEAD` refspec is resolved through
+ * `resolveHead()`, which returns the named branches HEAD is on (or a falsy value when it cannot tell, e.g. detached).
+ */
+export function pushDestinations(args, resolveHead = () => null) {
   const positional = args.filter((a) => !a.startsWith('-'));
   const flags = args.filter((a) => a.startsWith('-'));
   const bad = flags.find((f) => PUSH_FORBIDDEN_FLAGS.test(f));
@@ -86,6 +89,12 @@ export function pushDestinations(args) {
     if (r.startsWith(':')) return { error: `deleting refspec ${r} is not allowed` };
     const parts = r.split(':');
     if (parts.length > 2) return { error: `invalid refspec ${r}` };
+    if (r === 'HEAD') {
+      const branches = resolveHead();
+      if (!branches?.length) return { error: `ambiguous push destination ${r}: HEAD is detached or its branch could not be read; name a branch explicitly` };
+      dests.push(...branches);
+      continue;
+    }
     let dest = parts[parts.length - 1].replace(/^refs\/heads\//, '');
     if (dest === 'HEAD' || dest.startsWith('refs/')) return { error: `ambiguous push destination ${r}; name a branch explicitly` };
     dests.push(dest);
@@ -275,40 +284,50 @@ export function worktreeAddPath(args) {
 }
 
 const COMMENT_ENDPOINT = /^\/?repos\/([^/]+\/[^/]+)\/(pulls\/\d+\/comments\/\d+\/replies|issues\/\d+\/comments)$/;
+const COMMENT_ALLOWED = '(one -f body, optional -X POST, --jq, --silent';
+const REVIEW_REPLY_SHAPE = 'review reply: use exactly gh api repos/<owner>/<repo>/pulls/<n>/comments/<id>/replies -f body="..."';
+const PR_COMMENT_SHAPE = 'PR comment: use exactly gh api repos/<owner>/<repo>/issues/<n>/comments -f body="..."';
+const commentShape = (reply, got) => `${reply ? REVIEW_REPLY_SHAPE : PR_COMMENT_SHAPE} ${COMMENT_ALLOWED}; got ${got})`;
 
 /**
  * `gh api` POST that replies to a review comment or adds a PR conversation comment on a workspace repo.
  * Returns undefined when the command is not a comment endpoint (normal gh api rules apply), null when allowed,
  * else the reason it is denied. Allowed: one `-f|--raw-field body=...` field, optional -X/--method POST, --jq/-q,
- * --silent; nothing that reads files (-F, --input), sets headers or changes the host.
+ * --silent; nothing that reads files (-F, --field, --input), sets headers or changes the host. A POST-like call
+ * (explicit -X POST or any field flag) to a comment endpoint gets a reason that names the allowed shape and the
+ * offending flag, so a denial is not read as "replies are banned".
  */
 export function checkCommentPost(seg, projectRepos) {
   const args = seg.slice(seg.indexOf('api') + 1);
-  let endpoint; let method; const fields = []; let other = null;
+  let endpoint; let method; const fields = []; let other = null; let implicitPost = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     const [flag, inline] = a.startsWith('-') && a.includes('=') && !/^-[a-zA-Z]$/.test(a.split('=')[0]) ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a, undefined];
     const value = () => (inline !== undefined ? inline : args[++i]);
     if (flag === '-X' || flag === '--method') method = String(value()).toUpperCase();
     else if (flag === '-f' || flag === '--raw-field') fields.push(String(value()));
+    else if (flag === '-F' || flag === '--field' || flag === '--input') { implicitPost = true; other = other || flag; value(); }
     else if (flag === '--jq' || flag === '-q') value();
     else if (flag === '--silent') { /* no output */ }
-    else if (a.startsWith('-')) other = other || a;
+    else if (a.startsWith('-')) other = other || flag;
     else if (endpoint === undefined) endpoint = a;
-    else other = other || a;
+    else other = other || `extra argument ${a}`;
   }
   const m = COMMENT_ENDPOINT.exec(endpoint || '');
-  const posting = (method ?? (fields.length ? 'POST' : 'GET')) === 'POST';
+  const posting = (method ?? (fields.length || implicitPost ? 'POST' : 'GET')) === 'POST';
   if (!m) {
     if (posting && /\/(issues|pulls)\/[^/]+\/comments(\/|$)/.test(endpoint || '')) {
-      return 'gh api comment POST needs a literal endpoint, repos/<owner>/<repo>/issues/<n>/comments or repos/<owner>/<repo>/pulls/<n>/comments/<id>/replies (numbers, no shell variables), as one command with exactly one -f body=... (keep single quotes out of the text)';
+      const reply = /\/pulls\//.test(endpoint);
+      return `gh api comment POST needs a literal endpoint with numbers and no shell variables, as one command. ${commentShape(reply, `endpoint ${endpoint}`)}`;
     }
     return undefined;
   }
   if (!posting) return undefined;
   if (!projectRepos.has(m[1].toLowerCase())) return `gh api comment POST against ${m[1]} is not allowed (workspace repos only)`;
-  if (other) return `gh api comment POST: ${other} is not allowed (only -f body=..., -X POST, --jq, --silent)`;
-  if (fields.length !== 1 || !fields[0].startsWith('body=')) return 'gh api comment POST takes exactly one field: -f body=...';
+  const reply = m[2].startsWith('pulls/');
+  if (other) return `gh api comment POST: ${commentShape(reply, other)}`;
+  if (fields.length !== 1) return `gh api comment POST: ${commentShape(reply, `${fields.length} fields`)}`;
+  if (!fields[0].startsWith('body=')) return `gh api comment POST: ${commentShape(reply, `-f ${fields[0].split('=')[0]}=...`)}`;
   return null;
 }
 
@@ -424,7 +443,20 @@ export function checkCommand(command, ctx) {
         }
       }
       if (g.sub === 'push') {
-        const p = pushDestinations(g.args);
+        const p = pushDestinations(g.args, () => {
+          const dirs = [...new Set([ctx.cwd, ...cdTargets].map((b) => (g.cwdOverride ? path.resolve(b, g.cwdOverride) : b)))];
+          const branches = new Set();
+          for (const dir of dirs) {
+            try {
+              const ref = String(exec('git', ['-C', dir, 'symbolic-ref', '-q', 'HEAD'])).trim();
+              if (!ref.startsWith('refs/heads/')) return null; // detached or unreadable: fail closed
+              branches.add(ref.slice('refs/heads/'.length));
+            } catch {
+              return null;
+            }
+          }
+          return [...branches];
+        });
         if (p.error) return p.error;
         if (g.globals.some((a) => /^--(git-dir|work-tree|namespace)/.test(a))) return 'git push with --git-dir/--work-tree/--namespace is not allowed';
         if (cdUnknown && !(g.cwdOverride && path.isAbsolute(g.cwdOverride))) {
