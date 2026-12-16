@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.3](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.2...brief2app--v0.26.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* guard reply and HEAD push messages, review-thread ids, eval and CI triage guidance ([#82](https://github.com/flashsprintsolutions/brief2app/issues/82)) ([714e5cf](https://github.com/flashsprintsolutions/brief2app/commit/714e5cf8eb8bbf2e5ad213887f74a3b9a7e858f1))
+
 ## [0.26.2](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.1...brief2app--v0.26.2) (2026-12-15)
 
 
