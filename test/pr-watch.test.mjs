@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { watchedPrs, fingerprint, diffFingerprint, markNoChecks, watch, checksDone, checkStalls, dropKnownHead, EXIT_TIMEOUT } from '../lib/pr-watch.mjs';
+import { watchedPrs, fingerprint, diffFingerprint, markNoChecks, watch, checksDone, checkStalls, dropKnownHead, plainText, replyTarget, EXIT_TIMEOUT } from '../lib/pr-watch.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
 const tmpRun = (t, tracker) => {
@@ -226,4 +226,37 @@ test('a head the orchestrator recorded in the tracker does not wake the watcher;
   assert.deepEqual(r.result, { changed: [{ pr: 'o/api#1', fields: ['issueCommentId'] }] }, 'the recorded push alone did not wake it');
   assert.equal(stateOf(dir).prs['o/api#1'].head, 'bbbbbbbbbb');
   assert.equal(polls, 3);
+});
+
+const reviewComment = (id, body, login = 'review-bot', inReplyTo = null) => ({ id, body, user: { login }, in_reply_to_id: inReplyTo });
+const target = (title, comments) => replyTarget({ kind: 'Bug', title }, comments, { issueCommentId: 900, selfLogin: 'run-agent' });
+
+test('plainText drops tags, quotes, backticks and asterisks, lowercases and collapses whitespace', () => {
+  assert.equal(plainText('**Bug:** <code>`fooBar`</code>  is\n "never"   read'), 'bug: foobar is never read');
+  assert.equal(plainText(undefined), '');
+});
+
+test('replyTarget names the inline thread root that carries a bot finding title', () => {
+  const comments = [
+    reviewComment(11, 'Unrelated nit'),
+    reviewComment(12, '<b>Bug:</b> **`retryCount` is never   reset** after a\nsuccessful call'),
+  ];
+  assert.equal(target('retryCount is never reset', comments), 'thread 12');
+  assert.equal(target('"RetryCount" is NEVER reset', comments), 'thread 12', 'case, quotes and spacing ignored');
+});
+
+test('replyTarget falls back to the PR-level comment when no inline comment matches', () => {
+  assert.equal(target('Missing timeout on fetch', [reviewComment(11, 'Unrelated nit')]), 'no thread, PR-level comment 900');
+  assert.equal(target('', [reviewComment(11, 'anything')]), 'no thread, PR-level comment 900', 'an empty title matches nothing');
+  assert.equal(replyTarget({ title: 'x' }, undefined, { issueCommentId: 5 }), 'no thread, PR-level comment 5');
+});
+
+test('replyTarget never picks a reply, or a root written by the agent itself, as the thread', () => {
+  const comments = [
+    reviewComment(21, '"retryCount is never reset" Fixed in abc1234: reset on success', 'run-agent', null),
+    reviewComment(22, '"retryCount is never reset" Fixed in abc1234: reset on success', 'run-agent', 20),
+    reviewComment(23, 'Agreed: retryCount is never reset', 'review-bot', 20),
+  ];
+  assert.equal(target('retryCount is never reset', comments), 'no thread, PR-level comment 900');
+  assert.equal(target('retryCount is never reset', [...comments, reviewComment(20, 'Bug: retryCount is never reset')]), 'thread 20');
 });
