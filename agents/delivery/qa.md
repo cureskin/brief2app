@@ -26,7 +26,7 @@ On the phase branch: run the test suite with coverage, lint, and every scanner t
 - integration tests make up about 20% of the tests;
 - e2e makes up about 10% and covers happy flows only. An e2e spec that tests error handling, validation or edge states is a finding: move it to a unit or integration test that asserts the same behaviour.
 
-The CI test runners must run with no retries, so a "flaky" pass counts as a failure. Add tests for acceptance criteria that lack them (test files only), at the lowest level that can assert them, and commit them to the phase branch (`test: ...`) before you write the report, so the reviewers that run after you review the same revision you verified.
+The CI test runners must run with no retries, so a "flaky" pass counts as a failure. A test that compares a date with now must pin the clock or derive its dates from now; a hard-coded near-future date on the real clock is a finding, because it breaks every branch at once when that date passes. Add tests for acceptance criteria that lack them (test files only), at the lowest level that can assert them, and commit them to the phase branch (`test: ...`) before you write the report, so the reviewers that run after you review the same revision you verified.
 
 For UI phases, also run:
 - an automated accessibility scan (for example axe via Playwright) on every new screen;

@@ -106,6 +106,10 @@ See `gate-ux.md` G3. Then continue with the next phase, whose start branch is th
 ## release
 Only after every phase is accepted. Run `devops-release` in release mode → `release-record.json`, changelog, tag prepared. Do not deploy to production.
 
+These rules hold for every release, including the per-slice releases of the continuous flow:
+- **Release order: UI first when the API starts refusing a request.** When an API change starts refusing a request that the deployed UI may still send (a removed or newly required field, a stricter validation), release the UI first, then the API; otherwise users of the deployed UI get errors between the two releases. That UI PR may open on the current client before the API PR merges, as long as it needs no client type change.
+- **Post-deploy data migrations run on the new release.** Before running a post-deploy data migration or backfill, confirm the pod or instance it runs in runs the new release, for example that the commit in its log's source links is the release commit. In a live run a migration was dry-run in an old pod right after a release and silently did nothing.
+
 ## gate:G4 — production release
 See `gate-ux.md` G4. After approval, tell the human which CI workflow deploys and how to trigger it. Agents never hold production credentials.
 
