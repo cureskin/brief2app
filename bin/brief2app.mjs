@@ -305,10 +305,12 @@ async function gateChecks(dir, gate, phase) {
     else if (!v.valid) errs.push(...v.errors.map((e) => `qa-report.json: ${e}`));
     // Derived from the contents, not just the top-level flag.
     else if (!qa.passed || !qa.checks.length || !qa.checks.every((c) => c.passed) || !(qa.exitCriteria || []).every((c) => c.met)) errs.push(`QA for ${phase} has not passed`);
-    // observability review is optional (a run may override that profile away), but its blocking findings count.
-    for (const r of ['code-reviewer', 'security-reviewer', 'observability']) {
+    // observability and ux-reviewer reviews are optional (a run may override observability away; ux-reviewer runs only
+    // when the phase changes UI files), but their blocking findings count.
+    const optionalReviewers = ['observability', 'ux-reviewer'];
+    for (const r of ['code-reviewer', 'security-reviewer', ...optionalReviewers]) {
       const f = readJsonIfExists(artifactPath(dir, `phase-${phase}/review-findings-${r}.json`));
-      if (!f) { if (r !== 'observability') errs.push(`${r} findings missing for ${phase}`); }
+      if (!f) { if (!optionalReviewers.includes(r)) errs.push(`${r} findings missing for ${phase}`); }
       else if (f.findings.some((x) => x.severity === 'blocking')) errs.push(`${r} has blocking findings for ${phase}`);
     }
   }

@@ -1,0 +1,29 @@
+{
+  "phase": "P1",
+  "reviewer": "ux-reviewer",
+  "findings": [
+    {
+      "id": "UX-001",
+      "severity": "blocking",
+      "file": "src/pages/ReleaseSignOff.tsx",
+      "line": 42,
+      "summary": "The sign-off dialog has one version field, but every app in a release has its own version",
+      "screen": "Release sign-off",
+      "element": "Build or version",
+      "rule": "Cardinality",
+      "scenario": "A release with 3 apps on 3 versions: the dialog takes one version",
+      "fix": "One version field per app in the release"
+    },
+    {
+      "id": "UX-002",
+      "severity": "major",
+      "file": "artifacts/ux-spec.md",
+      "summary": "Retry is offered when the input is unchanged and generation is deterministic, so it cannot change the outcome",
+      "screen": "Release summary",
+      "element": "Retry",
+      "rule": "Errors and retries",
+      "scenario": "Generation fails for one item; Retry sends the same input and fails again",
+      "fix": "Say what is missing and offer the action that changes the input"
+    }
+  ]
+}

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, FIX, ROOT, write } from './helpers.mjs';
+import { validate } from '../lib/validate.mjs';
+import { checkProfile } from '../lib/profiles.mjs';
 
 function start(t, { before } = {}) {
   const root = tmpProject(t);
@@ -156,9 +158,41 @@ test('#25 G3 derives QA success from checks and exit criteria; #51 phase only fo
   write(path.join(P, 'review-findings-observability.json'), JSON.stringify({ findings: [{ severity: 'blocking' }] }));
   assert.match(ctx.b2a('gate', ctx.runId, 'G3', '--phase', 'P1').json.errors.join(), /observability has blocking findings/);
   fs.rmSync(path.join(P, 'review-findings-observability.json'));
+  // optional ux-reviewer review (runs only for UI changes): absent is fine, blocking findings block G3
+  const ux = (severity) => JSON.stringify({ phase: 'P1', reviewer: 'ux-reviewer', findings: [{ id: 'UX-001', severity, file: 'src/pages/Release.tsx', summary: 'one version box for many apps', screen: 'Release sign-off', element: 'Build or version', rule: 'Cardinality', scenario: 'a release with 3 apps on 3 versions: the dialog takes one version', fix: 'one version per app' }] });
+  write(path.join(P, 'review-findings-ux-reviewer.json'), ux('blocking'));
+  assert.match(ctx.b2a('gate', ctx.runId, 'G3', '--phase', 'P1').json.errors.join(), /ux-reviewer has blocking findings/);
+  write(path.join(P, 'review-findings-ux-reviewer.json'), ux('major'));
+  assert.equal(ctx.b2a('gate', ctx.runId, 'G3', '--phase', 'P1').json.ready, true);
+  fs.rmSync(path.join(P, 'review-findings-ux-reviewer.json'));
   assert.equal(ctx.b2a('gate', ctx.runId, 'G3').code, 64);
   assert.equal(ctx.b2a('gate', ctx.runId, 'G2', '--phase', 'P1').code, 64);
   assert.equal(ctx.b2a('approve', ctx.runId, '--gate', 'G2', '--phase', 'P1').code, 64);
+});
+
+test('ux-reviewer profile: valid review-tier opus profile, read-only on code, walks the logic checklist', () => {
+  const file = 'agents/review/ux-reviewer.md';
+  const r = checkProfile(fs.readFileSync(path.join(ROOT, file), 'utf8'), file);
+  assert.deepEqual(r.errors, []);
+  const { frontmatter: fm, x } = r.profile;
+  assert.deepEqual([x.role, x.tier, fm.model, fm.effort], ['ux-reviewer', 'review', 'opus', 'high']);
+  const tools = fm.tools.split(',').map((t) => t.trim());
+  assert.deepEqual(tools.sort(), ['Bash(git diff *)', 'Bash(git log *)', 'Glob', 'Grep', 'Read', 'Write']);
+  assert.ok(x.outputs.some((o) => o.schema === 'review-findings.schema.json'));
+  const body = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  for (const rule of ['Cardinality', 'CRUD completeness', 'One home per fact', 'One term per concept', 'Settings respected', 'Async work', 'First run', 'Errors and retries', 'Data for every section', 'States and variants']) assert.match(body, new RegExp(`\\*\\*${rule}\\.\\*\\*`), rule);
+  assert.match(body, /## Contract[\s\S]*```json\n\{"status": "done"/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'agents/delivery/designer-ux.md'), 'utf8'), /\*\*Logic checks\.\*\*/);
+});
+
+test('review-findings schema accepts ux-reviewer findings with screen, element, rule and scenario', () => {
+  const f = JSON.parse(fs.readFileSync(path.join(FIX, 'valid', 'review-findings.json'), 'utf8'));
+  assert.deepEqual(validate('review-findings.schema.json', f).errors ?? [], []);
+  assert.equal(validate('review-findings.schema.json', { ...f, reviewer: 'design-critic' }).valid, false, 'unknown reviewer');
+  const { file, ...noFile } = f.findings[0];
+  assert.ok(file);
+  assert.equal(validate('review-findings.schema.json', { ...f, findings: [noFile] }).valid, false, 'file stays required');
+  assert.equal(validate('review-findings.schema.json', { ...f, findings: [{ ...f.findings[0], scenario: 3 }] }).valid, false);
 });
 
 test('#47 finish writes a summary with the final status; R4 not done without approvals', (t) => {

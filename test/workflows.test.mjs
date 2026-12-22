@@ -47,5 +47,26 @@ test('parallel-review runs QA to completion before the reviewers start', async (
   const run = new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', 'workflow', src);
   const r = await run(agent, parallel, null, () => {}, () => {}, { runDir: '/r', phase: 'P1', branch: 'b2a/x/phase-P1' }, null, null);
   assert.deepEqual(events.slice(0, 2), ['start qa', 'end qa']);
-  assert.deepEqual(Object.keys(r), ['qa', 'code', 'security', 'observability']);
+  assert.deepEqual(Object.keys(r), ['qa', 'code', 'security', 'observability', 'ux']);
+});
+
+test('parallel-review runs ux-reviewer only when the changed files touch UI', async () => {
+  const src = fs.readFileSync(path.join(dir, 'parallel-review.js'), 'utf8').replace(/^export const meta = /, 'const meta = ');
+  const reviewed = async (changedFiles) => {
+    const labels = [];
+    const agent = async (prompt, o) => { labels.push(o.label); return { status: 'done', outputs: [], summary: 's' }; };
+    const parallel = async (thunks) => Promise.all(thunks.map((f) => f()));
+    const run = new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', 'workflow', src);
+    const r = await run(agent, parallel, null, () => {}, () => {}, { runDir: '/r', phase: 'P1', branch: 'b2a/x/phase-P1', changedFiles }, null, null);
+    return { labels, ux: r.ux };
+  };
+  for (const ui of [['src/pages/Release.tsx'], ['apps/web/src/components/table.ts', 'README.md'], ['styles/app.scss']]) {
+    const { labels, ux } = await reviewed(ui);
+    assert.ok(labels.includes('ux-review'), ui.join());
+    assert.equal(ux.status, 'done');
+  }
+  const api = await reviewed(['src/services/release.ts', 'test/release.test.ts']);
+  assert.ok(!api.labels.includes('ux-review'));
+  assert.equal(api.ux, null);
+  assert.ok((await reviewed(undefined)).labels.includes('ux-review'), 'no file list: the reviewer checks the diff itself');
 });
