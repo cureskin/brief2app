@@ -10,6 +10,7 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | gap-report | artifacts/gap-report.json | gap-report.schema.json | researcher, skeptic, CLI (normalize/apply) | brief |
 | requirements | artifacts/requirements.json | requirements.schema.json | product-manager, CLI (gaps apply) | gap-report |
 | ux-spec | artifacts/ux-spec.md (only when the brief has a UI) | – | designer-ux | requirements |
+| ux-review | artifacts/ux-review.md (design mode: ux-spec and prototype), artifacts/ux-review-<T>.md (task mode: a UI task brief) | – | ux-reviewer | ux-spec |
 | architecture | artifacts/architecture.json | architecture.schema.json | architect | requirements, effective-config |
 | adr | artifacts/adr-NNN.json | adr.schema.json | architect | architecture |
 | threat-model | artifacts/threat-model.md | – | security-reviewer | architecture |
@@ -18,7 +19,7 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | task-result | artifacts/phase-<P>/task-result-<T>.json | task-result.schema.json | developer | plan |
 | merge-report | artifacts/phase-<P>/merge-report.json | merge-report.schema.json | integrator | task-result |
 | qa-report | artifacts/phase-<P>/qa-report.json | qa-report.schema.json | qa | merge-report |
-| review-findings | artifacts/phase-<P>/review-findings-<reviewer>.json | review-findings.schema.json | code-reviewer, security-reviewer, observability | merge-report |
+| review-findings | artifacts/phase-<P>/review-findings-<reviewer>.json; ux-reviewer per UI PR: artifacts/phase-<P>/ux-review-<T>.json | review-findings.schema.json | code-reviewer, security-reviewer, observability, ux-reviewer (only when UI files changed) | merge-report |
 | phase-report | artifacts/phase-<P>/phase-report.md | – | devops-release | qa-report |
 | release-record | artifacts/release-record.json | release-record.schema.json | devops-release | all G3 |
 | retro | artifacts/retro.json | retro.schema.json | retro | run data |

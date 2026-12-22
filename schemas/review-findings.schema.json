@@ -15,7 +15,8 @@
       "enum": [
         "code-reviewer",
         "security-reviewer",
-        "observability"
+        "observability",
+        "ux-reviewer"
       ]
     },
     "findings": {
@@ -51,6 +52,22 @@
           },
           "fix": {
             "type": "string"
+          },
+          "screen": {
+            "type": "string",
+            "description": "ux-reviewer: the screen or flow"
+          },
+          "element": {
+            "type": "string",
+            "description": "ux-reviewer: the field, list, label or action on that screen"
+          },
+          "rule": {
+            "type": "string",
+            "description": "ux-reviewer: the checklist rule the design breaks"
+          },
+          "scenario": {
+            "type": "string",
+            "description": "ux-reviewer: a concrete case where the design fails"
           }
         }
       }

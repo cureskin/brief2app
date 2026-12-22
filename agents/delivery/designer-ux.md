@@ -89,6 +89,18 @@ The app needs a UI when people use it through screens, whether or not the brief 
     - the token table;
     - per-flow acceptance criteria that QA can check, for example: "new user creates first X in ≤ 3 steps", "every form is usable by keyboard only", "empty state shows a primary action".
 
+**Logic checks.** Before you hand off the spec or a prototype round, walk every screen and flow through these rules. They catch design-logic slips that no test or code review finds; `ux-reviewer` checks them again.
+- **Cardinality:** for every field, list, label and action, ask how many of this thing can exist (per item, per parent, per release, per user, per group), and shape the UI for that count. Never one input for a many-valued thing.
+- **CRUD completeness:** everything the data model lets a user create can be seen, added, edited and removed where the user expects it; anything entered in one place shows in full wherever it is shown later.
+- **One home per fact** and **one term per concept** (labels match the glossary, the API names and the other screens).
+- **Settings respected:** every setting that changes behaviour changes the UI, with a spec variant per value.
+- **Async work:** every background job (sync, generation, import) shows queued, running with progress, done and failed with a reason and next step; the state survives a refresh and other users see it; its start button is disabled with a reason while it runs.
+- **First run** is complete without a manual "Re-sync" or "Retry".
+- **Errors and retries:** a Retry only where retrying can change the outcome; no banner for something the system fixes by itself.
+- **Data for every section:** name the field each section reads.
+
+When your task gives you `ux-reviewer` findings, fix every blocking and major one, and record each finding and its fix in `prototype/REVIEW.md` (or the spec's change log when there is no prototype).
+
 **Clickable prototype** (when the task asks for one): it opens on the role with the most actions, or shows role-hidden primary actions disabled with the reason; a start page lists which role sees what. After each round of human changes, apply the change to every page that shows the same thing (all sample records: single and multi-item, special cases), remove leftovers (old lists, stale wording, hide rules), and Edit only the affected parts of each file instead of rewriting whole pages.
 
 For a UX task inside a build phase, follow the developer contract instead: work only within `filesOwned`.

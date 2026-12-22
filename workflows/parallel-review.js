@@ -1,11 +1,11 @@
 export const meta = {
   name: 'parallel-review',
-  description: 'brief2app phase review: QA first (it may commit tests), then code, security and observability review of that revision in parallel',
-  whenToUse: 'Called by /brief2app:build after integration. Args: {runDir, phase, base, branch}',
-  phases: [{ title: 'QA', detail: 'tests, coverage, scans; commits added tests' }, { title: 'Review', detail: 'code, security and observability reviewers' }],
+  description: 'brief2app phase review: QA first (it may commit tests), then code, security, observability and (for UI changes) UX review of that revision in parallel',
+  whenToUse: 'Called by /brief2app:build after integration. Args: {runDir, phase, base, branch, changedFiles?}',
+  phases: [{ title: 'QA', detail: 'tests, coverage, scans; commits added tests' }, { title: 'Review', detail: 'code, security, observability and UX reviewers' }],
 }
 
-const { runDir, phase: ph, base, branch } = args || {}
+const { runDir, phase: ph, base, branch, changedFiles } = args || {}
 if (!runDir || !ph || !branch) throw new Error('parallel-review needs args.runDir, args.phase, args.branch')
 const RESULT = {
   type: 'object',
@@ -17,6 +17,9 @@ const RESULT = {
     questions: { type: 'array', items: { type: 'object' } },
   },
 }
+// Screens, components, styles, routes and templates. Without a file list the reviewer checks the diff itself.
+const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss|sass|less)$|(^|\/)(ui|components|pages|views|screens|layouts|routes|prototype)\//i
+const uiChanged = !Array.isArray(changedFiles) || changedFiles.some((f) => UI_FILE.test(f))
 const ctx = `Run directory: ${runDir}\nPhase: ${ph}\nPhase branch: ${branch}\nBase: ${base || 'main'}\n` +
   `Plan: ${runDir}/artifacts/plan.json\nArchitecture: ${runDir}/artifacts/architecture.json\n` +
   `Requirements: ${runDir}/artifacts/requirements.json\nEffective config: ${runDir}/effective-config.json\n`
@@ -25,9 +28,10 @@ const ctx = `Run directory: ${runDir}\nPhase: ${ph}\nPhase branch: ${branch}\nBa
 phase('QA')
 const qa = await agent(`${ctx}Verify the phase. Commit any tests you add to ${branch}. Write ${runDir}/artifacts/phase-${ph}/qa-report.json.`, { agentType: 'brief2app:delivery:qa', label: 'qa', phase: 'QA', schema: RESULT })
 phase('Review')
-const [code, security, observability] = await parallel([
+const [code, security, observability, ux] = await parallel([
   () => agent(`${ctx}Review the diff. Write ${runDir}/artifacts/phase-${ph}/review-findings-code-reviewer.json.`, { agentType: 'brief2app:review:code-reviewer', label: 'code-review', phase: 'Review', schema: RESULT }),
   () => agent(`${ctx}Mode: phase review. Write ${runDir}/artifacts/phase-${ph}/review-findings-security-reviewer.json.`, { agentType: 'brief2app:review:security-reviewer', label: 'security-review', phase: 'Review', schema: RESULT }),
   () => agent(`${ctx}Mode: review. Observability spec: ${runDir}/artifacts/observability-spec.md. Write ${runDir}/artifacts/phase-${ph}/review-findings-observability.json.`, { agentType: 'brief2app:delivery:observability', label: 'observability-review', phase: 'Review', schema: RESULT }),
+  ...(uiChanged ? [() => agent(`${ctx}Mode: phase review. UX spec: ${runDir}/artifacts/ux-spec.md. Write ${runDir}/artifacts/phase-${ph}/review-findings-ux-reviewer.json.`, { agentType: 'brief2app:review:ux-reviewer', label: 'ux-review', phase: 'Review', schema: RESULT })] : []),
 ])
-return { qa, code, security, observability }
+return { qa, code, security, observability, ux: ux || null }
