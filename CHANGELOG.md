@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.4...brief2app--v0.27.0) (2026-12-22)
+
+
+### Features
+
+* add ux-reviewer agent that checks UI design logic ([#86](https://github.com/flashsprintsolutions/brief2app/issues/86)) ([b17c041](https://github.com/flashsprintsolutions/brief2app/commit/b17c04171af9b0d2a93247259c257de0eef474e0))
+
 ## [0.26.4](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.3...brief2app--v0.26.4) (2026-12-22)
 
 
