@@ -23,6 +23,7 @@ import * as parallelism from '../lib/parallelism.mjs';
 import * as ports from '../lib/ports.mjs';
 import * as prWatch from '../lib/pr-watch.mjs';
 import * as agentHealth from '../lib/agent-health.mjs';
+import { isUiFile } from '../lib/ui-files.mjs';
 
 class UsageError extends Error {}
 
@@ -305,13 +306,23 @@ async function gateChecks(dir, gate, phase) {
     else if (!v.valid) errs.push(...v.errors.map((e) => `qa-report.json: ${e}`));
     // Derived from the contents, not just the top-level flag.
     else if (!qa.passed || !qa.checks.length || !qa.checks.every((c) => c.passed) || !(qa.exitCriteria || []).every((c) => c.met)) errs.push(`QA for ${phase} has not passed`);
-    // observability and ux-reviewer reviews are optional (a run may override observability away; ux-reviewer runs only
-    // when the phase changes UI files), but their blocking findings count.
-    const optionalReviewers = ['observability', 'ux-reviewer'];
-    for (const r of ['code-reviewer', 'security-reviewer', ...optionalReviewers]) {
+    // observability review is optional (a run may override that profile away), but its blocking findings count.
+    // ux-reviewer findings are required when the phase changed UI files (review-scope.json; without it, when the run
+    // has a ux-spec), and must match the schema before their blocking findings count.
+    const scope = readJsonIfExists(artifactPath(dir, `phase-${phase}/review-scope.json`));
+    const uxRequired = scope ? scope.uiChanged === true : fs.existsSync(artifactPath(dir, 'ux-spec.md'));
+    for (const r of ['code-reviewer', 'security-reviewer', 'observability', 'ux-reviewer']) {
       const f = readJsonIfExists(artifactPath(dir, `phase-${phase}/review-findings-${r}.json`));
-      if (!f) { if (!optionalReviewers.includes(r)) errs.push(`${r} findings missing for ${phase}`); }
-      else if (f.findings.some((x) => x.severity === 'blocking')) errs.push(`${r} has blocking findings for ${phase}`);
+      if (!f) {
+        if (r === 'ux-reviewer' && uxRequired) errs.push(`ux-reviewer findings missing for ${phase} (UI files changed; re-run parallel-review)`);
+        else if (!['observability', 'ux-reviewer'].includes(r)) errs.push(`${r} findings missing for ${phase}`);
+        continue;
+      }
+      if (r === 'ux-reviewer') {
+        const v = validate('review-findings.schema.json', f);
+        if (!v.valid) { errs.push(...v.errors.map((e) => `review-findings-ux-reviewer.json: ${e}`)); continue; }
+      }
+      if (f.findings.some((x) => x.severity === 'blocking')) errs.push(`${r} has blocking findings for ${phase}`);
     }
   }
   if (gate === 'G4') {
@@ -425,6 +436,27 @@ commands.parallelism = async ([runId, ...rest]) => {
   const result = { ...load, running, ...d, highSince: d.highSince ? new Date(d.highSince).toISOString() : null, disk, warnings: disk.warning ? [disk.warning] : [], settings: cfg, checkedAt: new Date().toISOString() };
   writeJson(file, result);
   out(result);
+};
+
+// ---- review scope: which files a phase review round covers, and whether it is a UI round
+
+commands['review-scope'] = async ([runId, ...rest]) => {
+  const { dir } = runCtx(runId);
+  const usage = 'review-scope <runId> --phase P1 --base <pre-phase base> --branch <phase branch> [--repo <dir>]';
+  const { values } = parseArgs({ args: rest, options: { phase: { type: 'string' }, base: { type: 'string' }, branch: { type: 'string' }, repo: { type: 'string' } } });
+  if (!values.phase || !values.base || !values.branch) throw new UsageError(usage);
+  if (!/^[A-Za-z0-9_.-]+$/.test(values.phase) || values.phase.includes('..') || [values.base, values.branch].some((r) => r.startsWith('-'))) throw new UsageError(usage);
+  const repo = path.resolve(values.repo || projectRoot());
+  const changedFiles = execFileSync('git', ['-C', repo, 'diff', '--name-only', `${values.base}...${values.branch}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    .split('\n').filter(Boolean);
+  const uiFiles = changedFiles.filter(isUiFile);
+  const uiChanged = uiFiles.length > 0;
+  writeJson(artifactPath(dir, `phase-${values.phase}/review-scope.json`), { phase: values.phase, base: values.base, branch: values.branch, uiChanged, uiFiles, changedFiles });
+  // Each round starts clean: a UI round needs a fresh ux review, a non-UI round has no UX findings.
+  const ux = artifactPath(dir, `phase-${values.phase}/review-findings-ux-reviewer.json`);
+  if (uiChanged) fs.rmSync(ux, { force: true });
+  else writeJson(ux, { phase: values.phase, reviewer: 'ux-reviewer', findings: [] });
+  out({ phase: values.phase, uiChanged, uiFiles, changedFiles, uxFindings: uiChanged ? 'cleared: ux-reviewer writes them this round' : 'empty: no UI files changed' });
 };
 
 // ---- ports
@@ -855,6 +887,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   gate <runId> <G1..G5> [--phase P1] [--headless]   approve <runId> --gate G2 [--phase P1] [--decision ...] [--comment ...] [--sha256 <digest shown by gate>]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
+  review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux findings)
   port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)

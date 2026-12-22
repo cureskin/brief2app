@@ -3,9 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { tmpProject, cli, FIX, ROOT, write } from './helpers.mjs';
 import { validate } from '../lib/validate.mjs';
 import { checkProfile } from '../lib/profiles.mjs';
+import { UI_FILE, isUiFile } from '../lib/ui-files.mjs';
 
 function start(t, { before } = {}) {
   const root = tmpProject(t);
@@ -168,6 +170,70 @@ test('#25 G3 derives QA success from checks and exit criteria; #51 phase only fo
   assert.equal(ctx.b2a('gate', ctx.runId, 'G3').code, 64);
   assert.equal(ctx.b2a('gate', ctx.runId, 'G2', '--phase', 'P1').code, 64);
   assert.equal(ctx.b2a('approve', ctx.runId, '--gate', 'G2', '--phase', 'P1').code, 64);
+});
+
+test('G3 requires valid ux-reviewer findings for a UI phase; review-scope resets them each round', (t) => {
+  const ctx = start(t);
+  toG2(ctx);
+  ctx.b2a('approve', ctx.runId, '--gate', 'G2');
+  const P = path.join(ctx.R, 'artifacts/phase-P1');
+  write(path.join(P, 'phase-report.md'), '# P1');
+  for (const r of ['code-reviewer', 'security-reviewer']) write(path.join(P, `review-findings-${r}.json`), JSON.stringify({ findings: [] }));
+  write(path.join(P, 'qa-report.json'), JSON.stringify({ phase: 'P1', passed: true, checks: [{ name: 'test', command: 'npm test', passed: true }], exitCriteria: [{ criterion: 'works', met: true }] }));
+  const uxFile = path.join(P, 'review-findings-ux-reviewer.json');
+  const uxFindings = (severity) => JSON.stringify({ phase: 'P1', reviewer: 'ux-reviewer', findings: [{ id: 'UX-001', severity, file: 'src/pages/a.tsx', summary: 's' }] });
+  const g3 = () => ctx.b2a('gate', ctx.runId, 'G3', '--phase', 'P1').json;
+  const git = (...a) => { const r = spawnSync('git', ['-C', ctx.root, ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-q', '-b', 'main'); git('config', 'user.email', 't@example.com'); git('config', 'user.name', 't');
+  write(path.join(ctx.root, 'README.md'), 'x'); git('add', 'README.md'); git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'b2a/x/phase-P1');
+  write(path.join(ctx.root, 'src/services/release.ts'), 'export {}'); git('add', 'src'); git('commit', '-qm', 'api');
+  const scope = () => ctx.b2a('review-scope', ctx.runId, '--phase', 'P1', '--base', 'main', '--branch', 'b2a/x/phase-P1').json;
+
+  // A round that changes no UI file replaces an earlier round's blocking UX findings with an empty, valid file.
+  write(uxFile, uxFindings('blocking'));
+  const api = scope();
+  assert.deepEqual([api.uiChanged, api.changedFiles], [false, ['src/services/release.ts']]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(uxFile, 'utf8')), { phase: 'P1', reviewer: 'ux-reviewer', findings: [] });
+  assert.equal(g3().ready, true);
+
+  // A UI round clears the file: a failed or skipped ux run leaves G3 not ready.
+  write(path.join(ctx.root, 'templates/release.ejs'), '<p></p>'); git('add', 'templates'); git('commit', '-qm', 'ui');
+  const ui = scope();
+  assert.deepEqual([ui.uiChanged, ui.uiFiles], [true, ['templates/release.ejs']]);
+  assert.equal(fs.existsSync(uxFile), false);
+  assert.match(g3().errors.join(), /ux-reviewer findings missing for P1/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(P, 'review-scope.json'), 'utf8')).uiChanged, true);
+
+  // The file must match the schema before its severities count.
+  write(uxFile, uxFindings('Blocking'));
+  assert.match(g3().errors.join(), /review-findings-ux-reviewer\.json: .*severity/);
+  write(uxFile, JSON.stringify({ findings: [] }));
+  assert.match(g3().errors.join(), /review-findings-ux-reviewer\.json: .*(phase|reviewer)/);
+  write(uxFile, uxFindings('blocking'));
+  assert.match(g3().errors.join(), /ux-reviewer has blocking findings/);
+  write(uxFile, uxFindings('major'));
+  assert.equal(g3().ready, true);
+
+  // Without review-scope.json, a run with a UX spec needs the UX review.
+  fs.rmSync(path.join(P, 'review-scope.json'));
+  fs.rmSync(uxFile);
+  assert.equal(g3().ready, true, 'no UI in this run');
+  write(path.join(ctx.R, 'artifacts/ux-spec.md'), '# UX');
+  assert.match(g3().errors.join(), /ux-reviewer findings missing/);
+  assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', 'P1').code, 64);
+  assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', '../x', '--base', 'main', '--branch', 'b2a/x/phase-P1').code, 64);
+  assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', 'P1', '--base=--output=x', '--branch', 'b2a/x/phase-P1').code, 64);
+});
+
+test('UI file pattern: screens, styles and templates; parallel-review keeps the same literal', () => {
+  for (const f of ['src/pages/Release.tsx', 'apps/web/src/components/table.ts', 'styles/app.scss', 'public/index.html', 'templates/release.ejs',
+    'views/index.pug', 'src/emails/welcome.hbs', 'layouts/default.liquid', 'src/App.svelte', 'src/pages/index.astro', 'site/base.njk', 'app/views/home.erb']) {
+    assert.equal(isUiFile(f), true, f);
+  }
+  for (const f of ['src/services/release.ts', 'test/release.test.ts', 'README.md', 'package.json']) assert.equal(isUiFile(f), false, f);
+  const wf = fs.readFileSync(path.join(ROOT, 'workflows/parallel-review.js'), 'utf8').match(/^const UI_FILE = (\/.*\/i)$/m)[1];
+  assert.equal(wf, `/${UI_FILE.source}/i`);
 });
 
 test('ux-reviewer profile: valid review-tier opus profile, read-only on code, walks the logic checklist', () => {

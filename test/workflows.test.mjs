@@ -60,13 +60,14 @@ test('parallel-review runs ux-reviewer only when the changed files touch UI', as
     const r = await run(agent, parallel, null, () => {}, () => {}, { runDir: '/r', phase: 'P1', branch: 'b2a/x/phase-P1', changedFiles }, null, null);
     return { labels, ux: r.ux };
   };
-  for (const ui of [['src/pages/Release.tsx'], ['apps/web/src/components/table.ts', 'README.md'], ['styles/app.scss']]) {
+  for (const ui of [['src/pages/Release.tsx'], ['public/index.html'], ['apps/web/src/components/table.ts', 'README.md'], ['styles/app.scss'],
+    ['templates/release.ejs'], ['views/index.pug'], ['src/emails/welcome.hbs'], ['src/App.svelte']]) {
     const { labels, ux } = await reviewed(ui);
     assert.ok(labels.includes('ux-review'), ui.join());
     assert.equal(ux.status, 'done');
   }
   const api = await reviewed(['src/services/release.ts', 'test/release.test.ts']);
   assert.ok(!api.labels.includes('ux-review'));
-  assert.equal(api.ux, null);
+  assert.equal(api.ux.status, 'skipped', 'review-scope already wrote the empty findings file for this round');
   assert.ok((await reviewed(undefined)).labels.includes('ux-review'), 'no file list: the reviewer checks the diff itself');
 });

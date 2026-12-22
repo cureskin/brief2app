@@ -17,8 +17,9 @@ const RESULT = {
     questions: { type: 'array', items: { type: 'object' } },
   },
 }
-// Screens, components, styles, routes and templates. Without a file list the reviewer checks the diff itself.
-const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss|sass|less)$|(^|\/)(ui|components|pages|views|screens|layouts|routes|prototype)\//i
+// Screens, components, styles, routes and templates (same pattern as lib/ui-files.mjs). Without a file list the
+// reviewer checks the diff itself. A skipped round still has an empty findings file: `review-scope` writes it.
+const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss|sass|less|ejs|hbs|handlebars|mustache|njk|nunjucks|pug|jade|liquid|twig|erb|haml|slim|jinja2?|j2|cshtml|razor)$|(^|\/)(ui|components|pages|views|screens|layouts|partials|templates|routes|prototype)\//i
 const uiChanged = !Array.isArray(changedFiles) || changedFiles.some((f) => UI_FILE.test(f))
 const ctx = `Run directory: ${runDir}\nPhase: ${ph}\nPhase branch: ${branch}\nBase: ${base || 'main'}\n` +
   `Plan: ${runDir}/artifacts/plan.json\nArchitecture: ${runDir}/artifacts/architecture.json\n` +
@@ -34,4 +35,4 @@ const [code, security, observability, ux] = await parallel([
   () => agent(`${ctx}Mode: review. Observability spec: ${runDir}/artifacts/observability-spec.md. Write ${runDir}/artifacts/phase-${ph}/review-findings-observability.json.`, { agentType: 'brief2app:delivery:observability', label: 'observability-review', phase: 'Review', schema: RESULT }),
   ...(uiChanged ? [() => agent(`${ctx}Mode: phase review. UX spec: ${runDir}/artifacts/ux-spec.md. Write ${runDir}/artifacts/phase-${ph}/review-findings-ux-reviewer.json.`, { agentType: 'brief2app:review:ux-reviewer', label: 'ux-review', phase: 'Review', schema: RESULT })] : []),
 ])
-return { qa, code, security, observability, ux: ux || null }
+return { qa, code, security, observability, ux: ux || { status: 'skipped', outputs: [], summary: 'no UI files changed' } }
