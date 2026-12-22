@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.4](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.3...brief2app--v0.26.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* reply targets for bot findings, date-dependent tests, release order and migration checks ([#84](https://github.com/flashsprintsolutions/brief2app/issues/84)) ([8a6d70b](https://github.com/flashsprintsolutions/brief2app/commit/8a6d70b33cf361526cbc4debd0d78c5365ffe9a7))
+
 ## [0.26.3](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.2...brief2app--v0.26.3) (2026-12-16)
 
 
