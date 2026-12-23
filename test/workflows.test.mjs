@@ -71,3 +71,31 @@ test('parallel-review runs ux-reviewer only when the changed files touch UI', as
   assert.equal(api.ux.status, 'skipped', 'review-scope already wrote the empty findings file for this round');
   assert.ok((await reviewed(undefined)).labels.includes('ux-review'), 'no file list: the reviewer checks the diff itself');
 });
+
+test('parallel-review stages: qa stops after QA, review starts at the reviewers with the refreshed changedFiles', async () => {
+  const src = fs.readFileSync(path.join(dir, 'parallel-review.js'), 'utf8').replace(/^export const meta = /, 'const meta = ');
+  const run = async (extra) => {
+    const labels = [];
+    const agent = async (prompt, o) => { labels.push(o.label); return { status: 'done', outputs: [], summary: 's' }; };
+    const parallel = async (thunks) => Promise.all(thunks.map((f) => f()));
+    const fn = new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', 'workflow', src);
+    const r = await fn(agent, parallel, null, () => {}, () => {}, { runDir: '/r', phase: 'P1', branch: 'b2a/x/phase-P1', ...extra }, null, null);
+    return { labels, r };
+  };
+  const qa = await run({ stage: 'qa', changedFiles: ['src/services/a.ts'] });
+  assert.deepEqual([qa.labels, Object.keys(qa.r)], [['qa'], ['qa']]);
+  // QA committed a component test, so the scope run between the stages now reports UI.
+  const review = await run({ stage: 'review', changedFiles: ['src/services/a.ts', 'src/components/Button.test.tsx'] });
+  assert.ok(!review.labels.includes('qa'));
+  assert.deepEqual(review.labels.sort(), ['code-review', 'observability-review', 'security-review', 'ux-review']);
+  assert.equal(review.r.qa, null);
+  await assert.rejects(run({ stage: 'all' }), /stage is qa or review/);
+});
+
+test('phases.md runs review-scope between the QA stage and the review stage', () => {
+  const md = fs.readFileSync(path.join(ROOT, 'skills/build/reference/phases.md'), 'utf8');
+  const step = md.match(/^4\. Run the `parallel-review` workflow in two stages.*$/m)[0];
+  const at = (s) => step.indexOf(s);
+  assert.ok(at('stage: "qa"') >= 0 && at('stage: "qa"') < at('B2A review-scope') && at('B2A review-scope') < at('stage: "review"'), step);
+  assert.match(step, /`qa`, then `review-scope`, then the reviewers/);
+});

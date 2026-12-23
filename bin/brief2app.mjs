@@ -447,8 +447,9 @@ commands['review-scope'] = async ([runId, ...rest]) => {
   if (!values.phase || !values.base || !values.branch) throw new UsageError(usage);
   if (!/^[A-Za-z0-9_.-]+$/.test(values.phase) || values.phase.includes('..') || [values.base, values.branch].some((r) => r.startsWith('-'))) throw new UsageError(usage);
   const repo = path.resolve(values.repo || projectRoot());
-  const changedFiles = execFileSync('git', ['-C', repo, 'diff', '--name-only', `${values.base}...${values.branch}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-    .split('\n').filter(Boolean);
+  // --no-renames: a renamed UI file counts by its old path too; -z: unquoted, NUL-separated names (non-ASCII paths).
+  const changedFiles = execFileSync('git', ['-C', repo, 'diff', '--name-only', '--no-renames', '-z', `${values.base}...${values.branch}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    .split('\0').filter(Boolean);
   const uiFiles = changedFiles.filter(isUiFile);
   const uiChanged = uiFiles.length > 0;
   writeJson(artifactPath(dir, `phase-${values.phase}/review-scope.json`), { phase: values.phase, base: values.base, branch: values.branch, uiChanged, uiFiles, changedFiles });

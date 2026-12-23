@@ -226,6 +226,22 @@ test('G3 requires valid ux-reviewer findings for a UI phase; review-scope resets
   assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', 'P1', '--base=--output=x', '--branch', 'b2a/x/phase-P1').code, 64);
 });
 
+test('review-scope counts a renamed UI file by its old path and reads non-ASCII names', (t) => {
+  const ctx = start(t);
+  const git = (...a) => { const r = spawnSync('git', ['-C', ctx.root, ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-q', '-b', 'main'); git('config', 'user.email', 't@example.com'); git('config', 'user.name', 't');
+  write(path.join(ctx.root, 'landing.html'), '<h1>Hello</h1>\n'.repeat(20)); git('add', 'landing.html'); git('commit', '-qm', 'base');
+  const scope = (branch) => ctx.b2a('review-scope', ctx.runId, '--phase', 'P1', '--base', 'main', '--branch', branch).json;
+  git('checkout', '-qb', 'rename'); git('mv', 'landing.html', 'landing.txt'); git('commit', '-qm', 'rename');
+  const renamed = scope('rename');
+  assert.equal(renamed.uiChanged, true);
+  assert.deepEqual([renamed.uiFiles, renamed.changedFiles.sort()], [['landing.html'], ['landing.html', 'landing.txt']]);
+  git('checkout', '-q', 'main'); git('checkout', '-qb', 'accent');
+  write(path.join(ctx.root, 'styles/café.css'), 'a{}'); git('add', 'styles'); git('commit', '-qm', 'accent');
+  const accent = scope('accent');
+  assert.deepEqual([accent.uiChanged, accent.uiFiles], [true, ['styles/café.css']]);
+});
+
 test('UI file pattern: screens, styles and templates; parallel-review keeps the same literal', () => {
   for (const f of ['src/pages/Release.tsx', 'apps/web/src/components/table.ts', 'styles/app.scss', 'public/index.html', 'templates/release.ejs',
     'views/index.pug', 'src/emails/welcome.hbs', 'layouts/default.liquid', 'src/App.svelte', 'src/pages/index.astro', 'site/base.njk', 'app/views/home.erb']) {
