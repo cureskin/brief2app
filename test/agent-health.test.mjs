@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  isPollingLoop, isForegroundRole, analyzeTranscript, endedAgents, checkAgents, checkSession, projectTranscriptDir, stallKeys,
+  isPollingLoop, isBlindSleep, isForegroundRole, analyzeTranscript, endedAgents, checkAgents, checkSession, projectTranscriptDir, stallKeys,
 } from '../lib/agent-health.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
@@ -30,6 +30,11 @@ test('isPollingLoop: until/while with sleep, and timeout N bash -c until; plain 
     'npx jest src/a.unit.test.ts', 'sleep 2', 'while read f; do echo "$f"; done < files.txt', 'echo "until we sleep"',
     'git log --until=yesterday', 'timeout 600 npx playwright test e2e/my-work.spec.ts', '', undefined,
   ]) assert.equal(isPollingLoop(ok), false, String(ok));
+});
+
+test('isBlindSleep: sleep of 5 s or more in command position; short sleeps and text are fine', () => {
+  for (const c of ['sleep 150; tail -c 400 /tmp/x/tasks/b1.output', 'cd wt && sleep 5 && cat log', 'sleep 2m', 'npx jest a.test.ts; sleep 30', 'sleep 7.5']) assert.equal(isBlindSleep(c), true, c);
+  for (const c of ['sleep 2', 'sleep 1; curl -sf localhost:4961', 'echo "sleep 60"', 'grep -n sleep src/a.ts', 'npx jest --testNamePattern=sleep', '', undefined]) assert.equal(isBlindSleep(c), false, String(c));
 });
 
 test('isForegroundRole: developers, per-repo developers and integrators', () => {

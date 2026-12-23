@@ -21,6 +21,10 @@ test('foreground rule: developer and integrator subagents may not background com
   assert.ok(denied(loop));
   assert.match(reason(loop), /polling loops are not allowed/);
   assert.ok(denied(bash('brief2app:delivery:developer', "timeout 600 bash -c 'until curl -sf localhost:4300; do :; done'")));
+  const nap = bash('releasebook-ui-developer', 'sleep 150; tail -c 400 /tmp/x/tasks/b1.output');
+  assert.ok(denied(nap));
+  assert.match(reason(nap), /sleep of 5 s or more is not allowed/);
+  assert.equal(foregroundReason({ tool_name: 'Bash', agent_type: 'brief2app:leadership:delivery-manager', tool_input: { command: 'sleep 60; ls' } }), null, 'other roles may sleep');
   assert.ok(!denied(bash('releasebook-developer', 'ls', { timeout: 600000 })), 'foreground with a timeout is fine');
   assert.ok(!denied(bash('brief2app:leadership:delivery-manager', 'ls', { run_in_background: true })), 'other roles keep the tool default');
   assert.ok(!denied(bash(undefined, 'ls', { run_in_background: true })), 'the main thread (no agent_type) is not affected');
