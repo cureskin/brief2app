@@ -320,12 +320,23 @@ async function gateChecks(dir, gate, phase) {
       if (f.findings.some((x) => x.severity === 'blocking')) errs.push(`${r} has blocking findings for ${phase}`);
     }
     // UX findings: the phase review's file and, in the continuous flow, one PR-mode file per UI task
-    // (review-findings-ux-reviewer-<task-id>.json). Either satisfies the requirement; all must be valid and non-blocking.
+    // (review-findings-ux-reviewer-<task-id>.json). All present files must be valid and non-blocking.
+    // - A phase scope with UI changes needs this round's phase file (review-scope removed the old one).
+    // - Without a scope, any UX file satisfies a run with a UX spec, and every tracked PR marked
+    //   uxReviewPhase = <phase> needs its own task file.
+    // - A task whose tracked PRs were all closed without merge (dropped) no longer counts.
     const phaseDir = artifactPath(dir, `phase-${phase}`);
-    const uxNames = (fs.existsSync(phaseDir) ? fs.readdirSync(phaseDir) : [])
-      .filter((n) => n === 'review-findings-ux-reviewer.json' || /^review-findings-ux-reviewer-[A-Za-z0-9._-]+\.json$/.test(n))
-      .sort();
-    if (uxNames.length === 0 && uxRequired) errs.push(`ux-reviewer findings missing for ${phase} (UI files changed; re-run parallel-review)`);
+    const phaseUx = 'review-findings-ux-reviewer.json';
+    const taskOf = (n) => /^review-findings-ux-reviewer-([A-Za-z0-9._-]+)\.json$/.exec(n)?.[1];
+    const tracked = Object.values(readJsonIfExists(artifactPath(dir, 'pr-tracker.json'))?.prs || {});
+    const prsOf = (taskId) => tracked.filter((p) => p.taskId === taskId);
+    const dropped = (taskId) => prsOf(taskId).length > 0 && prsOf(taskId).every((p) => String(p.state).toLowerCase() === 'closed');
+    const names = fs.existsSync(phaseDir) ? fs.readdirSync(phaseDir) : [];
+    const uxNames = names.filter((n) => n === phaseUx || (taskOf(n) && !dropped(taskOf(n)))).sort();
+    if (scope?.uiChanged === true && !names.includes(phaseUx)) errs.push(`ux-reviewer findings missing for ${phase} (UI files changed; re-run parallel-review)`);
+    else if (uxRequired && uxNames.length === 0) errs.push(`ux-reviewer findings missing for ${phase} (UI files changed; re-run parallel-review)`);
+    const needed = [...new Set(tracked.filter((p) => p.uxReviewPhase === phase && p.taskId && !dropped(p.taskId)).map((p) => p.taskId))].sort();
+    for (const t of needed) if (!names.includes(`review-findings-ux-reviewer-${t}.json`)) errs.push(`ux-reviewer findings missing for ${phase} task ${t} (run ux-reviewer in PR mode on its PR)`);
     for (const name of uxNames) {
       const f = readJsonIfExists(path.join(phaseDir, name));
       const v = f ? validate('review-findings.schema.json', f) : { valid: false, errors: ['not valid JSON'] };

@@ -235,6 +235,26 @@ test('G3 requires valid ux-reviewer findings for a UI phase; review-scope resets
   assert.equal(g3().ready, true, 'phase and task files together');
   write(path.join(P, 'review-findings-ux-reviewer-notes.md'), 'not a findings file');
   assert.equal(g3().ready, true);
+
+  // A phase scope with UI changes needs this round's phase file, even when PR-mode files exist.
+  fs.rmSync(uxFile);
+  write(path.join(P, 'review-scope.json'), JSON.stringify({ phase: 'P1', uiChanged: true }));
+  assert.match(g3().errors.join(), /ux-reviewer findings missing for P1 \(UI files changed/);
+  fs.rmSync(path.join(P, 'review-scope.json'));
+  assert.equal(g3().ready, true);
+
+  // Tracked UI PRs marked for review need their own file; a task whose PRs all closed unmerged is dropped.
+  const tracker = path.join(ctx.R, 'artifacts/pr-tracker.json');
+  const prs = (extra) => write(tracker, JSON.stringify({ prs: { 'o/ui#1': { taskId: 'T2.ui-a', lane: 'ui', state: 'merged', uxReviewPhase: 'P1' }, 'o/ui#2': { taskId: 'T2.ui-c', lane: 'ui', state: 'open', uxReviewPhase: 'P1' }, ...extra } }));
+  prs({});
+  assert.match(g3().errors.join(), /ux-reviewer findings missing for P1 task T2\.ui-c/);
+  write(taskFile('T2.ui-c'), uxFindings('blocking'));
+  assert.match(g3().errors.join(), /blocking findings for P1 \(review-findings-ux-reviewer-T2\.ui-c\.json\)/);
+  prs({ 'o/ui#2': { taskId: 'T2.ui-c', lane: 'ui', state: 'closed', uxReviewPhase: 'P1' } });
+  assert.equal(g3().ready, true, 'a dropped task neither needs a review nor blocks');
+  prs({ 'o/ui#2': { taskId: 'T2.ui-c', lane: 'ui', state: 'closed', uxReviewPhase: 'P1' }, 'o/ui#3': { taskId: 'T2.ui-c', lane: 'ui', state: 'open' } });
+  assert.match(g3().errors.join(), /blocking findings .*T2\.ui-c/, 'redone task: its findings count again');
+  fs.rmSync(tracker); fs.rmSync(taskFile('T2.ui-c'));
   assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', 'P1').code, 64);
   assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', '../x', '--base', 'main', '--branch', 'b2a/x/phase-P1').code, 64);
   assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', 'P1', '--base=--output=x', '--branch', 'b2a/x/phase-P1').code, 64);
