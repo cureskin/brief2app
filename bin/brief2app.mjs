@@ -311,18 +311,26 @@ async function gateChecks(dir, gate, phase) {
     // has a ux-spec), and must match the schema before their blocking findings count.
     const scope = readJsonIfExists(artifactPath(dir, `phase-${phase}/review-scope.json`));
     const uxRequired = scope ? scope.uiChanged === true : fs.existsSync(artifactPath(dir, 'ux-spec.md'));
-    for (const r of ['code-reviewer', 'security-reviewer', 'observability', 'ux-reviewer']) {
+    for (const r of ['code-reviewer', 'security-reviewer', 'observability']) {
       const f = readJsonIfExists(artifactPath(dir, `phase-${phase}/review-findings-${r}.json`));
       if (!f) {
-        if (r === 'ux-reviewer' && uxRequired) errs.push(`ux-reviewer findings missing for ${phase} (UI files changed; re-run parallel-review)`);
-        else if (!['observability', 'ux-reviewer'].includes(r)) errs.push(`${r} findings missing for ${phase}`);
+        if (r !== 'observability') errs.push(`${r} findings missing for ${phase}`);
         continue;
       }
-      if (r === 'ux-reviewer') {
-        const v = validate('review-findings.schema.json', f);
-        if (!v.valid) { errs.push(...v.errors.map((e) => `review-findings-ux-reviewer.json: ${e}`)); continue; }
-      }
       if (f.findings.some((x) => x.severity === 'blocking')) errs.push(`${r} has blocking findings for ${phase}`);
+    }
+    // UX findings: the phase review's file and, in the continuous flow, one PR-mode file per UI task
+    // (review-findings-ux-reviewer-<task-id>.json). Either satisfies the requirement; all must be valid and non-blocking.
+    const phaseDir = artifactPath(dir, `phase-${phase}`);
+    const uxNames = (fs.existsSync(phaseDir) ? fs.readdirSync(phaseDir) : [])
+      .filter((n) => n === 'review-findings-ux-reviewer.json' || /^review-findings-ux-reviewer-[A-Za-z0-9._-]+\.json$/.test(n))
+      .sort();
+    if (uxNames.length === 0 && uxRequired) errs.push(`ux-reviewer findings missing for ${phase} (UI files changed; re-run parallel-review)`);
+    for (const name of uxNames) {
+      const f = readJsonIfExists(path.join(phaseDir, name));
+      const v = f ? validate('review-findings.schema.json', f) : { valid: false, errors: ['not valid JSON'] };
+      if (!v.valid) { errs.push(...v.errors.map((e) => `${name}: ${e}`)); continue; }
+      if (f.findings.some((x) => x.severity === 'blocking')) errs.push(`ux-reviewer has blocking findings for ${phase} (${name})`);
     }
   }
   if (gate === 'G4') {

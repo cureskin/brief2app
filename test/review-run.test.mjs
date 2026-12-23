@@ -221,6 +221,20 @@ test('G3 requires valid ux-reviewer findings for a UI phase; review-scope resets
   assert.equal(g3().ready, true, 'no UI in this run');
   write(path.join(ctx.R, 'artifacts/ux-spec.md'), '# UX');
   assert.match(g3().errors.join(), /ux-reviewer findings missing/);
+
+  // Continuous flow: PR-mode files (one per UI task) stand in for the phase file; each must be valid and non-blocking.
+  const taskFile = (id) => path.join(P, `review-findings-ux-reviewer-${id}.json`);
+  write(taskFile('T2.ui-a'), uxFindings('major'));
+  assert.equal(g3().ready, true, 'a PR-mode UX review satisfies the requirement');
+  write(taskFile('T2.ui-b'), uxFindings('blocking'));
+  assert.match(g3().errors.join(), /ux-reviewer has blocking findings for P1 \(review-findings-ux-reviewer-T2\.ui-b\.json\)/);
+  write(taskFile('T2.ui-b'), JSON.stringify({ findings: [] }));
+  assert.match(g3().errors.join(), /review-findings-ux-reviewer-T2\.ui-b\.json: /);
+  write(taskFile('T2.ui-b'), uxFindings('minor'));
+  write(uxFile, uxFindings('major'));
+  assert.equal(g3().ready, true, 'phase and task files together');
+  write(path.join(P, 'review-findings-ux-reviewer-notes.md'), 'not a findings file');
+  assert.equal(g3().ready, true);
   assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', 'P1').code, 64);
   assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', '../x', '--base', 'main', '--branch', 'b2a/x/phase-P1').code, 64);
   assert.equal(ctx.b2a('review-scope', ctx.runId, '--phase', 'P1', '--base=--output=x', '--branch', 'b2a/x/phase-P1').code, 64);
