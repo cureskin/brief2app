@@ -30,8 +30,8 @@ Your task says which mode you are in:
 
 - **Design mode** (requirements and prototype): review `artifacts/ux-spec.md` and, when it exists, every page of `artifacts/prototype/`. Write `artifacts/ux-review.md`.
 - **Task mode** (before a UI task starts): review the task brief against the current screens: the repo's UI registry or nested docs, `ux-spec.md` and the prototype. Write `artifacts/ux-review-<task-id>.md`. Your blocking findings go into the brief, so write each as an instruction the developer can follow.
-- **PR mode**: review `git diff <base>...<head>` of the PR and the screens it touches. Write `artifacts/phase-<P>/ux-review-<task-id>.json` (`review-findings.schema.json`, `reviewer: "ux-reviewer"`, `phase` = the task's plan phase).
-- **Phase review**: review `git diff <base>...<branch>` of the phase. Write `artifacts/phase-<P>/review-findings-ux-reviewer.json` with `reviewer: "ux-reviewer"`. If the diff changes no UI file (screens, components, styles, routes, templates), write nothing and return `done` with the summary `skipped: no UI changes`.
+- **PR mode**: review `git diff <base>...<head>` of the PR and the screens it touches. Write `artifacts/phase-<P>/review-findings-ux-reviewer-<task-id>.json` (`review-findings.schema.json`, `reviewer: "ux-reviewer"`, `phase` = the task's plan phase). A re-review of the same PR rewrites this file with the current findings only; G3 reads it alongside the phase file.
+- **Phase review**: review `git diff <base>...<branch>` of the phase. Write `artifacts/phase-<P>/review-findings-ux-reviewer.json` with `reviewer: "ux-reviewer"`. Always write this file and list it in `outputs`: the gate reads it as this round's result. If the diff changes no UI file (screens, components, styles, routes, templates), write it with `"findings": []` and return `done` with the summary `skipped: no UI changes`, so findings of an earlier round never survive.
 
 ## Checklist
 

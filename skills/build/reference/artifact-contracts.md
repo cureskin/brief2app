@@ -19,7 +19,8 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | task-result | artifacts/phase-<P>/task-result-<T>.json | task-result.schema.json | developer | plan |
 | merge-report | artifacts/phase-<P>/merge-report.json | merge-report.schema.json | integrator | task-result |
 | qa-report | artifacts/phase-<P>/qa-report.json | qa-report.schema.json | qa | merge-report |
-| review-findings | artifacts/phase-<P>/review-findings-<reviewer>.json; ux-reviewer per UI PR: artifacts/phase-<P>/ux-review-<T>.json | review-findings.schema.json | code-reviewer, security-reviewer, observability, ux-reviewer (only when UI files changed) | merge-report |
+| review-findings | artifacts/phase-<P>/review-findings-<reviewer>.json; ux-reviewer per UI PR: artifacts/phase-<P>/review-findings-ux-reviewer-<T>.json | review-findings.schema.json | code-reviewer, security-reviewer, observability, ux-reviewer (required at G3 when review-scope says UI files changed; empty when they did not) | merge-report |
+| review-scope | artifacts/phase-<P>/review-scope.json | – | CLI (review-scope) | – |
 | phase-report | artifacts/phase-<P>/phase-report.md | – | devops-release | qa-report |
 | release-record | artifacts/release-record.json | release-record.schema.json | devops-release | all G3 |
 | retro | artifacts/retro.json | retro.schema.json | retro | run data |
