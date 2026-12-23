@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.27.0...brief2app--v0.27.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* bind and gate ux-reviewer findings, detect template changes, clear stale UX findings ([#88](https://github.com/flashsprintsolutions/brief2app/issues/88)) ([d470436](https://github.com/flashsprintsolutions/brief2app/commit/d470436517d280687bc07dbfb9d745aea72c4c92))
+* developers check in batches and never sleep-wait; guard denies blind sleeps ([#90](https://github.com/flashsprintsolutions/brief2app/issues/90)) ([a20b594](https://github.com/flashsprintsolutions/brief2app/commit/a20b594725d6308a9c24e374631dfd3da201009b))
+
 ## [0.27.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.26.4...brief2app--v0.27.0) (2026-12-22)
 
 
