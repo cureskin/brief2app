@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { reservePort, releasePort, preferredPort, portIsFree, PORT_DEFAULTS } from '../lib/ports.mjs';
+import { reservePort, releasePort, readReservations, preferredPort, portIsFree, PORT_DEFAULTS } from '../lib/ports.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
 const tmpFile = (t) => {
@@ -86,4 +86,35 @@ test('cli: port reserves, reuses, avoids and releases', (t) => {
   assert.equal(cli(root, ['port', runId, 'T1.ui', '--release']).json.released, a.json.port);
   assert.notEqual(cli(root, ['port', runId]).code, 0);
   assert.notEqual(cli(root, ['port', runId, 'T1.x', '--avoid', 'abc']).code, 0);
+});
+
+test('reservePort reads a hand-kept flat ports.json, skips its ports and keeps every entry', async (t) => {
+  const file = tmpFile(t);
+  fs.writeFileSync(file, JSON.stringify({ 'T2.a': 6000, 'T2.b': { port: 6001 } }));
+  const r = await reservePort(file, 'T2.c', { isFree: allFree, base: 6000, span: 3 });
+  assert.equal(r.port, 6002);
+  const again = await reservePort(file, 'T2.a', { isFree: allFree, base: 6000, span: 3 });
+  assert.deepEqual([again.port, again.reused], [6000, true]);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(Object.keys(saved.reservations).sort(), ['T2.a', 'T2.b', 'T2.c']);
+  assert.equal(saved.reservations['T2.b'].port, 6001);
+});
+
+test('releasePort works on a flat ports.json', async (t) => {
+  const file = tmpFile(t);
+  fs.writeFileSync(file, JSON.stringify({ 'T2.a': 6000, 'T2.b': 6001 }));
+  assert.equal(await releasePort(file, 'T2.a'), 6000);
+  assert.equal(await releasePort(file, 'T2.zz'), null);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { reservations: { 'T2.b': { port: 6001 } } });
+});
+
+test('readReservations names the bad entry and accepts an empty file', async (t) => {
+  const file = tmpFile(t);
+  assert.deepEqual(readReservations(file), { reservations: {} });
+  fs.writeFileSync(file, '{}');
+  assert.deepEqual(readReservations(file), { reservations: {} });
+  fs.writeFileSync(file, JSON.stringify({ 'T2.a': 'soon' }));
+  assert.throws(() => readReservations(file), /"T2\.a" has no port number/);
+  fs.writeFileSync(file, '[]');
+  assert.throws(() => readReservations(file), /must be a JSON object/);
 });
