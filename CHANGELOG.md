@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.2](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.27.1...brief2app--v0.27.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* brief2app port reads a hand-kept flat ports.json ([#91](https://github.com/flashsprintsolutions/brief2app/issues/91)) ([3b7467d](https://github.com/flashsprintsolutions/brief2app/commit/3b7467dbd9941252d4b9fe6a67f3dba5d958bea4))
+
 ## [0.27.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.27.0...brief2app--v0.27.1) (2026-12-23)
 
 
