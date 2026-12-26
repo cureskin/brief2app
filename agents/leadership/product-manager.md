@@ -28,6 +28,7 @@ Read the brief, the gap report (only the structured `gap-report.json`; never fet
 
 - `FR-nnn` for functional, `NFR-nnn` for non-functional/compliance/ux requirements.
 - `origin` is `brief` or the `GAP-nnn` id it came from.
+- When `artifacts/compliance-plan.json` exists, add each of its `requirements` as an `NFR-nnn` with `type: "compliance"`, `origin: "compliance:<framework id>"` (for example `compliance:DPDP`) and its acceptance criteria. Never drop or weaken one; send a disagreement back as a question.
 - `priority`: use `must` only for needs the brief states explicitly. Gap-derived items default to their `recommendedPriority` but **never** `must`: the human promotes them at G1.
 - Items with `skepticVerdict: rejected` are listed under `outOfScope`, not as requirements.
 - Every requirement has 1-5 acceptance criteria a QA agent can verify.

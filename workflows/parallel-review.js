@@ -1,13 +1,15 @@
 export const meta = {
   name: 'parallel-review',
-  description: 'brief2app phase review: QA first (it may commit tests), then code, security, observability and (for UI changes) UX review of that revision in parallel',
-  whenToUse: 'Called by /brief2app:build after integration. Args: {runDir, phase, base, branch, changedFiles?, stage?: qa|review}',
-  phases: [{ title: 'QA', detail: 'tests, coverage, scans; commits added tests' }, { title: 'Review', detail: 'code, security, observability and UX reviewers' }],
+  description: 'brief2app phase review: QA first (it may commit tests), then code, security, observability, (for UI changes) UX and compliance review of that revision in parallel',
+  whenToUse: 'Called by /brief2app:build after integration. Args: {runDir, phase, base, branch, changedFiles?, stage?: qa|review, complianceAgents?: string[]}',
+  phases: [{ title: 'QA', detail: 'tests, coverage, scans; commits added tests' }, { title: 'Review', detail: 'code, security, observability, UX and compliance reviewers' }],
 }
 
-const { runDir, phase: ph, base, branch, changedFiles, stage } = args || {}
+const { runDir, phase: ph, base, branch, changedFiles, stage, complianceAgents = [] } = args || {}
 if (!runDir || !ph || !branch) throw new Error('parallel-review needs args.runDir, args.phase, args.branch')
 if (stage !== undefined && stage !== 'qa' && stage !== 'review') throw new Error('parallel-review args.stage is qa or review')
+// The applying compliance-<id> agents (`B2A review-scope` lists them as complianceAgents); each reviews every phase round.
+if (!Array.isArray(complianceAgents) || complianceAgents.some((n) => !/^compliance-[a-z0-9]+$/.test(n))) throw new Error('parallel-review args.complianceAgents is a list of compliance-<id> agent names')
 const RESULT = {
   type: 'object',
   required: ['status', 'outputs', 'summary'],
@@ -36,10 +38,14 @@ if (stage !== 'review') {
   if (stage === 'qa') return { qa }
 }
 phase('Review')
-const [code, security, observability, ux] = await parallel([
+const results = await parallel([
   () => agent(`${ctx}Review the diff. Write ${runDir}/artifacts/phase-${ph}/review-findings-code-reviewer.json.`, { agentType: 'brief2app:review:code-reviewer', label: 'code-review', phase: 'Review', schema: RESULT }),
   () => agent(`${ctx}Mode: phase review. Write ${runDir}/artifacts/phase-${ph}/review-findings-security-reviewer.json.`, { agentType: 'brief2app:review:security-reviewer', label: 'security-review', phase: 'Review', schema: RESULT }),
   () => agent(`${ctx}Mode: review. Observability spec: ${runDir}/artifacts/observability-spec.md. Write ${runDir}/artifacts/phase-${ph}/review-findings-observability.json.`, { agentType: 'brief2app:delivery:observability', label: 'observability-review', phase: 'Review', schema: RESULT }),
   ...(uiChanged ? [() => agent(`${ctx}Mode: phase review. UX spec: ${runDir}/artifacts/ux-spec.md. Write ${runDir}/artifacts/phase-${ph}/review-findings-ux-reviewer.json.`, { agentType: 'brief2app:review:ux-reviewer', label: 'ux-review', phase: 'Review', schema: RESULT })] : []),
+  ...complianceAgents.map((name) => () => agent(`${ctx}Mode: phase review. Compliance plan: ${runDir}/artifacts/compliance-plan.json. Write ${runDir}/artifacts/phase-${ph}/review-findings-${name}.json.`, { agentType: name, label: name, phase: 'Review', schema: RESULT })),
 ])
-return { qa, code, security, observability, ux: ux || { status: 'skipped', outputs: [], summary: 'no UI files changed' } }
+const [code, security, observability] = results
+const ux = uiChanged ? results[3] : null
+const compliance = Object.fromEntries(complianceAgents.map((name, i) => [name, results[(uiChanged ? 4 : 3) + i]]))
+return { qa, code, security, observability, ux: ux || { status: 'skipped', outputs: [], summary: 'no UI files changed' }, compliance }

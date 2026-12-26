@@ -50,6 +50,21 @@ The file is set with `--org-config`, `BRIEF2APP_ORG_CONFIG`, the plugin's `orgCo
 
 See [docs/ORG-SETUP.md](docs/ORG-SETUP.md) and [templates/org-config.example.yaml](templates/org-config.example.yaml).
 
+## Compliance
+
+An org lists the compliance frameworks its apps follow:
+
+```yaml
+compliance:
+  frameworks: [ISO27001, DPDP]   # ids the plugin ships knowledge for; an unknown id is a config error
+  lock: true                     # a project or brief cannot drop a framework or loosen blockOn
+  blockOn: [blocking]            # finding severities that block a gate or a merge (default)
+```
+
+With frameworks set, a run adds a `compliance` step after intake. The orchestrator asks a short questionnaire (audience, personal data, where the people and the data are, third parties, automated decisions, marketing, children's data, authentication) and writes `compliance-profile.json`; a brief can pre-fill the answers in a `compliance:` frontmatter section and add `extraFrameworks`. The `compliance-officer` decides per framework whether it applies and why, picks the in-scope controls and the compliance NFRs (`compliance-plan.json`), and `brief2app compliance agents <run>` writes one `compliance-<id>` agent per applying framework to `.claude/agents/`. Those agents check requirements before G1, the architecture before G2, every phase or matching PR during the build (blocking findings block the merge), and write `compliance-evidence-<id>.md` for G4. They check engineering controls and collect evidence; they do not give legal advice.
+
+Each framework is one file in [defaults/compliance/](defaults/compliance/): applicability rules and controls with stable ids, the stage that checks each, and the evidence it needs. To add a framework, add `defaults/compliance/<ID>.md` in the same format and its id to the `complianceFramework` enum in `schemas/org-config.schema.json`.
+
 ## Docs
 
 - [docs/ORG-SETUP.md](docs/ORG-SETUP.md): roll out to an org (config, managed agents, budgets)
