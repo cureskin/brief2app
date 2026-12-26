@@ -1,34 +1,19 @@
 {
   "version": 1,
-  "app": { "summary": "Team Tasks: a CRUD SaaS for teams", "repos": [{ "name": "team-tasks", "stack": "TypeScript, NestJS, Next.js, Postgres" }] },
+  "app": { "summary": "Team task tracker with subscriptions", "repos": [{ "name": "team-tasks", "stack": "Node.js API and React UI" }] },
   "frameworks": [
-    {
-      "id": "ISO27001",
-      "applies": true,
-      "source": "org",
-      "reason": "The org lists ISO27001; every app it builds is in its certification scope.",
-      "controls": [
-        { "id": "ISO27001-ACCESS-01", "title": "Access control and least privilege", "stage": ["requirements", "architecture", "build"], "check": "Team owner, member roles; every task API checks team membership on the server.", "evidence": "Role matrix, guard code, cross-team access tests." },
-        { "id": "ISO27001-LOG-01", "title": "Event logging", "stage": ["architecture", "build"], "check": "Sign-in, invite, role change and task deletion are logged without email addresses in clear.", "evidence": "Logger calls, log sample." },
-        { "id": "ISO27001-SECRETS-01", "title": "Secrets and authentication information", "stage": "build", "check": "Email and payment API keys come from the secret manager.", "evidence": "Secret scan, config loader." }
-      ]
-    },
-    {
-      "id": "DPDP",
-      "applies": true,
-      "source": "org",
-      "reason": "Processes names and emails of customers in India on consent at sign-up.",
-      "controls": [
-        { "id": "DPDP-NOTICE-01", "title": "Notice", "stage": ["requirements", "build"], "check": "Sign-up shows the notice before the account is created.", "evidence": "Sign-up screen, notice version on the consent record." },
-        { "id": "DPDP-CONSENT-02", "title": "Withdrawal of consent", "stage": "build", "check": "Account settings let a member withdraw and delete the account.", "evidence": "Settings screen, deletion job, tests." },
-        { "id": "DPDP-PROCESSOR-01", "title": "Processors under contract", "stage": ["requirements", "architecture"], "check": "Email provider and payment gateway listed with the data each receives.", "evidence": "Processor table, the human's contract confirmation at G2." }
-      ],
-      "prRouting": { "paths": ["(^|/)(auth|users|teams|invites|billing)/"], "keywords": ["email", "consent"] }
-    }
+    { "id": "ISO27001", "applies": true, "reason": "The org lists ISO27001; every app it builds is in its certification scope.", "source": "org" },
+    { "id": "DPDP", "applies": true, "reason": "Processes names and emails of customers in India.", "source": "org" }
   ],
+  "exclusions": [
+    { "control": "DPDP-SDF-01", "reason": "The org has not been notified as a Significant Data Fiduciary (to confirm with the human)." }
+  ],
+  "routing": {
+    "privacy": { "paths": ["(^|/)(users|teams|invites|billing)/"], "keywords": ["email", "consent"] }
+  },
   "requirements": [
-    { "framework": "DPDP", "controls": ["DPDP-NOTICE-01"], "title": "Privacy notice at sign-up", "priority": "must", "acceptance": ["The notice lists each data item and purpose before the account is created"] },
-    { "framework": "ISO27001", "controls": ["ISO27001-LOG-01"], "title": "Security event audit log", "priority": "must", "acceptance": ["Sign-in, invite and role change events are logged with actor and time"] }
+    { "controls": ["PRIV-NOTICE-01"], "title": "Privacy notice at sign-up", "priority": "must", "acceptance": ["The notice lists each data item and purpose before the account is created"] },
+    { "controls": ["LOG-EVENTS-01"], "title": "Security event audit log", "priority": "must", "acceptance": ["Sign-in, invite and role changes are logged with actor, action and time"] }
   ],
-  "questions": [{ "id": "CQ-1", "question": "Is a DPA signed with the email provider?", "options": ["yes", "not yet"] }]
+  "questions": [{ "id": "Q1", "question": "Which lawful ground covers task emails?", "options": ["consent", "contract (legitimate use)"] }]
 }

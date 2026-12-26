@@ -3,9 +3,20 @@
   "$id": "compliance-profile.schema.json",
   "title": "App compliance profile (intake questionnaire answers)",
   "type": "object",
-  "required": ["version", "summary", "audience", "personalData", "dataPrincipalLocations", "storage", "automatedDecisions", "marketing", "childrenData", "auth"],
+  "required": ["version", "summary", "audience", "personalData", "dataSubjectLocations", "storage", "features", "automatedDecisions", "marketing", "childrenData", "auth"],
   "additionalProperties": false,
   "$defs": {
+    "features": { "type": "object", "additionalProperties": false, "description": "Feature facts the controls' Applies when conditions read",
+      "required": ["payments", "ai", "fileUploads", "publicSignup", "multiTenant", "mobileApp", "dataSharing", "crossBorder"],
+      "properties": {
+        "payments": { "type": "boolean", "description": "The app takes payments, stores payment details or does billing or invoicing" },
+        "ai": { "type": "boolean", "description": "The app has AI features: models generate content, recommendations or decisions" },
+        "fileUploads": { "type": "boolean", "description": "Users can upload files" },
+        "publicSignup": { "type": "boolean", "description": "Anyone can create an account (self-service sign-up)" },
+        "multiTenant": { "type": "boolean", "description": "One deployment serves several customer organisations (tenants)" },
+        "mobileApp": { "type": "boolean", "description": "The app has a native mobile client" },
+        "dataSharing": { "type": "boolean", "description": "The app exports data or offers APIs to other organisations" },
+        "crossBorder": { "type": "boolean", "description": "Personal data is stored or sent outside the country or region of the people it is about" } } },
     "answers": {
       "type": "object",
       "additionalProperties": false,
@@ -13,7 +24,7 @@
         "audience": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["internal", "customers", "partners", "public"] }, "description": "Who uses the app: internal staff only, customers, partners, the public" },
         "personalData": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["none", "employee", "customer", "sensitive"] }, "description": "Personal data the app processes" },
         "sensitiveCategories": { "type": "array", "uniqueItems": true, "items": { "enum": ["health", "financial", "biometric", "children", "government-id", "other"] } },
-        "dataPrincipalLocations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["india", "other"] }, "description": "Where the people whose data is processed are" },
+        "dataSubjectLocations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 2 }, "description": "Countries or regions of the people whose data is processed (ISO codes or names), for example IN, EU, US-CA" },
         "storage": { "type": "object", "additionalProperties": false, "properties": {
           "regions": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Where data is stored or processed, for example asia-south1" },
           "thirdParties": { "type": "array", "items": { "type": "object", "required": ["name", "purpose"], "additionalProperties": false, "properties": {
@@ -21,13 +32,22 @@
             "purpose": { "type": "string", "minLength": 1, "description": "for example AI provider, analytics, email" },
             "region": { "type": "string" },
             "personalData": { "type": "boolean", "description": "true when personal data is sent to it" } } } } } },
+        "features": { "type": "object", "additionalProperties": false, "description": "Feature facts; the officer infers the missing ones from the brief and lists them under inferred", "properties": {
+          "payments": { "$ref": "#/$defs/features/properties/payments" },
+          "ai": { "$ref": "#/$defs/features/properties/ai" },
+          "fileUploads": { "$ref": "#/$defs/features/properties/fileUploads" },
+          "publicSignup": { "$ref": "#/$defs/features/properties/publicSignup" },
+          "multiTenant": { "$ref": "#/$defs/features/properties/multiTenant" },
+          "mobileApp": { "$ref": "#/$defs/features/properties/mobileApp" },
+          "dataSharing": { "$ref": "#/$defs/features/properties/dataSharing" },
+          "crossBorder": { "$ref": "#/$defs/features/properties/crossBorder" } } },
         "automatedDecisions": { "type": "boolean", "description": "The app makes automated decisions about people" },
         "marketing": { "type": "boolean", "description": "The app sends marketing" },
-        "childrenData": { "type": "boolean", "description": "The app processes data of children (under 18 in India)" },
+        "childrenData": { "type": "boolean", "description": "The app processes data of children (under the age the applicable laws set: 18 under DPDP, 13 under COPPA, 13 to 16 under GDPR)" },
         "auth": { "type": "object", "additionalProperties": false, "properties": {
           "model": { "type": "string", "minLength": 1, "description": "for example org SSO (OIDC), email and password, API keys" },
           "administeredBy": { "type": "string", "minLength": 1, "description": "who grants and removes access" } } },
-        "extraFrameworks": { "type": "array", "uniqueItems": true, "items": { "$ref": "org-config.schema.json#/$defs/complianceFramework" }, "description": "Frameworks the human adds for this app on top of the org's" }
+        "extraFrameworks": { "type": "array", "uniqueItems": true, "items": { "$ref": "org-config.schema.json#/$defs/complianceFramework" }, "description": "Catalogue frameworks the human adds for this app on top of the org's" }
       }
     }
   },
@@ -35,8 +55,9 @@
     "audience": { "$ref": "#/$defs/answers/properties/audience" },
     "personalData": { "$ref": "#/$defs/answers/properties/personalData" },
     "sensitiveCategories": { "$ref": "#/$defs/answers/properties/sensitiveCategories" },
-    "dataPrincipalLocations": { "$ref": "#/$defs/answers/properties/dataPrincipalLocations" },
+    "dataSubjectLocations": { "$ref": "#/$defs/answers/properties/dataSubjectLocations" },
     "storage": { "$ref": "#/$defs/answers/properties/storage" },
+    "features": { "$ref": "#/$defs/features" },
     "automatedDecisions": { "$ref": "#/$defs/answers/properties/automatedDecisions" },
     "marketing": { "$ref": "#/$defs/answers/properties/marketing" },
     "childrenData": { "$ref": "#/$defs/answers/properties/childrenData" },
@@ -44,7 +65,9 @@
     "extraFrameworks": { "$ref": "#/$defs/answers/properties/extraFrameworks" },
     "version": { "type": "integer", "minimum": 1 },
     "summary": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "Two or three sentences the compliance agents read first" },
-    "assumptions": { "type": "array", "items": { "type": "object", "required": ["field", "reason"], "additionalProperties": false, "properties": {
-      "field": { "type": "string" }, "reason": { "type": "string" } } }, "description": "Answers that were defaulted (headless runs) instead of given by the human or the brief" }
+    "inferred": { "type": "array", "items": { "type": "object", "required": ["fact", "reason"], "additionalProperties": false, "properties": {
+      "fact": { "type": "string", "minLength": 1, "description": "The answer that was inferred, as its path, for example features.payments or audience" },
+      "reason": { "type": "string", "minLength": 1, "description": "Where it came from, for example the brief's billing section, or a headless default" } } },
+      "description": "Answers not given by the human: inferred by the compliance officer from the brief and requirements, or defaulted in headless runs. The human confirms them at G1." }
   }
 }

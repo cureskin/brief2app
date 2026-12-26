@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "compliance-results.schema.json",
+  "title": "Per-control release results of one compliance domain agent",
+  "description": "Written once per release by compliance-<domain> for its applicable controls. `brief2app compliance evidence` renders every applicable framework's compliance-evidence-<framework>.md from these results and the control mappings.",
+  "type": "object",
+  "required": ["version", "reviewer", "controls"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "reviewer": { "type": "string", "pattern": "^compliance-[a-z0-9]+$" },
+    "release": { "type": "string", "description": "The release or tag the results are for" },
+    "controls": { "type": "array", "items": {
+      "type": "object", "required": ["id", "status", "evidence"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "compliance-plan.schema.json#/$defs/controlId" },
+        "status": { "enum": ["met", "not-met", "risk-accepted"], "description": "risk-accepted needs the human's decision named in notes" },
+        "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Links or paths you opened: PRs, tests, docs, config, findings files" },
+        "notes": { "type": "string" } },
+      "if": { "properties": { "status": { "const": "met" } } },
+      "then": { "properties": { "evidence": { "type": "array", "minItems": 1 } } },
+      "else": { "properties": { "notes": { "type": "string", "minLength": 1 } }, "required": ["notes"] } } }
+  }
+}

@@ -8,8 +8,8 @@ export const meta = {
 const { runDir, phase: ph, base, branch, changedFiles, stage, complianceAgents = [] } = args || {}
 if (!runDir || !ph || !branch) throw new Error('parallel-review needs args.runDir, args.phase, args.branch')
 if (stage !== undefined && stage !== 'qa' && stage !== 'review') throw new Error('parallel-review args.stage is qa or review')
-// The applying compliance-<id> agents (`B2A review-scope` lists them as complianceAgents); each reviews every phase round.
-if (!Array.isArray(complianceAgents) || complianceAgents.some((n) => !/^compliance-[a-z0-9]+$/.test(n))) throw new Error('parallel-review args.complianceAgents is a list of compliance-<id> agent names')
+// The compliance-<domain> agents of compliance-scope.json (`B2A review-scope` lists them as complianceAgents); each reviews every phase round.
+if (!Array.isArray(complianceAgents) || complianceAgents.some((n) => !/^compliance-[a-z0-9]+$/.test(n))) throw new Error('parallel-review args.complianceAgents is a list of compliance-<domain> agent names')
 const RESULT = {
   type: 'object',
   required: ['status', 'outputs', 'summary'],
@@ -43,7 +43,7 @@ const results = await parallel([
   () => agent(`${ctx}Mode: phase review. Write ${runDir}/artifacts/phase-${ph}/review-findings-security-reviewer.json.`, { agentType: 'brief2app:review:security-reviewer', label: 'security-review', phase: 'Review', schema: RESULT }),
   () => agent(`${ctx}Mode: review. Observability spec: ${runDir}/artifacts/observability-spec.md. Write ${runDir}/artifacts/phase-${ph}/review-findings-observability.json.`, { agentType: 'brief2app:delivery:observability', label: 'observability-review', phase: 'Review', schema: RESULT }),
   ...(uiChanged ? [() => agent(`${ctx}Mode: phase review. UX spec: ${runDir}/artifacts/ux-spec.md. Write ${runDir}/artifacts/phase-${ph}/review-findings-ux-reviewer.json.`, { agentType: 'brief2app:review:ux-reviewer', label: 'ux-review', phase: 'Review', schema: RESULT })] : []),
-  ...complianceAgents.map((name) => () => agent(`${ctx}Mode: phase review. Compliance plan: ${runDir}/artifacts/compliance-plan.json. Write ${runDir}/artifacts/phase-${ph}/review-findings-${name}.json.`, { agentType: name, label: name, phase: 'Review', schema: RESULT })),
+  ...complianceAgents.map((name) => () => agent(`${ctx}Mode: phase review. Compliance scope: ${runDir}/artifacts/compliance-scope.json. Write ${runDir}/artifacts/phase-${ph}/review-findings-${name}.json.`, { agentType: name, label: name, phase: 'Review', schema: RESULT })),
 ])
 const [code, security, observability] = results
 const ux = uiChanged ? results[3] : null

@@ -34,7 +34,7 @@ licensing:
   allow: [MIT, Apache-2.0, BSD-3-Clause, ISC]
   denylist: [AGPL-3.0, SSPL-1.0]
 compliance:
-  frameworks: [ISO27001, DPDP]   # ids with knowledge in the plugin's defaults/compliance/; an unknown id is a config error
+  frameworks: [ISO27001, DPDP]   # an example choice: pick ids from the plugin's catalogue in defaults/compliance/frameworks/ (SOC2, GDPR, HIPAA, PCI-DSS, ...); an unknown id is a config error
   lock: true                     # a project or brief cannot drop a framework or loosen blockOn
   blockOn: [blocking]            # finding severities that block a gate or a merge
 accessibility: { standard: "WCAG 2.2 AA" }
