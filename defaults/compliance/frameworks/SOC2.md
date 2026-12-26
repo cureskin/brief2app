@@ -23,7 +23,7 @@ From `controls/<domain>.md`; the mapping there is the source of the clauses list
 - PRIV-REQUESTS-01 Rights requests and grievances handled on time (P8.1)
 - PRIV-BREACH-01 Personal data breach notification (P6.6 [verify])
 - PRIV-RETENTION-01 Retention limits and deletion (P4.2, P4.3, C1.2)
-- PRIV-DISCLOSURE-01 Records of disclosures to third parties (P6.2?, P6.7 [verify])
+- PRIV-DISCLOSURE-01 Records of disclosures to third parties (P6.2, P6.7 [verify])
 - IAM-AUTHZ-01 Server-side authorisation and least privilege (CC6.1, CC6.3)
 - IAM-TENANT-01 Tenant isolation (CC6.1)
 - IAM-AUTHN-01 Secure authentication and sessions (CC6.1)

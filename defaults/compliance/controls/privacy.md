@@ -151,4 +151,4 @@ Applies when: a condition on the app profile, evaluated by `brief2app compliance
 - **Applies when:** personal and thirdParties or personal and features.dataSharing
 - **Check:** Each disclosure of personal data to another organisation is recorded (what, to whom, when, why) so it can be reported to the person or the regulator.
 - **Evidence:** Disclosure log or audit events, a report of disclosures per person.
-- **Maps:** HIPAA 164.528; FERPA 99.32; ISO27701 7.5.4 [verify]; ISO27018 A.6.2 [verify]; APPI Art.29, Art.30; SOC2 P6.2?, P6.7 [verify]
+- **Maps:** HIPAA 164.528; FERPA 99.32; ISO27701 7.5.4 [verify]; ISO27018 A.6.2 [verify]; APPI Art.29, Art.30; SOC2 P6.2, P6.7 [verify]

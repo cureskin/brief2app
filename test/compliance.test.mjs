@@ -64,7 +64,7 @@ test('libraryErrors reports duplicate ids, unknown frameworks, bad conditions an
   const lib = compliance.library();
   const controls = new Map(lib.controls);
   const c = controls.get('LOG-EVENTS-01');
-  controls.set('LOG-EVENTS-01', { ...c, domain: 'misc', stages: ['deploy'], when: 'features.blockchain', maps: [...c.maps, { framework: 'SOC3', clause: 'x', verify: false }, { framework: 'GDPR', clause: '', verify: false }] });
+  controls.set('LOG-EVENTS-01', { ...c, domain: 'misc', stages: ['deploy'], when: 'features.blockchain', maps: [...c.maps, { framework: 'SOC3', clause: 'x', verify: false }, { framework: 'GDPR', clause: '', verify: false }, { framework: 'SOC2', clause: 'P6.2?', verify: true }] });
   controls.set('PCI-SAD-01', { ...controls.get('PCI-SAD-01'), maps: [{ framework: 'ISO27001', clause: 'A.8.24', verify: false }] });
   controls.set('bad-id', { ...c, id: 'bad-id', check: '', maps: [] });
   const frameworks = new Map(lib.frameworks);
@@ -73,7 +73,7 @@ test('libraryErrors reports duplicate ids, unknown frameworks, bad conditions an
   const errs = compliance.libraryErrors({ controls, frameworks, errors: ['control X is defined twice'] }).join('\n');
   for (const re of [/defined twice/, /HIPAA is in the schema enum but has no frameworks\/HIPAA.md/, /GDPR: category/, /GDPR: no applicability/, /GDPR: lists APPSEC-BILLING-01, which does not map to it/,
     /GDPR: common control PRIV-NOTICE-01 maps to it but is not listed/, /unknown domain misc/, /stages must be/, /unknown fact "features.blockchain"/, /maps to unknown framework SOC3/,
-    /GDPR mapping has no clause/, /PCI-SAD-01 .*: a unique control maps only to its own framework/, /bad-id .*: id must match/, /bad-id .*: missing check/, /bad-id .*: no framework mapping/]) assert.match(errs, re);
+    /GDPR mapping has no clause/, /SOC2 clause "P6.2\?": mark an uncertain mapping/, /PCI-SAD-01 .*: a unique control maps only to its own framework/, /bad-id .*: id must match/, /bad-id .*: missing check/, /bad-id .*: no framework mapping/]) assert.match(errs, re);
 });
 
 test('appliesWhen: plain-code conditions with reasons in words', () => {
