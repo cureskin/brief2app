@@ -14,6 +14,7 @@ x-brief2app:
   inputs:
     - { artifact: architecture, schema: architecture.schema.json }
     - { artifact: plan, schema: plan.schema.json }
+    - { artifact: impact-report, schema: impact-report.schema.json, optional: true }
   outputs:
     - { artifact: review-findings, schema: review-findings.schema.json }
   budget: { maxTokens: 400000, maxUsd: 6 }
@@ -40,6 +41,10 @@ Also flag the following:
   - `console.log` in app code.
 
 Write `artifacts/phase-<P>/review-findings-code-reviewer.json` with `reviewer: "code-reviewer"`.
+
+## Existing projects
+
+When `artifacts/impact-report.json` exists, compare the diff with it: `artifacts/phase-<P>/review-scope.json` (or the `impact diff` output in your task) lists `outsideImpact`, the changed files the report did not predict. Report each as a `major` finding titled "Outside the predicted impact: <file>", saying what the change does there and which flow or dependent it may affect, so the impact analyst updates the report or the developer removes the change. Also flag (`major`) code that ignores the repo's recorded convention for its folder (the profile's repo map; precedence folder, then repo, then org; the org config always for policy) and any move of old code to the org structure that the task did not ask for.
 
 ## Contract
 

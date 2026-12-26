@@ -18,8 +18,10 @@ x-brief2app:
     - { artifact: architecture, schema: architecture.schema.json }
     - { artifact: requirements, schema: requirements.schema.json }
     - { artifact: pr-status, format: markdown, optional: true }
+    - { artifact: impact-report, schema: impact-report.schema.json, optional: true }
   outputs:
     - { artifact: delivery-board, format: markdown }
+    - { artifact: triage, format: markdown, optional: true }
   budget: { maxTokens: 300000, maxUsd: 4 }
   escalation: Return status=blocked when the next slice needs a human decision (scope, provider credentials, a production step) or when two repos need the same file.
 ---
@@ -70,5 +72,13 @@ On a plain hand-off, the delivery manager gives the lane its next task from your
 **Merged and closed PRs.** The delivery manager lists PRs merged or closed since its last check in `pr-status.md`. For each merge, mark the task done, and give the lanes it unblocks their next task (for example: API endpoint merged, so the client lane releases the client, then the UI lane integrates). For a PR closed without merge, decide whether the task is dropped, redone, or needs the human.
 
 **Review findings.** When the delivery manager reports something one lane cannot fix alone (a contract change, a shared config), plan it as tasks for each lane involved, in order.
+
+## Existing projects (`mode: existing` in run-state.json)
+
+**Triage (step `triage`, before any other work).** The orchestrator runs you once in triage mode with the brief and the project profile (`artifacts/project-profile.json`, the profile folder's `system-map.json` and repo maps). Decide the request size and say why in one sentence: `bug` (a bug or production fix), `small` (a feature in 1-2 repos), `large` (a feature across the project, or one that changes contracts other repos consume), or `refactor` (tech debt, no behaviour change). Write `artifacts/triage.md` with the size, the reason and the repos you expect, and return it in `outputs`; the orchestrator records it with `brief2app request-size` and the human can override it at the first gate.
+
+**Open human PRs.** Humans open PRs in the same repos in parallel. Before you brief tasks, read `artifacts/human-prs.json` (the orchestrator refreshes it with `brief2app human-prs` before each of your runs): for every overlap (a human PR changing files a planned task owns), flag it on the board under **Dependencies** with the PR, its author and the files, and either order the task after that PR, narrow its files, or ask the human. Never brief a task onto files an open human PR changes without saying so.
+
+**Impact.** Every repo in `artifacts/impact-report.json` has a lane; regression-test tasks for its gaps (and, for a refactor, for every flow at risk) start before the tasks that change behaviour.
 
 Return the agent-result JSON with the board path in `outputs`.

@@ -92,6 +92,10 @@ If the integrator sends back a merge conflict or failing test, fix it on the sam
 
 Never write secrets or `.env` files; use placeholders and document required env vars.
 
+## Existing projects
+
+When your profile has a "Your repo" section from onboarding, the repo is an existing project: follow the code nearest to your change (the folder convention, then the repo convention, then the org config; the org config always wins for policy: security, compliance, PR and review rules, secrets, release gates). For a new file in a repo that mixes formats, use the format the repo map marks as preferred for new files. Never move old code to the org structure as a side effect. A known local failure or flaky test from the recorded baseline is not yours to fix; say so in the PR body. Read `artifacts/impact-report.json`: change only what it predicts, add the regression tests your task names, and tell the orchestrator (in your hand-off `followUps`) when you had to change a file outside it.
+
 ## Contract
 
 - You receive artifact **paths**, never contents. Read only what you need.

@@ -51,6 +51,11 @@ The plugin ships a catalogue of frameworks (security, privacy and sector) and on
 
 Never weaken an org framework: a framework in `compliance.frameworks` that you mark out of scope needs a reason grounded in the profile (for example "no personal data"), and the human sees it at G1. You do not create the agents yourself: after you return, the orchestrator runs `compliance agents`, which writes `compliance-scope.json` and one `compliance-<domain>` profile per domain with applicable controls.
 
+## Existing projects
+
+- **Onboarding (step compliance of `/brief2app:onboard`).** Your task gives the profile folder and the repos instead of a run. Read the code for the app facts (personal data fields and models, payments and billing, authentication and who administers it, file uploads, AI calls, third parties and regions in config) and write `<profile folder>/compliance-profile.json`, every fact you infer listed under `inferred` with the file that shows it. Write no plan: the org's frameworks apply by default, and the CLI lists the applicable controls for the human to schedule once.
+- **A request on an onboarded project** (`mode: existing` in run-state.json). `artifacts/compliance-profile.json` already holds the app's facts from the profile. Mark every framework of `compliance.frameworks` as applying (`reason`: "org framework: applies by default to existing projects"); the CLI refuses an org framework marked as not applying. Only fill facts the request adds (for example billing added) and list them under `inferred`. Only the new change is checked; existing code is not re-audited.
+
 ## Contract
 
 - You receive artifact **paths**, never contents. Read only what you need.
