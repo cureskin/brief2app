@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "system-map.schema.json",
+  "title": "System map of an existing project: repo calls, contracts, data stores, queues, deployments, a dependency index and a flow map (written by system-mapper)",
+  "description": "A unit is `<repo>:<path or glob>[#<symbol>]`, for example api:src/lib/money.ts#round or ui:apps/web/src/checkout/**.",
+  "type": "object",
+  "required": ["version", "project", "repos", "calls", "contracts", "dataStores", "queues", "dependencyIndex", "flows"],
+  "additionalProperties": false,
+  "$defs": {
+    "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+    "repos": { "type": "array", "items": { "$ref": "#/$defs/repo" } },
+    "unit": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+:[^#\\s][^#]*(#.+)?$" },
+    "flowId": { "type": "string", "pattern": "^FLOW-[0-9]{3}$" }
+  },
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "project": { "type": "string", "minLength": 1 },
+    "repos": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["name", "role"], "properties": {
+      "name": { "$ref": "#/$defs/repo" },
+      "role": { "type": "string", "minLength": 1, "description": "api, ui, worker, library, generated client, infra, ..." },
+      "summary": { "type": "string" } } } },
+    "calls": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["from", "to", "via"], "properties": {
+      "from": { "$ref": "#/$defs/repo" }, "to": { "$ref": "#/$defs/repo" },
+      "via": { "enum": ["http", "grpc", "graphql", "queue", "event", "database", "package", "other"] },
+      "contract": { "type": "string", "description": "Contract id" },
+      "description": { "type": "string" } } } },
+    "contracts": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "kind", "owner", "consumers"], "properties": {
+      "id": { "type": "string", "pattern": "^CON-[A-Za-z0-9-]+$" },
+      "kind": { "enum": ["openapi", "graphql", "grpc", "event", "queue-message", "package", "other"] },
+      "owner": { "$ref": "#/$defs/repo" },
+      "source": { "type": "string", "description": "Spec file or folder" },
+      "consumers": { "$ref": "#/$defs/repos" },
+      "generatedClients": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["repo"], "properties": {
+        "repo": { "$ref": "#/$defs/repo" }, "package": { "type": "string" }, "releaseFlow": { "type": "string", "description": "How a contract change reaches consumers (generate, publish, bump)" } } } },
+      "operations": { "type": "array", "items": { "type": "string" } } } } },
+    "dataStores": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "kind", "readers", "writers"], "properties": {
+      "id": { "type": "string", "minLength": 1 },
+      "kind": { "type": "string", "minLength": 1, "description": "postgres, mongodb, redis cache, object storage, ..." },
+      "owner": { "$ref": "#/$defs/repo" },
+      "readers": { "$ref": "#/$defs/repos" },
+      "writers": { "$ref": "#/$defs/repos" },
+      "entities": { "type": "array", "items": { "type": "string" }, "description": "Tables, collections or cache keys" } } } },
+    "queues": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "producers", "consumers"], "properties": {
+      "id": { "type": "string", "minLength": 1 },
+      "kind": { "type": "string" },
+      "producers": { "$ref": "#/$defs/repos" },
+      "consumers": { "$ref": "#/$defs/repos" },
+      "messages": { "type": "array", "items": { "type": "string" } } } } },
+    "deployments": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["repo", "environment"], "properties": {
+      "repo": { "$ref": "#/$defs/repo" }, "environment": { "type": "string", "minLength": 1 },
+      "how": { "type": "string" }, "trigger": { "type": "string" } } } },
+    "jobs": { "type": "array", "description": "Config and jobs: feature flags, cron jobs, workers", "items": { "type": "object", "additionalProperties": false, "required": ["id", "repo", "kind"], "properties": {
+      "id": { "type": "string", "minLength": 1 }, "repo": { "$ref": "#/$defs/repo" },
+      "kind": { "enum": ["cron", "worker", "feature-flag", "config", "migration"] },
+      "schedule": { "type": "string" },
+      "touches": { "type": "array", "items": { "type": "string" } } } } },
+    "dependencyIndex": { "type": "array", "description": "Shared units and who depends on them (callers across repos, contract consumers, data readers and writers)",
+      "items": { "type": "object", "additionalProperties": false, "required": ["unit", "dependents"], "properties": {
+        "unit": { "$ref": "#/$defs/unit" },
+        "kind": { "enum": ["code", "contract", "data", "queue", "config", "job"] },
+        "dependents": { "type": "array", "items": { "$ref": "#/$defs/unit" } } } } },
+    "flows": { "type": "array", "description": "Main user flows and the code paths they pass through",
+      "items": { "type": "object", "additionalProperties": false, "required": ["id", "name", "paths"], "properties": {
+        "id": { "$ref": "#/$defs/flowId" },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "paths": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/unit" } },
+        "tests": { "type": "array", "items": { "type": "string" }, "description": "Tests that cover the flow end to end (`<repo>:<path>`)" } } } }
+  }
+}

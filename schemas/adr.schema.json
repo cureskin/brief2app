@@ -7,6 +7,7 @@
     "id": { "type": "string", "pattern": "^ADR-[0-9]{3}$" },
     "title": { "type": "string" }, "status": { "enum": ["proposed", "accepted", "superseded"] },
     "context": { "type": "string" }, "decision": { "type": "string" }, "consequences": { "type": "string" },
+    "source": { "enum": ["decided", "recorded-from-code"], "description": "recorded-from-code: a load-bearing decision found in an existing project's code at onboarding" },
     "options": {
       "description": "Delivery options for a decision the human picks at a gate, e.g. one per way to integrate a third-party system.",
       "type": "array", "minItems": 2,

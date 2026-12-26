@@ -5,7 +5,7 @@
   "required": ["gate", "artifact", "sha256", "decision", "approver", "timestamp", "pluginVersion"],
   "additionalProperties": false,
   "properties": {
-    "gate": { "enum": ["G1", "G2", "G3", "G4", "G5", "BUDGET"] },
+    "gate": { "enum": ["G0", "G1", "G2", "G3", "G4", "G5", "BUDGET"] },
     "artifact": { "type": "string" },
     "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "decision": { "enum": ["approve", "approve_with_changes", "reject"] },

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "impact-report.schema.json",
+  "title": "Change impact (blast radius) of one request on an existing project (written by impact-analyst)",
+  "description": "Units use the system map's form `<repo>:<path or glob>[#<symbol>]`.",
+  "type": "object",
+  "required": ["version", "request", "depth", "touched", "dependents", "flowsAtRisk", "repos", "gaps"],
+  "additionalProperties": false,
+  "$defs": {
+    "unit": { "$ref": "system-map.schema.json#/$defs/unit" },
+    "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+    "tests": { "type": "array", "items": { "type": "string" }, "description": "Tests already covering it (`<repo>:<path>[#<name>]`)" },
+    "risk": { "enum": ["high", "medium", "low"] }
+  },
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "request": { "type": "string", "minLength": 1, "description": "One line: what the request changes" },
+    "depth": { "enum": ["bug", "small", "large", "refactor"], "description": "Request size the analysis was done for; only depth changes" },
+    "touched": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["unit", "why"], "properties": {
+      "unit": { "$ref": "#/$defs/unit" },
+      "why": { "type": "string", "minLength": 1 },
+      "tests": { "$ref": "#/$defs/tests" } } } },
+    "dependents": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["unit", "of", "via", "level"], "properties": {
+      "unit": { "$ref": "#/$defs/unit" },
+      "of": { "$ref": "#/$defs/unit", "description": "The touched unit it depends on" },
+      "via": { "enum": ["code", "contract", "data", "queue", "config", "job"] },
+      "level": { "enum": ["direct", "indirect"] },
+      "risk": { "$ref": "#/$defs/risk" },
+      "mayChange": { "type": "boolean", "description": "The change is expected to edit this unit too (counts as predicted in the PR diff check)" },
+      "tests": { "$ref": "#/$defs/tests" } } } },
+    "flowsAtRisk": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "name", "why", "risk"], "properties": {
+      "id": { "$ref": "system-map.schema.json#/$defs/flowId" },
+      "name": { "type": "string", "minLength": 1 },
+      "why": { "type": "string", "minLength": 1 },
+      "risk": { "$ref": "#/$defs/risk" },
+      "tests": { "$ref": "#/$defs/tests" } } } },
+    "repos": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["name", "reason"], "properties": {
+      "name": { "$ref": "#/$defs/repo" },
+      "reason": { "type": "string", "minLength": 1 },
+      "new": { "type": "boolean", "description": "A repo the request creates (not in the profile yet)" } } } },
+    "gaps": { "type": "array", "description": "Where no test covers a touched unit, a dependent or a flow at risk: each gets a regression-test task in the plan",
+      "items": { "type": "object", "additionalProperties": false, "required": ["id", "target", "repo", "description"], "properties": {
+        "id": { "type": "string", "pattern": "^TGAP-[0-9]{3}$" },
+        "target": { "type": "string", "minLength": 1, "description": "The unit or FLOW id left uncovered" },
+        "repo": { "$ref": "#/$defs/repo" },
+        "description": { "type": "string", "minLength": 1 },
+        "suggestedTest": { "type": "string" } } } },
+    "predictedFiles": { "type": "array", "items": { "$ref": "#/$defs/unit" }, "description": "Other files the change is expected to edit (config, migrations, docs)" },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  }
+}
