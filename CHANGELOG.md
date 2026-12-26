@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.27.2...brief2app--v0.28.0) (2026-12-26)
+
+
+### Features
+
+* **compliance:** compliance officer and per-framework compliance agents ([#93](https://github.com/flashsprintsolutions/brief2app/issues/93)) ([1421718](https://github.com/flashsprintsolutions/brief2app/commit/1421718c6a28d630c1ade986210b9ba36e1f6e5e))
+* **compliance:** framework catalogue, shared control library and domain agents ([#95](https://github.com/flashsprintsolutions/brief2app/issues/95)) ([037d9df](https://github.com/flashsprintsolutions/brief2app/commit/037d9dfc6a5436b6b78db6d11b58b57693ce5f64))
+
 ## [0.27.2](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.27.1...brief2app--v0.27.2) (2026-12-24)
 
 
