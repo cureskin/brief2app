@@ -6,7 +6,7 @@
 |---|---|
 | product-manager, architect, tech-lead, technical-program-manager, delivery-manager | `brief2app:leadership:<role>` |
 | client-smb, client-midmarket, client-enterprise | `brief2app:customers:<role>` |
-| researcher, skeptic | `brief2app:research:<role>` |
+| researcher, skeptic, impact-analyst, repo-reader, system-mapper | `brief2app:research:<role>` |
 | designer-ux, developer, integrator, qa, devops-release, observability | `brief2app:delivery:<role>` |
 | code-reviewer, security-reviewer, ux-reviewer, compliance-officer | `brief2app:review:<role>` |
 | compliance-<domain> (generated per run by `B2A compliance agents`) | `compliance-<domain>`, for example `compliance-privacy` |
@@ -108,6 +108,28 @@ Use this instead of the phase-branch steps above when the effective config sets 
    - **Mid-flight scope changes**: when a human decision changes or cancels part of a task that a developer is working on, message that running agent at once (`SendMessage` to its agent id). Say which part to drop, to revert its uncommitted edits for that part and not commit them, and to record in its hand-off that the human dropped it. Re-brief the dependent UI and API rounds together in the same cycle, so neither lane builds against the dropped part. Record the decision in `R/human-notes.md` and on the board.
 6. **Slices.** When every task of a slice is merged and deployed to test, tell the human what to try (from the board) and ask them to accept the slice or send changes. Accepted slices and the human's comments go to the technical-program-manager, which plans the next slice. Changes become tasks in the owning lanes.
 7. **Phase exit.** A phase (as planned) is done when all its slices are accepted. Run the `parallel-review` workflow (QA stage, `B2A review-scope`, review stage, as in step 4 of the phase-branch flow) on the default branch range the phase changed only if the org asks for a phase review; per-PR review by CI, reviewers and the human is the default in this flow.
+
+## Existing projects (`mode: existing`)
+
+A run started with `init-run --project <name>` works on an onboarded project. Its profile (`profileDir` in `run-state.json`; `R/artifacts/project-profile.json` lists the repos and files) replaces discovery: give agents the profile paths (`<profileDir>/system-map.json`, `<profileDir>/repo-map-<repo>.json`). Every path keeps the org's PR rules, reviews and human-guided release. Steps that differ:
+
+- **triage.** Run `technical-program-manager` in triage mode with the brief and the profile; it writes `R/artifacts/triage.md`. Record the size with `B2A request-size <run-id> <bug|small|large|refactor> --reason "<its reason>"`, then mark the step done. The size decides the next steps (`B2A next`):
+
+  | Request | Impact analysis | Requirements | Architecture | Gates |
+  |---|---|---|---|---|
+  | `bug` (bug or production fix) | flows through the fixed code, regression check each | one-paragraph problem and acceptance check | skipped (not in the run) | one plan approval (G2) |
+  | `small` (1-2 repos) | full report for the touched repos | short `requirements.json` | delta only | one combined scope and plan approval (G2) |
+  | `large` | full report across the project | full | delta against the system map | G1 and G2 as for new projects |
+  | `refactor` | full report; every flow at risk gets a regression test first | goal and "no behaviour change" | delta only if structure changes, else mark `skipped` | one plan approval (G2) |
+
+  The human can override the size at the first gate: `B2A request-size` again before any G1 or G2 decision exists, then continue from `B2A next`.
+- **compliance.** `init-run` copied the profile's `compliance-profile.json`: skip the questionnaire. Run `compliance-officer` in existing-project mode: every org framework applies by default (the CLI refuses one marked as not applying); it only fills facts the request adds. Then `B2A compliance agents <run-id>` as usual. Only the new change is checked.
+- **impact** (instead of discovery: no personas, researcher or skeptic). Run `impact-analyst` with the run directory, the request size, the profile folder and the workspace. It writes `R/artifacts/impact-report.json`: touched units, direct and indirect dependents, flows at risk, repos touched, covering tests and gaps. Then `B2A impact check <run-id>` (schema, flows exist in the system map, repos in the profile or marked new; records `impact-report`); send errors back to the analyst (max 2 retries). Runs for every size; only the depth changes.
+- **requirements.** Run `product-manager` with the brief, the impact report and the effective config (no gap report); record with `--depends-on impact-report`. Every flow at risk gets one regression check (a requirement with `origin: "impact:<FLOW-ID>"`); G1 (or the combined G2) refuses a flow without one. Run `designer-ux` only when the request changes screens.
+- **architecture.** `architect` writes a delta against the system map (not for a bug).
+- **plan.** First `B2A human-prs <run-id>` (open human PRs in the repos of the report, GET-only `gh`; writes `R/artifacts/human-prs.json`). Run `tech-lead` with the impact report and `human-prs.json`; the plan includes every repo the report names (tasks owned by `<repo>-developer` or titled `<repo>: ...`) and one regression-test task per gap (gap id in the title); for a refactor, a regression-test task per flow at risk first. Then `B2A human-prs <run-id>` again (it now matches PR files against the plan's `filesOwned`) and `B2A plan render`. G2 refuses a plan that misses a repo or a gap; `plan.md` starts with the flows at risk and the human-PR overlaps.
+- **gate:G2.** For `bug`, `small` and `refactor` there is no G1: G2 is one combined scope and plan approval (the CLI runs G1's checks at G2 and records G1 with the same decision). See `gate-ux.md` G2.
+- **build.** The `<repo>-developer` profiles come from onboarding: run `B2A onboard agents <project> --profile-dir <profileDir>` (regenerates them from the profile; never hand-write them) instead of continuous-flow step 3, and `B2A profiles validate`. Developers follow the folder convention, then the repo's, then the org's (always the org's for policy). Before each `technical-program-manager` run, `B2A human-prs <run-id>`: the TPM flags overlaps with open human PRs on the board. When a developer returns with a PR, run `B2A impact diff <run-id> --base <base> --branch <head> --repo <repo> --task <task-id>` and give `outsideImpact` to the per-PR `code-reviewer` (each file is flagged for review); when the change there is right, re-run `impact-analyst` to update the report (its approval history stays in `impact-drift.json`). In the phase-branch flow `B2A review-scope` adds `outsideImpact` to `review-scope.json` for the code reviewer.
 
 ## demo:<P>
 Run `devops-release` in demo mode → `R/artifacts/phase-<P>/phase-report.md` (preview env or local run instructions, exit criteria with evidence).

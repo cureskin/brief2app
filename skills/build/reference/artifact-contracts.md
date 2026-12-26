@@ -10,6 +10,11 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | compliance-plan | artifacts/compliance-plan.json | compliance-plan.schema.json | compliance-officer | compliance-profile |
 | compliance-scope | artifacts/compliance-scope.json: every control the applying frameworks need, once, with clauses, owner agent, and applicable or not applicable with the reason (required current at G1 to G4) | – (CLI-owned) | CLI (compliance scope / compliance agents) | compliance-profile, compliance-plan, control library |
 | compliance agents | <project>/.claude/agents/compliance-<domain>.md, one per domain with applicable controls | agent-profile.schema.json (x-brief2app) | CLI (compliance agents) | compliance-scope |
+| project-profile | artifacts/project-profile.json (existing projects: copy of the approved profile manifest; the profile itself is in `profileDir`) | project-profile.schema.json | CLI (init-run --project) | – |
+| triage | artifacts/triage.md (existing projects) | – | technical-program-manager (triage mode); size recorded with `request-size` | brief, project-profile |
+| impact-report | artifacts/impact-report.json (existing projects; replaces discovery) | impact-report.schema.json | impact-analyst, CLI (impact check) | brief, project-profile |
+| impact-drift | artifacts/impact-drift.json: every PR or phase diff checked against the report, with the files outside it | – (CLI-owned) | CLI (impact diff, review-scope) | impact-report |
+| human-prs | artifacts/human-prs.json: open human PRs in the report's repos and their overlaps with plan tasks | – (CLI-owned) | CLI (human-prs) | plan |
 | persona-feedback | artifacts/persona-feedback-<smb\|midmarket\|enterprise>.json | persona-feedback.schema.json | client-* | brief |
 | gap-report | artifacts/gap-report.json | gap-report.schema.json | researcher, skeptic, CLI (normalize/apply) | brief |
 | requirements | artifacts/requirements.json | requirements.schema.json | product-manager, CLI (gaps apply) | gap-report |
@@ -38,3 +43,20 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 
 Every subagent's final message ends with a JSON block matching `agent-result.schema.json`:
 `{status: done|blocked|failed, outputs: [paths], questions?: [{id, question, options?}], summary, usage?}`.
+
+## Project profile (existing projects, `/brief2app:onboard`)
+
+Paths relative to the profile folder (`projects.<name>.profileDir` in the org config, else `.brief2app/projects/<name>`; usually a clone of the org knowledge repo). Onboarding state lives in `.brief2app/onboarding/<name>/` in the workspace.
+
+| Artifact | File | Schema | Writer |
+|---|---|---|---|
+| repo map | repo-map-<repo>.json (`recorded`: commit and watched digests) | repo-map.schema.json | repo-reader, CLI (onboard record-repo) |
+| system map | system-map.json | system-map.schema.json | system-mapper |
+| recorded ADRs | adr-NNN.json (`source: recorded-from-code`) | adr.schema.json | architect (recorded-decisions mode) |
+| compliance profile | compliance-profile.json (when the org sets frameworks) | compliance-profile.schema.json | compliance-officer (onboarding mode) |
+| compliance controls | compliance-controls.json: applicable controls of the org's frameworks, to schedule once | – (CLI-owned) | CLI (onboard compliance) |
+| project config | project-config.yaml (optional) | project-config.schema.json | human |
+| scripts, learned rules | scripts/**, learned-rules.md | – | orchestrator, retro |
+| manifest | project-profile.json: every file's SHA-256, every repo's commit (the G0 artifact) | project-profile.schema.json | CLI (onboard gate) |
+| G0 approvals | approvals.jsonl | approval.schema.json (`gate: G0`) | CLI only |
+| developer agents | <workspace>/.claude/agents/<repo>-developer.md (regenerated, not committed) | agent-profile.schema.json | CLI (onboard agents) |

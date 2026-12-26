@@ -1,0 +1,119 @@
+# brief2app for existing projects: onboarding and change impact
+
+Status: agreed design, first version. Source discussion: the "brief2app for existing projects: onboarding stage" draft.
+
+## Goal
+
+brief2app takes requests (feature, bug, production fix, refactor) on an existing multi-repo project, not only new apps. A one-time onboarding stage reads the repos and writes a project profile. Every later request starts from that profile instead of rediscovering the project.
+
+## What is different about an existing project
+
+- Code and conventions exist; developers follow them, not choose them.
+- Conventions differ from the org config, and within the project. The org config holds the structure wanted for new projects. An existing project may use another layout, often several (one repo per style era, or old and new folders side by side).
+- Architecture exists, often undocumented, and must be found in code.
+- A change can break a flow nobody mentioned: a straightforward requirement can touch a shared helper, a contract or a table another flow depends on.
+- CI, environments, deployments and release rules exist and are fixed by the org.
+- Tests have a baseline: slow, flaky, or failing locally for setup reasons.
+- Humans open PRs in the same repos in parallel.
+- Requests are smaller and more varied.
+
+## When the project and the org config differ
+
+Onboarding records the conventions the project actually uses, per repo and, where one repo mixes formats, per folder. The org config is not forced onto existing code.
+
+| Kind of rule | Who wins in an existing project | Examples |
+| --- | --- | --- |
+| Structure and style | The project's recorded convention for that repo or folder | Folder layout, file naming, helper and test style, lint config, mock style |
+| New code with no local convention | The org config | A new repo, a new top-level module, a new kind of file |
+| Policy | The org config, always | Security, compliance, PR and review rules, secrets, release gates, locked org keys |
+
+Developers follow the code nearest to their change: folder convention, then repo, then org. Where a repo mixes formats, the profile names the preferred one for new files. Moving old code to the org structure is never a side effect of a request; onboarding lists the gaps so the human can schedule refactor tasks.
+
+## The onboarding stage (`/brief2app:onboard`)
+
+Seven steps, once per project, ending at one human gate, G0.
+
+1. **Point at repos:** the human names the project and its repos (cloned side by side in one workspace folder); the org config is loaded. Missing repos are reported, not cloned.
+2. **Read each repo**, in parallel: stack, conventions (per folder where a repo mixes formats, with the preferred one for new files), gaps from the org config, commands (lint, typecheck, unit, integration, e2e), affected-test selectors, CI check names, ports, existing `CLAUDE.md` files, test baseline (known local failures, flaky tests).
+3. **Map the system and its flows:** which repo calls which, contracts (OpenAPI, generated clients and their release flow), data stores, queues, deployments; a dependency index; a flow map (main user flows and the code paths they pass through).
+4. **Record decisions:** ADRs only for load-bearing decisions (auth, data ownership, contract and release flow), marked "recorded from existing code".
+5. **Compliance facts:** the org's compliance frameworks apply by default. The compliance officer only reads app facts from the code (personal data, payments, auth) so the right controls and `compliance-<domain>` agents are generated. Only new changes are checked; a one-time list of applicable controls goes to the human to schedule.
+6. **Agents and scripts:** generate `<repo>-developer` agents, plus project-specific scripts. `compliance-<domain>` agents are generated per run from the stored compliance profile, and the impact analyst is a plugin agent.
+7. **Smoke task per repo:** a no-op branch proves worktree, install, affected tests and push work (push is optional / dry-run if the org forbids it), so permission and tool gaps show before real work.
+
+G0: one gate on the whole profile diff, approved by the approvers the org config lists for the project. "Approve with changes" re-runs only the named steps.
+
+## What onboarding produces
+
+| Output | Scope | Content | Home |
+| --- | --- | --- | --- |
+| Project config | Project | Repos, default branches, stacks, environments, deployments (existing `project-config` schema) | Org knowledge repo, next to the org config |
+| Repo map | Per repo | Purpose, stack, conventions, org-config gaps, commands, affected-test selectors, CI checks, ports, test baseline, flaky tests, recorded commit | Org knowledge repo, one file per repo |
+| System map | Project | Repo calls, contracts, data stores, queues; dependency index; flow map | Org knowledge repo |
+| Recorded ADRs | Project | Load-bearing decisions found in code | Org knowledge repo, or the repo's ADR folder |
+| Developer agents | Per repo | `<repo>-developer` built from the repo map and org coding standard | Workspace `.claude/agents`, regenerated, not committed |
+| Compliance profile and agents | Project | App facts, org frameworks, `compliance-<domain>` agents | Profile in org knowledge repo; agents regenerated |
+| Project scripts | Project | Only project-specific recurring steps; generic ones (PR check, merge-and-cleanup, ports) live in the plugin | Org knowledge repo |
+| Learned rules | Project | Rules from human decisions (e.g. "tests use a fixed clock", "restore replaced methods") fed into briefs | Org knowledge repo |
+| Smoke result | Per repo | Proof the dev loop works | Run artifacts only |
+
+A project is a named set of repos; a repo can belong to several projects and its repo map is shared.
+
+## Change impact (blast radius)
+
+For existing projects the discovery personas are dropped and replaced by an **impact analyst**. On a running project the bigger risk is a change that is correct for its own requirement and breaks a different flow.
+
+- **Reads:** the request, system map, dependency index, flow map, repo maps.
+- **Traces**, from each place the change will touch: code callers across repos; contracts (endpoints and consumers, generated clients, events and queue messages with producers and consumers); data (tables, collections, cache keys with readers and writers); user flows through the touched code; config and jobs (feature flags, cron jobs, workers).
+- **Writes:** `impact-report.json`: touched units, direct and indirect dependents, flows at risk, repos touched, tests already covering each, gaps.
+- **Used by the run:**
+  1. Requirements get a regression check per flow at risk.
+  2. The plan includes every repo the report names and a regression-test task per gap.
+  3. On each PR the actual diff is compared with the report; a file outside the predicted impact is flagged for review and recorded next to the report (`impact-drift.json`); the impact analyst updates the report when the change there is right.
+  4. The human sees the flows at risk at the plan gate as one short list.
+- Runs for every request size; only depth changes.
+
+## How a request runs after onboarding
+
+| Request | Impact analysis | Requirements | Architecture | Gates | Build |
+| --- | --- | --- | --- | --- | --- |
+| Bug or production fix | Flows through the fixed code, regression check each | One-paragraph problem and acceptance check | Skipped | One plan approval | TPM briefs, one developer per repo touched |
+| Small feature (1-2 repos) | Full report for touched repos | Short `requirements.json` | Delta only | One combined scope and plan approval | Continuous flow |
+| Large feature | Full report across the project | Full | Delta against the system map | G1 and G2 as today | Continuous flow |
+| Refactor or tech debt | Full report; every flow at risk gets a regression test first | Goal and "no behaviour change" check | Delta if structure changes | One plan approval | Continuous flow, extra regression tests |
+
+The TPM decides the size at intake from the brief and the profile; the human can override at the first gate. Every path keeps the org's PR rules, reviews and human-guided release. The TPM lists open human PRs that touch the same files as a planned task and flags the overlap.
+
+## Keeping the profile current
+
+- The profile records the commit it was read from per repo. At intake each run compares each repo's default branch with it; changed package scripts, CI workflows, `CLAUDE.md` files, or a new repo mark it stale.
+- Stale: re-read only changed repos, regenerate their agents and scripts, show the diff at the first gate (the refresh's G0, before the run starts). No full re-onboarding.
+- Learned rules: a human decision during a run becomes a learned rule through the retro or a small PR to the profile.
+- Full re-onboarding only on request, when a repo is added, or when the stack changes.
+
+## Decided
+
+1. Project conventions win for structure and style; the org config wins for policy and for new code with no local convention.
+2. The org's compliance frameworks apply by default.
+3. Discovery personas are dropped for existing projects; an impact analyst works out each change's blast radius.
+
+## Defaults for the first version
+
+1. A project is a named set of repos; a repo can be in several projects.
+2. Repos cloned side by side; missing ones are reported.
+3. TPM flags overlap with open human PRs.
+4. Test baseline recorded at onboarding; CI judges merges.
+5. Deploy and release steps recorded for reference; releases stay human-guided.
+6. G0 approved by the project approvers in the org config.
+7. Generic scripts (PR check, merge-and-cleanup, ports) live in the plugin.
+8. Separate `/brief2app:onboard` skill; profile in the org knowledge repo.
+
+## First version: how it is built
+
+- `/brief2app:onboard` (`skills/onboard`) runs the seven steps from the main thread; `brief2app onboard ...` keeps the step state in `.brief2app/onboarding/<name>/` and the profile in the profile folder (`projects.<name>.profileDir`, default `.brief2app/projects/<name>`). brief2app does not commit or push the profile; the human commits it to the org knowledge repo.
+- Agents: `repo-reader` (step 2), `system-mapper` (step 3), the architect in recorded-decisions mode (step 4), the compliance officer in onboarding mode (step 5), `impact-analyst` per request. `brief2app onboard agents` writes the `<repo>-developer` profiles from the repo maps.
+- G0 binds to `project-profile.json`, a manifest of every profile file's SHA-256 and every repo's recorded commit and watched-file digests, with the existing approval log (`approvals.jsonl` in the profile folder). Editing any file invalidates it; "approve with changes" does not count as approved.
+- `init-run --project <name>` refuses unless G0 is approved and the profile is current (no stale, missing or new repo). Watched files: `package.json` scripts, `.github/workflows/*.yml`, `CLAUDE.md` files. A commit that changes none of them leaves the profile current.
+- Request sizes: the TPM proposes one at a `triage` step, recorded with `brief2app request-size` (changeable until the first G1 or G2 decision). For `bug`, `small` and `refactor` the scope is approved with the plan at G2; the CLI runs G1's checks there and records G1 with the same decision.
+- Checks in code: one requirement with `origin: impact:<FLOW-ID>` per flow at risk; a plan task in every repo of the report (owner `<repo>-developer` or a `<repo>:` title) and a task naming each gap id (for a refactor also each flow id); every org compliance framework applies; `brief2app human-prs` matches open human PRs against the plan's files; `impact diff` and `review-scope` list changed files outside the prediction.
+
