@@ -7,7 +7,7 @@
   "patternProperties": { "^x-": true },
   "additionalProperties": false,
   "$defs": {
-    "complianceFramework": { "enum": ["ISO27001", "DPDP"], "description": "Frameworks the plugin ships knowledge for (defaults/compliance/<id>.md). A new framework adds its file and its id here." }
+    "complianceFramework": { "enum": ["ISO27001", "ISO27017", "ISO27018", "SOC2", "NIST-CSF", "NIST-800-53", "CIS-Controls", "OWASP-ASVS", "CSA-CCM", "FedRAMP", "CMMC", "Essential-Eight", "NIS2", "DORA", "SOX-ITGC", "SAMA-CSF", "MAS-TRM", "DPDP", "GDPR", "UK-GDPR", "CCPA-CPRA", "LGPD", "PIPEDA", "PDPA-SG", "APP-AU", "POPIA", "PIPL", "APPI", "ISO27701", "HIPAA", "HITRUST", "PCI-DSS", "GLBA", "FERPA", "COPPA", "EU-AI-Act", "ISO42001"], "description": "The plugin's framework catalogue (defaults/compliance/frameworks/<id>.md): security, privacy and sector frameworks. The org config picks the ones its apps follow. A new framework adds its file and its id here." }
   },
   "properties": {
     "schemaVersion": { "const": 1 },
@@ -61,7 +61,7 @@
       "agentProfiles": { "type": "string" },
       "checklists": { "type": "string" } } },
     "compliance": { "type": "object", "additionalProperties": false, "properties": {
-      "frameworks": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/complianceFramework" }, "description": "Compliance frameworks every app of the org follows; the compliance officer decides per app whether each applies." },
+      "frameworks": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/complianceFramework" }, "description": "The catalogue frameworks every app of the org follows (none by default); the compliance officer decides per app whether each applies." },
       "lock": { "type": "boolean", "description": "true: the whole compliance section is locked from this layer on, so a project or brief cannot drop a framework or loosen blockOn." },
       "blockOn": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "enum": ["blocking", "major", "minor"] }, "description": "Compliance finding severities that block a gate or a merge (default: blocking)." } } },
     "guidelines": { "type": "string", "maxLength": 4000 }

@@ -62,15 +62,15 @@ test('parallel-review runs every compliance agent it is given, with or without a
     return { calls, r };
   };
   for (const changedFiles of [['src/services/a.ts'], ['src/pages/A.tsx']]) {
-    const { calls, r } = await run({ changedFiles, complianceAgents: ['compliance-iso27001', 'compliance-dpdp'] });
-    assert.deepEqual(Object.keys(r.compliance), ['compliance-iso27001', 'compliance-dpdp']);
-    assert.equal(r.compliance['compliance-dpdp'].summary, 'compliance-dpdp', changedFiles.join());
+    const { calls, r } = await run({ changedFiles, complianceAgents: ['compliance-logging', 'compliance-privacy'] });
+    assert.deepEqual(Object.keys(r.compliance), ['compliance-logging', 'compliance-privacy']);
+    assert.equal(r.compliance['compliance-privacy'].summary, 'compliance-privacy', changedFiles.join());
     assert.equal(r.ux.summary, changedFiles[0].endsWith('.tsx') ? 'ux-review' : 'no UI files changed');
-    const dpdp = calls.find((c) => c.type === 'compliance-dpdp');
-    assert.match(dpdp.prompt, /Write \/r\/artifacts\/phase-P1\/review-findings-compliance-dpdp\.json/);
+    const privacy = calls.find((c) => c.type === 'compliance-privacy');
+    assert.match(privacy.prompt, /Write \/r\/artifacts\/phase-P1\/review-findings-compliance-privacy\.json/);
   }
-  await assert.rejects(run({ complianceAgents: ['brief2app:review:code-reviewer'] }), /compliance-<id> agent names/);
-  await assert.rejects(run({ complianceAgents: 'compliance-dpdp' }), /compliance-<id> agent names/);
+  await assert.rejects(run({ complianceAgents: ['brief2app:review:code-reviewer'] }), /compliance-<domain> agent names/);
+  await assert.rejects(run({ complianceAgents: 'compliance-privacy' }), /compliance-<domain> agent names/);
 });
 
 test('parallel-review runs ux-reviewer only when the changed files touch UI', async () => {

@@ -3,7 +3,7 @@
   "summary": "Team task tracker for paying customer teams in India: members sign up with email, are invited to teams and get task emails.",
   "audience": ["customers"],
   "personalData": ["customer"],
-  "dataPrincipalLocations": ["india"],
+  "dataSubjectLocations": ["IN"],
   "storage": {
     "regions": ["asia-south1"],
     "thirdParties": [
@@ -11,9 +11,10 @@
       { "name": "Payment gateway", "purpose": "monthly subscription", "region": "india", "personalData": true }
     ]
   },
+  "features": { "payments": true, "ai": false, "fileUploads": false, "publicSignup": true, "multiTenant": true, "mobileApp": false, "dataSharing": false, "crossBorder": true },
   "automatedDecisions": false,
   "marketing": false,
   "childrenData": false,
   "auth": { "model": "email and password with optional Google sign-in", "administeredBy": "each team's owner" },
-  "assumptions": [{ "field": "marketing", "reason": "the brief mentions no marketing emails" }]
+  "inferred": [{ "fact": "marketing", "reason": "the brief mentions no marketing emails" }]
 }

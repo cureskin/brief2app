@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "reviewer": "compliance-logging",
+  "release": "v1.0.0",
+  "controls": [
+    { "id": "LOG-EVENTS-01", "status": "met", "evidence": ["https://example.com/org/team-tasks/pull/12", "src/audit/log.test.ts"] },
+    { "id": "LOG-PROTECT-01", "status": "risk-accepted", "evidence": [], "notes": "Log retention is 90 days; the human accepted it at G4 until the log store moves." },
+    { "id": "LOG-MONITOR-01", "status": "not-met", "evidence": [], "notes": "No alert on failed sign-in bursts." }
+  ]
+}

@@ -144,7 +144,7 @@ commands.resume = async (argv) => {
   if (changed.length) {
     // An edited artifact invalidates its own step and everything downstream.
     const affected = new Set([...changed, ...st.downstreamOf(state, changed)]);
-    const stepFor = { brief: 'intake', 'compliance-profile': 'compliance', 'compliance-plan': 'compliance', 'gap-report': 'discovery', requirements: 'requirements', architecture: 'architecture', plan: 'plan' };
+    const stepFor = { brief: 'intake', 'compliance-profile': 'compliance', 'compliance-plan': 'compliance', 'compliance-scope': 'compliance', 'gap-report': 'discovery', requirements: 'requirements', architecture: 'architecture', plan: 'plan' };
     // Full order: phase steps must reset even when the edit has just invalidated G2.
     const steps = order(dir, { full: true });
     const firstIdx = Math.min(...[...affected].map((a) => steps.indexOf(stepFor[a] ?? '')).filter((i) => i >= 0), steps.length);
@@ -295,6 +295,7 @@ async function gateChecks(dir, gate, phase) {
       if (!v.valid) errs.push(...v.errors);
       if (gap) errs.push(...checkGapMusts(gap, req));
     }
+    errs.push(...compliance.gateErrors(dir, 'G1', { config: effectiveOf(dir)?.config }));
   }
   if (gate === 'G2') {
     let catalog;
@@ -381,6 +382,11 @@ commands.gate = async ([runId, gate, ...rest]) => {
   const sha256 = sha256File(path.join(dir, artifact));
   const approved = ap.isApproved(dir, gate, { phase: values.phase, phases: phaseIds(dir) });
   const result = { ready: true, gate, phase: values.phase, artifact: path.join(dir, artifact), sha256, alreadyApproved: approved };
+  // G1 and G2 show the human the controls excluded for this app (officer exclusions first, to confirm) and the inferred facts.
+  if (['G1', 'G2'].includes(gate)) {
+    const run = compliance.loadRun(dir, { config: effectiveOf(dir)?.config });
+    if (run.scope) Object.assign(result, { complianceExcluded: compliance.excludedList(run.scope), complianceInferred: run.scope.inferred });
+  }
   if (!approved) {
     st.heartbeat(dir, { session: callerSession(values.session), requireSession: true }); // a stale or anonymous caller may not change gate state of a locked run
     const instructions = `Review ${artifact}${gate === 'G2' ? ' (and artifacts/plan.md)' : ''}, then run: node ${path.join(PLUGIN_ROOT, 'bin', 'brief2app.mjs')} approve ${runId} --gate ${gate}${values.phase ? ` --phase ${values.phase}` : ''} [--decision approve|approve_with_changes|reject] [--comment "..."]; then resume with /brief2app:build --resume ${runId}`;
@@ -491,8 +497,8 @@ commands['review-scope'] = async ([runId, ...rest]) => {
   const ux = artifactPath(dir, `phase-${values.phase}/review-findings-ux-reviewer.json`);
   if (uiChanged) fs.rmSync(ux, { force: true });
   else writeJson(ux, { phase: values.phase, reviewer: 'ux-reviewer', findings: [] });
-  // Every applying compliance agent reviews each phase round: clear their phase files so stale findings never count.
-  const complianceAgents = compliance.applying(readJsonIfExists(artifactPath(dir, 'compliance-plan.json'))).map((a) => a.agent);
+  // Every compliance domain agent reviews each phase round: clear their phase files so stale findings never count.
+  const complianceAgents = readJsonIfExists(artifactPath(dir, 'compliance-scope.json'))?.agents ?? [];
   for (const a of complianceAgents) fs.rmSync(artifactPath(dir, `phase-${values.phase}/review-findings-${a}.json`), { force: true });
   out({ phase: values.phase, uiChanged, uiFiles, changedFiles, uxFindings: uiChanged ? 'cleared: ux-reviewer writes them this round' : 'empty: no UI files changed', complianceAgents });
 };
@@ -500,39 +506,55 @@ commands['review-scope'] = async ([runId, ...rest]) => {
 // ---- compliance
 
 commands.compliance = async ([action, runId, ...rest]) => {
-  const usage = 'compliance check|agents <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]';
-  if (!['check', 'agents', 'route'].includes(action)) throw new UsageError(usage);
+  const usage = 'compliance check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]';
+  if (!['check', 'scope', 'agents', 'evidence', 'route'].includes(action)) throw new UsageError(usage);
   const { dir } = runCtx(runId);
   const eff = effectiveOf(dir);
-  const brief = readJsonIfExists(artifactPath(dir, 'brief.json'));
-  const profile = readJsonIfExists(artifactPath(dir, 'compliance-profile.json'));
-  const fw = compliance.frameworksFor({ config: eff?.config, brief, profile });
-  const plan = readJsonIfExists(artifactPath(dir, 'compliance-plan.json'));
-  if (!fw.all.length && !profile && !plan) {
-    out({ valid: true, frameworks: [], applying: [], agents: [], note: 'no compliance frameworks in the effective config or the brief' });
+  const config = eff?.config;
+  const run = compliance.loadRun(dir, { config });
+  const profileFile = artifactPath(dir, 'compliance-profile.json');
+  const planFile = artifactPath(dir, 'compliance-plan.json');
+  if (!run.frameworks.all.length && !fs.existsSync(profileFile) && !fs.existsSync(planFile)) {
+    out({ valid: true, frameworks: [], agents: [], note: 'no compliance frameworks in the effective config or the brief' });
     return;
   }
-  const errors = [];
-  if (profile) errors.push(...validate('compliance-profile.schema.json', profile).errors.map((e) => `compliance-profile.json: ${e}`));
-  else errors.push('compliance-profile.json missing');
-  if (!plan) errors.push('compliance-plan.json missing');
-  else {
-    const v = validate('compliance-plan.schema.json', plan);
-    errors.push(...v.errors.map((e) => `compliance-plan.json: ${e}`));
-    if (v.valid) errors.push(...compliance.checkPlan(plan, { config: eff?.config, brief, profile }));
-  }
-  if (errors.length) {
-    out({ valid: false, frameworks: fw.all, errors });
+  if (run.errors.length) {
+    out({ valid: false, frameworks: run.frameworks.all, errors: run.errors });
     process.exitCode = 1;
     return;
   }
-  const agents = compliance.applying(plan);
+  const { scope, plan, profile } = run;
+  const scopeFile = artifactPath(dir, 'compliance-scope.json');
+  const applying = scope.frameworks.filter((f) => f.applies).map((f) => f.id);
+  const counts = { applicable: scope.controls.filter((c) => c.applicable).length, excluded: scope.controls.filter((c) => !c.applicable).length };
+  // Re-evaluation: write the scope computed now and report what changed since the last one.
+  const writeScope = () => {
+    const diff = compliance.scopeDiff(readJsonIfExists(scopeFile), scope);
+    writeJson(scopeFile, scope);
+    return diff;
+  };
   if (action === 'check') {
-    out({ valid: true, frameworks: fw.all, applying: agents, blockOn: compliance.blockOn(eff?.config), requirements: plan.requirements.length, questions: plan.questions });
+    out({ valid: true, frameworks: run.frameworks.all, applying, agents: scope.agents, controls: counts, excluded: compliance.excludedList(scope), inferred: scope.inferred,
+      scopeStale: compliance.scopeStale(dir, scope), blockOn: compliance.blockOn(config), requirements: plan.requirements.length, questions: plan.questions });
+  } else if (action === 'scope') {
+    const diff = writeScope();
+    out({ scope: scopeFile, applying, agents: scope.agents, controls: counts, ...diff, excluded: compliance.excludedList(scope),
+      next: diff.agentsAdded.length || diff.agentsRemoved.length || diff.newlyApplicable.length ? 'run "compliance agents" so each newly applicable control reaches its domain agent' : 'no change for the agents' });
   } else if (action === 'agents') {
-    const r = compliance.writeAgents({ projectRoot: projectRoot(), runDir: dir, plan, profile, config: eff?.config });
-    out({ ...r, applying: agents, next: 'run "profiles validate"; if the session does not list the new agent types, ask the human to reload agents (/agents) once' });
+    const diff = writeScope();
+    const r = compliance.writeAgents({ projectRoot: projectRoot(), runDir: dir, scope, plan, profile, config });
+    out({ ...r, agents: scope.agents, controls: counts, ...diff, next: 'run "profiles validate"; if the session does not list a new agent type, ask the human to reload agents (/agents) once' });
     if (r.errors.length) process.exitCode = 1;
+  } else if (action === 'evidence') {
+    if (compliance.scopeStale(dir, scope)) {
+      out({ written: [], errors: ['compliance-scope.json is out of date: run "compliance agents <run>" first'] });
+      process.exitCode = 1;
+      return;
+    }
+    const { files, errors } = compliance.evidenceFiles(dir, scope);
+    for (const [name, text] of Object.entries(files)) atomicWrite(artifactPath(dir, name), text);
+    out({ written: Object.keys(files).map((n) => artifactPath(dir, n)), errors });
+    if (errors.length) process.exitCode = 1;
   } else {
     const { values } = parseArgs({ args: rest, options: { base: { type: 'string' }, branch: { type: 'string' }, repo: { type: 'string' } } });
     if (!values.base || !values.branch || [values.base, values.branch].some((r) => r.startsWith('-'))) throw new UsageError(usage);
@@ -540,7 +562,7 @@ commands.compliance = async ([action, runId, ...rest]) => {
     const git = (args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     const changedFiles = git(['diff', '--name-only', '--no-renames', '-z', `${values.base}...${values.branch}`]).split('\0').filter(Boolean);
     const added = git(['diff', '--no-renames', '--unified=0', `${values.base}...${values.branch}`]).split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
-    out({ ...compliance.route(plan, changedFiles, added), changedFiles });
+    out({ ...compliance.route(scope, plan, changedFiles, added), changedFiles });
   }
 };
 
@@ -973,8 +995,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
   review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux and compliance findings)
-  compliance check|agents <runId>      (compliance plan checks; write the per-framework compliance-<id> agent profiles)
-  compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]   (which compliance agents review a PR, by the plan's routing rule)
+  compliance check|scope|agents|evidence <runId>   (plan checks and excluded controls | re-evaluate compliance-scope.json from the profile | also write the compliance-<domain> agents | render compliance-evidence-<framework>.md from the results)
+  compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]   (which compliance domain agents review a PR, by the plan's routing rule)
   port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)
