@@ -16,7 +16,7 @@
         "type": { "enum": ["functional", "non-functional", "compliance", "ux"] },
         "priority": { "enum": ["must", "should", "could", "wont"] },
         "acceptance": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "origin": { "type": "string", "description": "brief | GAP-nnn" }
+        "origin": { "type": "string", "description": "brief | GAP-nnn | compliance:<framework id>" }
       } } },
     "outOfScope": { "type": "array", "items": { "type": "string" } }
   }

@@ -9,6 +9,7 @@
     "text": { "type": "string", "minLength": 20, "maxLength": 100000 },
     "source": { "type": "string" },
     "preferences": { "type": "object", "description": "Stack preferences stated in the brief; lowest-priority-but-last config layer" },
+    "compliance": { "$ref": "compliance-profile.schema.json#/$defs/answers", "description": "Compliance questionnaire answers stated in the brief frontmatter; the orchestrator asks only what is missing" },
     "version": { "type": "integer", "minimum": 1 }
   }
 }

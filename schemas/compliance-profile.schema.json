@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "compliance-profile.schema.json",
+  "title": "App compliance profile (intake questionnaire answers)",
+  "type": "object",
+  "required": ["version", "summary", "audience", "personalData", "dataPrincipalLocations", "storage", "automatedDecisions", "marketing", "childrenData", "auth"],
+  "additionalProperties": false,
+  "$defs": {
+    "answers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "audience": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["internal", "customers", "partners", "public"] }, "description": "Who uses the app: internal staff only, customers, partners, the public" },
+        "personalData": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["none", "employee", "customer", "sensitive"] }, "description": "Personal data the app processes" },
+        "sensitiveCategories": { "type": "array", "uniqueItems": true, "items": { "enum": ["health", "financial", "biometric", "children", "government-id", "other"] } },
+        "dataPrincipalLocations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["india", "other"] }, "description": "Where the people whose data is processed are" },
+        "storage": { "type": "object", "additionalProperties": false, "properties": {
+          "regions": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Where data is stored or processed, for example asia-south1" },
+          "thirdParties": { "type": "array", "items": { "type": "object", "required": ["name", "purpose"], "additionalProperties": false, "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "purpose": { "type": "string", "minLength": 1, "description": "for example AI provider, analytics, email" },
+            "region": { "type": "string" },
+            "personalData": { "type": "boolean", "description": "true when personal data is sent to it" } } } } } },
+        "automatedDecisions": { "type": "boolean", "description": "The app makes automated decisions about people" },
+        "marketing": { "type": "boolean", "description": "The app sends marketing" },
+        "childrenData": { "type": "boolean", "description": "The app processes data of children (under 18 in India)" },
+        "auth": { "type": "object", "additionalProperties": false, "properties": {
+          "model": { "type": "string", "minLength": 1, "description": "for example org SSO (OIDC), email and password, API keys" },
+          "administeredBy": { "type": "string", "minLength": 1, "description": "who grants and removes access" } } },
+        "extraFrameworks": { "type": "array", "uniqueItems": true, "items": { "$ref": "org-config.schema.json#/$defs/complianceFramework" }, "description": "Frameworks the human adds for this app on top of the org's" }
+      }
+    }
+  },
+  "properties": {
+    "audience": { "$ref": "#/$defs/answers/properties/audience" },
+    "personalData": { "$ref": "#/$defs/answers/properties/personalData" },
+    "sensitiveCategories": { "$ref": "#/$defs/answers/properties/sensitiveCategories" },
+    "dataPrincipalLocations": { "$ref": "#/$defs/answers/properties/dataPrincipalLocations" },
+    "storage": { "$ref": "#/$defs/answers/properties/storage" },
+    "automatedDecisions": { "$ref": "#/$defs/answers/properties/automatedDecisions" },
+    "marketing": { "$ref": "#/$defs/answers/properties/marketing" },
+    "childrenData": { "$ref": "#/$defs/answers/properties/childrenData" },
+    "auth": { "$ref": "#/$defs/answers/properties/auth" },
+    "extraFrameworks": { "$ref": "#/$defs/answers/properties/extraFrameworks" },
+    "version": { "type": "integer", "minimum": 1 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "Two or three sentences the compliance agents read first" },
+    "assumptions": { "type": "array", "items": { "type": "object", "required": ["field", "reason"], "additionalProperties": false, "properties": {
+      "field": { "type": "string" }, "reason": { "type": "string" } } }, "description": "Answers that were defaulted (headless runs) instead of given by the human or the brief" }
+  }
+}

@@ -24,6 +24,7 @@ import * as ports from '../lib/ports.mjs';
 import * as prWatch from '../lib/pr-watch.mjs';
 import * as agentHealth from '../lib/agent-health.mjs';
 import { isUiFile } from '../lib/ui-files.mjs';
+import * as compliance from '../lib/compliance.mjs';
 
 class UsageError extends Error {}
 
@@ -49,7 +50,14 @@ function phaseIds(dir) {
 function order(dir, { full = false } = {}) {
   const eff = effectiveOf(dir);
   const phases = full || ap.isApproved(dir, 'G2') ? phaseIds(dir) : [];
-  return st.stepOrder(phases, { selfImprove: eff?.config?.selfImprove?.mode ?? 'on' });
+  return st.stepOrder(phases, { selfImprove: eff?.config?.selfImprove?.mode ?? 'on', compliance: complianceFrameworks(dir, eff).all.length > 0 });
+}
+
+/** Frameworks the run must decide: org config, brief and compliance profile. */
+function complianceFrameworks(dir, eff = effectiveOf(dir)) {
+  const brief = readJsonIfExists(artifactPath(dir, 'brief.json'));
+  const profile = readJsonIfExists(artifactPath(dir, 'compliance-profile.json'));
+  return compliance.frameworksFor({ config: eff?.config, brief, profile });
 }
 
 /** The single profile catalog for a config: managed, org extensions, project, user, built-in. */
@@ -96,10 +104,11 @@ commands['init-run'] = async (argv) => {
   const briefFile = path.resolve(root, values.brief);
   const text = fs.readFileSync(briefFile, 'utf8');
   let preferences;
+  let briefCompliance;
   const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (fm) preferences = parseYamlSafe(fm[1], 'brief frontmatter').preferences;
+  if (fm) ({ preferences, compliance: briefCompliance } = parseYamlSafe(fm[1], 'brief frontmatter'));
   const title = values.title || (text.match(/^#\s+(.+)$/m)?.[1] ?? path.basename(briefFile).replace(/\.[^.]+$/, ''));
-  const brief = assertValid('brief.schema.json', { title: title.slice(0, 200), text, source: path.relative(root, briefFile), ...(preferences ? { preferences } : {}), version: 1 }, 'brief');
+  const brief = assertValid('brief.schema.json', { title: title.slice(0, 200), text, source: path.relative(root, briefFile), ...(preferences ? { preferences } : {}), ...(briefCompliance ? { compliance: briefCompliance } : {}), version: 1 }, 'brief');
   const effective = await resolveConfig({ projectRoot: root, flag: values['org-config'], userConfigPath: values['user-org-config'], userSelfImprove: values['user-self-improve'], briefPreferences: preferences });
   assertValid('effective-config.schema.json', effective, 'effective-config');
   const { runId, dir } = st.withProjectLock(root, () => {
@@ -135,7 +144,7 @@ commands.resume = async (argv) => {
   if (changed.length) {
     // An edited artifact invalidates its own step and everything downstream.
     const affected = new Set([...changed, ...st.downstreamOf(state, changed)]);
-    const stepFor = { brief: 'intake', 'gap-report': 'discovery', requirements: 'requirements', architecture: 'architecture', plan: 'plan' };
+    const stepFor = { brief: 'intake', 'compliance-profile': 'compliance', 'compliance-plan': 'compliance', 'gap-report': 'discovery', requirements: 'requirements', architecture: 'architecture', plan: 'plan' };
     // Full order: phase steps must reset even when the edit has just invalidated G2.
     const steps = order(dir, { full: true });
     const firstIdx = Math.min(...[...affected].map((a) => steps.indexOf(stepFor[a] ?? '')).filter((i) => i >= 0), steps.length);
@@ -298,6 +307,10 @@ async function gateChecks(dir, gate, phase) {
     if (plan && !errs.length) renderPlanFile(dir, catalog); // plan.md always reflects the plan being approved
     const up = ap.explain(dir, 'G1');
     if (!up.approved) errs.push(`G1 not valid: ${up.reason}`);
+    if (complianceFrameworks(dir).all.length) {
+      catalog ??= await profileCatalog(effectiveOf(dir));
+      errs.push(...compliance.gateErrors(dir, 'G2', { config: effectiveOf(dir)?.config, profiles: Object.keys(catalog.profiles) }));
+    }
   }
   if (gate === 'G3') {
     const qa = readJsonIfExists(artifactPath(dir, `phase-${phase}/qa-report.json`));
@@ -343,9 +356,11 @@ async function gateChecks(dir, gate, phase) {
       if (!v.valid) { errs.push(...v.errors.map((e) => `${name}: ${e}`)); continue; }
       if (f.findings.some((x) => x.severity === 'blocking')) errs.push(`ux-reviewer has blocking findings for ${phase} (${name})`);
     }
+    errs.push(...compliance.gateErrors(dir, 'G3', { config: effectiveOf(dir)?.config, phase, dropped }));
   }
   if (gate === 'G4') {
     for (const p of phaseIds(dir)) if (!ap.isApproved(dir, 'G3', { phase: p })) errs.push(`phase ${p} not accepted (G3)`);
+    errs.push(...compliance.gateErrors(dir, 'G4', { config: effectiveOf(dir)?.config }));
   }
   if (!fs.existsSync(path.join(dir, ap.gateArtifact(gate, phase)))) errs.push(`${ap.gateArtifact(gate, phase)} missing`);
   return errs;
@@ -476,7 +491,57 @@ commands['review-scope'] = async ([runId, ...rest]) => {
   const ux = artifactPath(dir, `phase-${values.phase}/review-findings-ux-reviewer.json`);
   if (uiChanged) fs.rmSync(ux, { force: true });
   else writeJson(ux, { phase: values.phase, reviewer: 'ux-reviewer', findings: [] });
-  out({ phase: values.phase, uiChanged, uiFiles, changedFiles, uxFindings: uiChanged ? 'cleared: ux-reviewer writes them this round' : 'empty: no UI files changed' });
+  // Every applying compliance agent reviews each phase round: clear their phase files so stale findings never count.
+  const complianceAgents = compliance.applying(readJsonIfExists(artifactPath(dir, 'compliance-plan.json'))).map((a) => a.agent);
+  for (const a of complianceAgents) fs.rmSync(artifactPath(dir, `phase-${values.phase}/review-findings-${a}.json`), { force: true });
+  out({ phase: values.phase, uiChanged, uiFiles, changedFiles, uxFindings: uiChanged ? 'cleared: ux-reviewer writes them this round' : 'empty: no UI files changed', complianceAgents });
+};
+
+// ---- compliance
+
+commands.compliance = async ([action, runId, ...rest]) => {
+  const usage = 'compliance check|agents <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]';
+  if (!['check', 'agents', 'route'].includes(action)) throw new UsageError(usage);
+  const { dir } = runCtx(runId);
+  const eff = effectiveOf(dir);
+  const brief = readJsonIfExists(artifactPath(dir, 'brief.json'));
+  const profile = readJsonIfExists(artifactPath(dir, 'compliance-profile.json'));
+  const fw = compliance.frameworksFor({ config: eff?.config, brief, profile });
+  const plan = readJsonIfExists(artifactPath(dir, 'compliance-plan.json'));
+  if (!fw.all.length && !profile && !plan) {
+    out({ valid: true, frameworks: [], applying: [], agents: [], note: 'no compliance frameworks in the effective config or the brief' });
+    return;
+  }
+  const errors = [];
+  if (profile) errors.push(...validate('compliance-profile.schema.json', profile).errors.map((e) => `compliance-profile.json: ${e}`));
+  else errors.push('compliance-profile.json missing');
+  if (!plan) errors.push('compliance-plan.json missing');
+  else {
+    const v = validate('compliance-plan.schema.json', plan);
+    errors.push(...v.errors.map((e) => `compliance-plan.json: ${e}`));
+    if (v.valid) errors.push(...compliance.checkPlan(plan, { config: eff?.config, brief, profile }));
+  }
+  if (errors.length) {
+    out({ valid: false, frameworks: fw.all, errors });
+    process.exitCode = 1;
+    return;
+  }
+  const agents = compliance.applying(plan);
+  if (action === 'check') {
+    out({ valid: true, frameworks: fw.all, applying: agents, blockOn: compliance.blockOn(eff?.config), requirements: plan.requirements.length, questions: plan.questions });
+  } else if (action === 'agents') {
+    const r = compliance.writeAgents({ projectRoot: projectRoot(), runDir: dir, plan, profile, config: eff?.config });
+    out({ ...r, applying: agents, next: 'run "profiles validate"; if the session does not list the new agent types, ask the human to reload agents (/agents) once' });
+    if (r.errors.length) process.exitCode = 1;
+  } else {
+    const { values } = parseArgs({ args: rest, options: { base: { type: 'string' }, branch: { type: 'string' }, repo: { type: 'string' } } });
+    if (!values.base || !values.branch || [values.base, values.branch].some((r) => r.startsWith('-'))) throw new UsageError(usage);
+    const repo = path.resolve(values.repo || projectRoot());
+    const git = (args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const changedFiles = git(['diff', '--name-only', '--no-renames', '-z', `${values.base}...${values.branch}`]).split('\0').filter(Boolean);
+    const added = git(['diff', '--no-renames', '--unified=0', `${values.base}...${values.branch}`]).split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+    out({ ...compliance.route(plan, changedFiles, added), changedFiles });
+  }
 };
 
 // ---- ports
@@ -907,7 +972,9 @@ Usage: node bin/brief2app.mjs <command> [...]
   gate <runId> <G1..G5> [--phase P1] [--headless]   approve <runId> --gate G2 [--phase P1] [--decision ...] [--comment ...] [--sha256 <digest shown by gate>]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
-  review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux findings)
+  review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux and compliance findings)
+  compliance check|agents <runId>      (compliance plan checks; write the per-framework compliance-<id> agent profiles)
+  compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]   (which compliance agents review a PR, by the plan's routing rule)
   port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)

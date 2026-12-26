@@ -47,7 +47,30 @@ test('parallel-review runs QA to completion before the reviewers start', async (
   const run = new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', 'workflow', src);
   const r = await run(agent, parallel, null, () => {}, () => {}, { runDir: '/r', phase: 'P1', branch: 'b2a/x/phase-P1' }, null, null);
   assert.deepEqual(events.slice(0, 2), ['start qa', 'end qa']);
-  assert.deepEqual(Object.keys(r), ['qa', 'code', 'security', 'observability', 'ux']);
+  assert.deepEqual(Object.keys(r), ['qa', 'code', 'security', 'observability', 'ux', 'compliance']);
+  assert.deepEqual(r.compliance, {});
+});
+
+test('parallel-review runs every compliance agent it is given, with or without a UI change', async () => {
+  const src = fs.readFileSync(path.join(dir, 'parallel-review.js'), 'utf8').replace(/^export const meta = /, 'const meta = ');
+  const run = async (extra) => {
+    const calls = [];
+    const agent = async (prompt, o) => { calls.push({ type: o.agentType, prompt }); return { status: 'done', outputs: [], summary: o.label }; };
+    const parallel = async (thunks) => Promise.all(thunks.map((f) => f()));
+    const fn = new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', 'workflow', src);
+    const r = await fn(agent, parallel, null, () => {}, () => {}, { runDir: '/r', phase: 'P1', branch: 'b2a/x/phase-P1', stage: 'review', ...extra }, null, null);
+    return { calls, r };
+  };
+  for (const changedFiles of [['src/services/a.ts'], ['src/pages/A.tsx']]) {
+    const { calls, r } = await run({ changedFiles, complianceAgents: ['compliance-iso27001', 'compliance-dpdp'] });
+    assert.deepEqual(Object.keys(r.compliance), ['compliance-iso27001', 'compliance-dpdp']);
+    assert.equal(r.compliance['compliance-dpdp'].summary, 'compliance-dpdp', changedFiles.join());
+    assert.equal(r.ux.summary, changedFiles[0].endsWith('.tsx') ? 'ux-review' : 'no UI files changed');
+    const dpdp = calls.find((c) => c.type === 'compliance-dpdp');
+    assert.match(dpdp.prompt, /Write \/r\/artifacts\/phase-P1\/review-findings-compliance-dpdp\.json/);
+  }
+  await assert.rejects(run({ complianceAgents: ['brief2app:review:code-reviewer'] }), /compliance-<id> agent names/);
+  await assert.rejects(run({ complianceAgents: 'compliance-dpdp' }), /compliance-<id> agent names/);
 });
 
 test('parallel-review runs ux-reviewer only when the changed files touch UI', async () => {

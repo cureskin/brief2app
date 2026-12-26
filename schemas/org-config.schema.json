@@ -6,6 +6,9 @@
   "required": ["schemaVersion"],
   "patternProperties": { "^x-": true },
   "additionalProperties": false,
+  "$defs": {
+    "complianceFramework": { "enum": ["ISO27001", "DPDP"], "description": "Frameworks the plugin ships knowledge for (defaults/compliance/<id>.md). A new framework adds its file and its id here." }
+  },
   "properties": {
     "schemaVersion": { "const": 1 },
     "org": { "type": "string", "maxLength": 100 },
@@ -57,6 +60,10 @@
     "extensions": { "type": "object", "additionalProperties": false, "properties": {
       "agentProfiles": { "type": "string" },
       "checklists": { "type": "string" } } },
+    "compliance": { "type": "object", "additionalProperties": false, "properties": {
+      "frameworks": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/complianceFramework" }, "description": "Compliance frameworks every app of the org follows; the compliance officer decides per app whether each applies." },
+      "lock": { "type": "boolean", "description": "true: the whole compliance section is locked from this layer on, so a project or brief cannot drop a framework or loosen blockOn." },
+      "blockOn": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "enum": ["blocking", "major", "minor"] }, "description": "Compliance finding severities that block a gate or a merge (default: blocking)." } } },
     "guidelines": { "type": "string", "maxLength": 4000 }
   }
 }
