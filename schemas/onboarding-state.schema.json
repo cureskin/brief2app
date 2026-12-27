@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "onboarding-state.schema.json",
+  "title": "Onboarding state of one project in this workspace (CLI-owned)",
+  "type": "object",
+  "required": ["project", "profileDir", "workspace", "repos", "missing", "status", "steps", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "project": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "profileDir": { "type": "string" },
+    "workspace": { "type": "string" },
+    "repos": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" } },
+    "missing": { "type": "array", "items": { "type": "string" } },
+    "refresh": { "type": "array", "items": { "type": "string" }, "description": "Repos to re-read on a refresh (stale ones); empty or absent: all" },
+    "status": { "enum": ["running", "awaiting_approval", "approved", "rejected"] },
+    "steps": { "type": "object", "additionalProperties": { "type": "object", "required": ["status"], "additionalProperties": false, "properties": {
+      "status": { "enum": ["pending", "running", "done", "failed", "skipped"] }, "attempts": { "type": "integer" }, "updatedAt": { "type": "string" }, "error": { "type": "string" } } } },
+    "smoke": { "type": "object", "additionalProperties": { "type": "object", "required": ["status"], "additionalProperties": false, "properties": {
+      "status": { "enum": ["passed", "failed"] }, "detail": { "type": "string" }, "at": { "type": "string" } } } },
+    "snapshots": { "type": "object", "description": "Per repo, the pinned snapshot the readers inspect (onboard snapshot); record-repo records its commit",
+      "additionalProperties": { "type": "object", "required": ["repo", "branch", "ref", "commit", "mode", "path", "at"], "additionalProperties": false, "properties": {
+        "repo": { "type": "string" }, "branch": { "type": "string" }, "ref": { "type": "string" },
+        "commit": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+        "mode": { "enum": ["checkout", "worktree"], "description": "checkout: the user's clean checkout was at the commit; worktree: a detached worktree under the onboarding folder" },
+        "path": { "type": "string" }, "at": { "type": "string" } } } },
+    "configSources": { "type": "object", "additionalProperties": false, "description": "The org config refs onboarding started with; --recheck and --refresh reuse them unless replaced",
+      "properties": { "orgConfig": { "type": "string" }, "userOrgConfig": { "type": "string" } } },
+    "pending": { "type": "object", "additionalProperties": false, "required": ["sha256", "createdAt"], "properties": {
+      "sha256": { "type": "string" }, "createdAt": { "type": "string" } } },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" }
+  }
+}

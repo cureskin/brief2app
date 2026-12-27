@@ -46,6 +46,11 @@ budgets: { maxParallelDevelopers: 4, parallelism: { mode: adaptive, scaleUpBelow
 selfImprove:
   mode: on        # off | local | on
   target: auto    # auto | github:owner/repo
+# projects:                        # existing projects onboarded with /brief2app:onboard
+#   shop:
+#     repos: [shop-api, shop-web, shop-api-client]   # cloned side by side in the workspace
+#     approvers: [lead@acme.example]                  # who approves the project profile at G0 (git user.email)
+#     profileDir: acme-knowledge/projects/shop        # local clone of the org knowledge repo (default .brief2app/projects/shop)
 # extensions:
 #   agentProfiles: github:acme/eng-standards/brief2app/agents@v3
 #   checklists:    github:acme/eng-standards/brief2app/nfr.md@v3

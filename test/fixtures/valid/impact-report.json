@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "request": "Round order totals half-even instead of half-up",
+  "depth": "small",
+  "touched": [
+    { "unit": "api:src/lib/money.ts#round", "why": "the rounding mode changes here", "tests": ["api:src/lib/money.test.ts"] }
+  ],
+  "dependents": [
+    { "unit": "api:src/orders/service.ts", "of": "api:src/lib/money.ts#round", "via": "code", "level": "direct", "risk": "high", "tests": ["api:src/orders/service.test.ts"] },
+    { "unit": "api:src/payments/service.ts", "of": "api:src/lib/money.ts#round", "via": "code", "level": "direct", "risk": "high" },
+    { "unit": "web:src/checkout/summary.tsx", "of": "api:src/lib/money.ts#round", "via": "contract", "level": "indirect", "risk": "medium", "mayChange": true }
+  ],
+  "flowsAtRisk": [
+    { "id": "FLOW-001", "name": "Checkout", "why": "the charged amount is the rounded order total", "risk": "high", "tests": ["web:e2e/checkout.spec.ts"] },
+    { "id": "FLOW-002", "name": "Order history", "why": "shows the stored totals", "risk": "low" }
+  ],
+  "repos": [ { "name": "api", "reason": "rounding helper" }, { "name": "web", "reason": "the checkout summary rounds for display" } ],
+  "gaps": [
+    { "id": "TGAP-001", "target": "api:src/payments/service.ts", "repo": "api", "description": "no test pins the amount sent to the payment provider", "suggestedTest": "unit test with a total ending in .5" }
+  ],
+  "predictedFiles": ["api:CHANGELOG.md"],
+  "notes": ["Stored totals are not migrated; only new orders round half-even"]
+}

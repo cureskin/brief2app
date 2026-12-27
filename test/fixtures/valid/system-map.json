@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "project": "shop",
+  "repos": [
+    { "name": "api", "role": "api", "summary": "Orders, payments, catalogue" },
+    { "name": "web", "role": "ui", "summary": "Customer web shop" },
+    { "name": "api-client", "role": "generated client", "summary": "TypeScript client generated from the OpenAPI spec" }
+  ],
+  "calls": [
+    { "from": "web", "to": "api", "via": "http", "contract": "CON-shop-api", "description": "every page through the generated client" },
+    { "from": "web", "to": "api-client", "via": "package" }
+  ],
+  "contracts": [
+    { "id": "CON-shop-api", "kind": "openapi", "owner": "api", "source": "openapi/shop.yaml", "consumers": ["web"],
+      "generatedClients": [ { "repo": "api-client", "package": "@example/shop-client", "releaseFlow": "merge to api main, then the api-client release workflow publishes a new version" } ],
+      "operations": ["GET /orders", "POST /orders", "POST /payments"] }
+  ],
+  "dataStores": [
+    { "id": "shop-db", "kind": "postgres", "owner": "api", "readers": ["api"], "writers": ["api"], "entities": ["orders", "order_items", "payments"] },
+    { "id": "cache", "kind": "redis cache", "owner": "api", "readers": ["api"], "writers": ["api"], "entities": ["cart:<userId>"] }
+  ],
+  "queues": [
+    { "id": "order-events", "kind": "pubsub", "producers": ["api"], "consumers": ["api"], "messages": ["order.paid"] }
+  ],
+  "deployments": [ { "repo": "api", "environment": "test", "how": "Cloud Run", "trigger": "merge to main" }, { "repo": "web", "environment": "test", "how": "static hosting", "trigger": "merge to main" } ],
+  "jobs": [ { "id": "expire-carts", "repo": "api", "kind": "cron", "schedule": "*/15 * * * *", "touches": ["cache"] } ],
+  "dependencyIndex": [
+    { "unit": "api:src/lib/money.ts#round", "kind": "code", "dependents": ["api:src/orders/service.ts", "api:src/payments/service.ts"] },
+    { "unit": "api:openapi/shop.yaml", "kind": "contract", "dependents": ["api-client:src/generated/**", "web:src/api/**"] }
+  ],
+  "flows": [
+    { "id": "FLOW-001", "name": "Checkout", "description": "cart to paid order", "paths": ["web:src/checkout/**", "api:src/orders/**", "api:src/payments/**", "api:src/lib/money.ts"], "tests": ["web:e2e/checkout.spec.ts"] },
+    { "id": "FLOW-002", "name": "Order history", "paths": ["web:src/orders/**", "api:src/orders/controller.ts"] }
+  ]
+}

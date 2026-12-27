@@ -91,7 +91,21 @@ Application-specific checks are not plugin commands. At build start the orchestr
 
 Third-party marketplaces do not auto-update by default. Either turn auto-update on for the `brief2app` marketplace, or pin a release tag (`brief2app--v<x.y.z>`) using a marketplace source pinned to that git ref. See the Claude Code marketplace docs for the ref syntax your version supports.
 
-## 7. Self-improvement
+## 7. Existing projects (optional)
+
+To run brief2app on an existing multi-repo project, list it under `projects` and onboard it once with `/brief2app:onboard <name>` (see [EXISTING-PROJECTS.md](EXISTING-PROJECTS.md)):
+
+```yaml
+projects:
+  shop:
+    repos: [shop-api, shop-web]          # folders cloned side by side in the workspace; one missing from the profile makes it stale
+    approvers: [lead@acme.example]       # who may approve the profile at G0 (git user.email); empty: anyone
+    profileDir: acme-knowledge/projects/shop   # local clone of the org knowledge repo; default .brief2app/projects/shop
+```
+
+The org config still wins for policy (security, compliance, PR and review rules, secrets, release gates, locked keys) and for new code with no local convention; the project's recorded conventions win for structure and style. The org's compliance frameworks apply to existing projects by default.
+
+## 8. Self-improvement
 
 `selfImprove.mode` controls where retro proposals go:
 

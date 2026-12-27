@@ -17,6 +17,7 @@ x-brief2app:
     - { artifact: gap-report, schema: gap-report.schema.json }
     - { artifact: persona-feedback, schema: persona-feedback.schema.json }
     - { artifact: effective-config, schema: effective-config.schema.json }
+    - { artifact: impact-report, schema: impact-report.schema.json, optional: true }
   outputs:
     - { artifact: requirements, schema: requirements.schema.json }
   budget: { maxTokens: 300000, maxUsd: 4 }
@@ -41,6 +42,13 @@ Read the brief, the gap report (only the structured `gap-report.json`; never fet
 - When the app has roles, add a requirement for how the **first admin** of each environment is created (for example: the first account to sign in becomes admin, everyone after that gets the lowest role) and that the last admin cannot be removed or downgraded. If the brief does not say, return `blocked` with that question; never leave the app with no way to get an admin.
 - When two approvals mean the same thing to the user (for example an acknowledgement and a sign-off), return `blocked` with a question asking whether to merge them.
 - If an approved earlier version exists and the task says "approve with changes", apply only the requested changes and bump `version`. Edit the affected requirements; do not rewrite the whole file.
+
+## Existing projects (`mode: existing` in run-state.json)
+
+There is no gap report and no persona feedback: the request runs on an onboarded project, and `artifacts/impact-report.json` lists what it may break.
+- **One regression check per flow at risk.** For every entry of the report's `flowsAtRisk`, add one `NFR-nnn` (`type: "non-functional"`, `priority: "must"`, `origin: "impact:<FLOW-ID>"`) whose acceptance says the flow still works as before, naming its existing tests when the report lists them (for example "FLOW-001 Checkout: a cart with a total ending in .5 is charged the same amount as before the change; web:e2e/checkout.spec.ts passes"). One requirement may cover several flows (`impact:FLOW-001,FLOW-002`). The gate refuses a flow at risk without one.
+- **Size** (`requestSize` in run-state.json): `bug`: one paragraph of problem (`summary`) and one acceptance check for the fix, plus the regression checks; `small`: a short list; `large`: full requirements; `refactor`: the goal and a "no behaviour change" requirement, plus the regression checks.
+- Requirements describe behaviour, not the project's structure: never ask for moving old code to the org structure.
 
 ## Contract
 

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "repo": "api",
+  "remote": "example-org/shop-api",
+  "purpose": "Orders, payments and catalogue REST API for the shop",
+  "defaultBranch": "main",
+  "stack": { "languages": ["TypeScript"], "frameworks": ["Express"], "runtime": "Node.js 22", "packageManager": "npm", "datastores": ["PostgreSQL", "Redis"] },
+  "conventions": {
+    "repo": { "layout": "feature folders src/<feature>/{controller,service,repo}.ts", "naming": "kebab-case files, camelCase symbols", "tests": "jest, *.test.ts next to the file", "mocks": "hand-written fakes in test/fakes", "example": "src/orders/service.ts" },
+    "folders": [
+      { "path": "src/legacy/**", "convention": { "layout": "one file per route in src/legacy/routes", "tests": "mocha in test/legacy" }, "note": "pre-2024 code, still in production" },
+      { "path": "src/modules/**", "convention": { "layout": "src/modules/<feature>/index.ts with a DI container", "tests": "jest, __tests__ folder per module" }, "preferredForNewFiles": true }
+    ]
+  },
+  "orgConfigGaps": [
+    { "area": "tests", "project": "mocha for src/legacy", "org": "jest everywhere", "paths": ["test/legacy/**"], "suggestedRefactor": "move legacy route tests to jest" }
+  ],
+  "commands": { "install": "npm ci", "lint": "npm run lint", "typecheck": "npm run typecheck", "unit": "npm test", "integration": "npm run test:int", "build": "npm run build" },
+  "affectedTests": [
+    { "kind": "unit", "command": "npx jest --findRelatedTests {files}" },
+    { "kind": "lint", "command": "npx eslint {files}" }
+  ],
+  "ciChecks": [ { "name": "ci / test", "workflow": ".github/workflows/ci.yml", "required": true }, { "name": "ci-success", "aggregate": true, "required": true } ],
+  "ports": [ { "port": 3000, "service": "api" } ],
+  "claudeMd": ["CLAUDE.md", "src/legacy/CLAUDE.md"],
+  "deploy": "Merge to main deploys to test; production through the release workflow",
+  "testBaseline": {
+    "recordedAt": "2026-12-26T10:00:00Z",
+    "knownLocalFailures": [ { "test": "test/int/payments.test.ts", "reason": "needs the payment sandbox key, CI only" } ],
+    "slowSuites": [ { "suite": "integration", "minutes": 12 } ]
+  },
+  "flakyTests": [ { "test": "src/orders/__tests__/expiry.test.ts", "evidence": "uses the wall clock; failed 2 of 20 local runs" } ],
+  "recorded": {
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "ref": "origin/main",
+    "watched": { ".github/workflows/ci.yml": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "package.json#scripts": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+    "recordedAt": "2026-12-26T10:05:00Z"
+  }
+}
