@@ -16,6 +16,7 @@ x-brief2app:
     - { artifact: requirements, schema: requirements.schema.json }
     - { artifact: architecture, schema: architecture.schema.json }
     - { artifact: effective-config, schema: effective-config.schema.json }
+    - { artifact: impact-report, schema: impact-report.schema.json, optional: true }
   outputs:
     - { artifact: plan, schema: plan.schema.json }
   budget: { maxTokens: 300000, maxUsd: 4 }
@@ -60,6 +61,16 @@ Write `artifacts/plan.json`:
 - Fill `assumptions`, `openQuestions` and `costForecastUsd` (your estimate; brief2app recomputes it).
 
 The orchestrator runs `brief2app plan check`; fix every error it reports. On a change request, Edit the affected parts of `plan.json`; do not rewrite the whole file.
+
+## Existing projects (`mode: existing` in run-state.json)
+
+Read `artifacts/impact-report.json` and the profile's repo maps (paths in `artifacts/project-profile.json` and the run state's `profileDir`).
+- **Every repo of the report gets a task** in that repo: `ownerRole` is `<repo>-developer` (the profile's generated developers) or the title starts with `<repo>:`.
+- **One regression-test task per gap**: name the gap id in the title (for example `api: regression test for the payment amount [TGAP-001] - done when ...`). For a `refactor`, add a regression-test task per flow at risk (name the flow id) and make the refactor tasks depend on them, so the tests exist before behaviour could change.
+- Plan by request size: a `bug` is usually one task per repo touched; no setup, skeleton or scaffold tasks for repos that already run.
+- Follow each repo's recorded conventions and commands; never plan moving old code to the org structure as part of a request (the repo maps' `orgConfigGaps` are separate refactor work the human schedules).
+- When `artifacts/human-prs.json` lists an open human PR that changes files a task owns, name the PR in that phase's `risks` and avoid owning the same files when another split works.
+- The G2 gate refuses a plan that misses a repo of the report or a gap.
 
 ## Contract
 

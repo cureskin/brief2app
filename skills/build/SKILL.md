@@ -1,7 +1,7 @@
 ---
 name: build
 description: Run brief2app on an application brief — discovery, requirements, architecture and a phased plan, then (after human approval) build, review and release each phase. Use ONLY when the user explicitly asks to run brief2app (or /brief2app:build) on a brief file, or to resume a named brief2app run; never start it on your own for a general "build me an app" request, ask first. A run spends model budget from the first step.
-argument-hint: "<brief.md> [--org-config <ref>] [--headless] | --resume <run-id> [--force-unlock]"
+argument-hint: "<brief.md> [--project <name>] [--org-config <ref>] [--headless] | --resume <run-id> [--force-unlock]"
 disable-model-invocation: true
 allowed-tools: Read, Glob, Grep, Write, Agent, AskUserQuestion, Bash(B2A_DEPS_DIR="${CLAUDE_PLUGIN_DATA}" node "${CLAUDE_PLUGIN_ROOT}/bin/brief2app.mjs" *), Bash(gh pr merge *), Bash(gh run rerun *)
 ---
@@ -24,13 +24,14 @@ Arguments: `$ARGUMENTS`
 7. If a CLI call fails, show the error to the human; do not retry blindly or invent state.
 8. **Domain agents only.** Run every step with its brief2app agent type (in the continuous flow, the per-repo `<repo>-developer` profiles from `reference/phases.md`), never a general-purpose agent: the profile carries the role's rules, inputs, outputs and hooks.
 9. **Running notes.** Keep `R/human-notes.md`: every human decision that should become an org-config or plugin change, tagged `org` or `plugin`, added when it happens. A human reviewer's comment on a run PR is such a decision. Fix the PR, add the rule to the build brief's contracts so in-flight tasks follow it, and add it to the open org-config PR, so the next run never repeats it. Also note each avoidable cost (a rework, an extra CI round trip, a guard denial) with its fix. Before G2, hooks block edits outside the run, so draft the concrete patches in `R/proposals/` and apply them as PRs after G2 or at the retro.
-10. **Starting a task agent** (developer, fix round, integrator, QA): (a) reserve its ports with `B2A port <run-id> <task-id> [--avoid <project default ports>]`, adding `--name <server>` once per server it runs (`--name api --name e2e`); the TPM never reserves them (no shell; its brief says `port: reserved at start`), and a delivery-manager **Start now** line may already carry them. (b) Launch it with the run id, the absolute run directory, the wrapper path `R/bin/b2a` and the ports. (c) Register it with `B2A agents start <run-id> <task-id> --agent-id <id> --role <agent type> --lane <lane> [--phase <P>] [--worktree <dir>]`. When it returns, is stopped or ends, `B2A agents stop <run-id> --agent-id <id>`; when its PR merges or closes, `B2A port <run-id> <task-id> --release`. Details in `reference/phases.md`.
+10. **Starting a task agent** (developer, fix round, integrator, QA): (a) reserve its ports with `B2A port <run-id> <task-id> [--avoid <project default ports>]`, adding `--name <server>` once per server it runs (`--name api --name e2e`); the TPM never reserves them (no shell; its brief says `port: reserved at start`), and a delivery-manager **Start now** line may already carry them. (b) Launch it with the run id, the absolute run directory, the wrapper path `R/bin/b2a` and the ports; in an existing project also the decisions `B2A adr for-files --dir <profile folder>/adr --dir <repo>/docs/adr --repo <repo> <filesOwned...>` returns (the TPM's brief says `ADRs: listed at start`). (c) Register it with `B2A agents start <run-id> <task-id> --agent-id <id> --role <agent type> --lane <lane> [--phase <P>] [--worktree <dir>]`. When it returns, is stopped or ends, `B2A agents stop <run-id> --agent-id <id>`; when its PR merges or closes, `B2A port <run-id> <task-id> --release`. Details in `reference/phases.md`.
 
 ## Start or resume
 
 - **New run** (`<brief.md>` given):
   `B2A init-run --brief <file> [--org-config <ref>] --session "${CLAUDE_SESSION_ID}" --user-org-config '${user_config.orgConfigPath}' --user-self-improve '${user_config.selfImprove}' [--headless]`
   Show `conflicts` and `warnings` from the output (locked org keys the brief tried to override). Remember `runId`.
+- **Request on an existing project** (`--project <name>`, a project onboarded with `/brief2app:onboard`): add `--project <name> --fetch` to `init-run`. It refuses unless the project profile is approved at G0 and current; when it lists stale or new repos, tell the human and run the refresh (`/brief2app:onboard <name> --refresh`: only the changed repos are re-read, the diff is shown at G0), then start the run again. New-project runs are unchanged.
 - **Resume** (`--resume <run-id>`): `B2A resume <run-id> --session "${CLAUDE_SESSION_ID}" [--force-unlock]`. It re-checks artifact hashes, resets steps downstream of edited artifacts, and returns `next`.
 
 ## Main loop
@@ -44,6 +45,7 @@ Repeat until `next` is `null`, the status is `awaiting_approval`, `blocked` or `
 5. **Budget: unlimited unless set.** A run has no spend cap unless the effective org config sets `budgets.perRunUsdMax` / `perPhaseUsdMax`, or the human states a limit in chat; record a chat limit at once with `B2A budget raise <run-id> --run-usd N [--phase-usd N] --comment "set by the human in chat"`. Without a limit, cost is reporting only: never pause, warn or ask about spend. After each agent call, `B2A budget status <run-id>`; only when a limit is set: at `warn`, tell the human the percentage; at `stop`, the run is `blocked: budget`: ask whether to raise the limit or stop. The per-agent `budget` in agent profiles is a forecast hint, never a cap.
 
 Step names: `intake`, `compliance` (only when compliance frameworks are set), `discovery`, `requirements`, `gate:G1`, `architecture`, `plan`, `gate:G2`, then per phase `build:P1`, `demo:P1`, `gate:G3:P1`, …, `release`, `gate:G4`, `retro`, `gate:G5`.
+Existing-project runs (`mode: existing`): `intake`, `triage`, `compliance` (when set), `impact` instead of `discovery`, `requirements`, `gate:G1` only for a large request, `architecture` (not for a bug), `plan`, `gate:G2` (combined scope and plan approval unless large), then the phases as above. `reference/phases.md` ("Existing projects") says what changes in each step.
 
 ## Subagent results
 

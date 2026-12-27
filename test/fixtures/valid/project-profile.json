@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "project": "shop",
+  "repos": [
+    { "name": "api", "path": "api", "remote": "example-org/shop-api", "defaultBranch": "main", "commit": "0123456789abcdef0123456789abcdef01234567", "ref": "origin/main",
+      "watched": { "package.json#scripts": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" } }
+  ],
+  "files": {
+    "repo-map-api.json": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "system-map.json": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "approvers": ["lead@example.com"]
+}

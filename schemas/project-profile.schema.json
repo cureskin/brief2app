@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "project-profile.schema.json",
+  "title": "Project profile manifest of an existing project (CLI-owned; the G0 gate artifact)",
+  "description": "Written by `brief2app onboard gate`. Lists every profile file with its SHA-256 and, per repo, the commit its map was read from, so one G0 approval covers the whole profile and any edit invalidates it.",
+  "type": "object",
+  "required": ["version", "project", "repos", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "project": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "repos": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["name", "path", "defaultBranch", "commit", "ref", "watched"], "properties": {
+      "name": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+      "path": { "type": "string", "minLength": 1, "description": "Relative to the workspace folder" },
+      "remote": { "type": "string" },
+      "defaultBranch": { "type": "string", "minLength": 1 },
+      "commit": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+      "ref": { "type": "string" },
+      "watched": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }, "description": "Digests of package.json scripts, CI workflows and CLAUDE.md files at the commit" } } } },
+    "files": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }, "description": "Profile file (relative path) -> SHA-256" },
+    "approvers": { "type": "array", "items": { "type": "string" }, "description": "projects.<name>.approvers from the org config when the gate was presented" }
+  }
+}

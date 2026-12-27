@@ -37,10 +37,20 @@ For cloud sessions, install at project scope (`--scope project`), because user-o
 | `/brief2app:discover brief.md` | Run requirement-gap discovery only |
 | `/brief2app:config show\|validate\|init` | Effective org config with provenance |
 | `/brief2app:retro <run-id>` | Retro and self-improvement proposals |
+| `/brief2app:onboard <project> --repos a,b` | Onboard an existing multi-repo project once: repo maps, system and flow map, recorded decisions, per-repo agents, G0 |
+| `/brief2app:build brief.md --project <project>` | Run a request (feature, bug, production fix, refactor) on an onboarded project |
 
 The skills call the deterministic CLI (`node bin/brief2app.mjs help` lists its commands), for example `brief2app watch-prs <run-id>`, the read-only PR poller of the continuous delivery flow and `brief2app agents-health <run-id>` (stalled subagents), both without model tokens (see [docs/ORG-SETUP.md](docs/ORG-SETUP.md)).
 
 Run state lives in `.brief2app/runs/<run-id>/`, which is gitignored. Create `.brief2app/STOP` to halt a run within one tool call.
+
+## Existing projects
+
+brief2app also takes requests on an existing multi-repo project. `/brief2app:onboard <project>` reads the repos once (cloned side by side in the workspace) and writes a project profile: one repo map per repo (stack, the conventions actually used, per folder where a repo mixes formats, with the one preferred for new files, gaps from the org config, commands, affected-test selectors, CI checks, ports, the test baseline and flaky tests, the commit it was read from), a system map (repo calls, contracts and generated clients, data stores, queues, a dependency index and the main user flows), ADRs recorded from existing code and the compliance facts. The project approvers from the org config (`projects.<name>.approvers`) approve the whole profile at one gate, G0. A smoke task per repo proves the dev loop (worktree, install, affected tests, push) first.
+
+Onboarding and impact analysis are script first: `brief2app onboard facts`, `onboard system-index` and `impact analyze` collect the facts deterministically (package scripts, Nx, test configs, CI checks, OpenAPI specs and generated clients, git diffs, related tests), using Nx, the TypeScript compiler API, ast-grep (optional) and Jest/Vitest only when the repo or PATH already has them, plus the plugin's own OpenAPI breaking-change diff, and the agents add only judgement. Third-party tools need about 15k+ GitHub stars and must be free and open source (no paid or noncommercial tools); codebase-memory-mcp and codegraph are being trialled on the first onboarding run and are not dependencies. The outputs are plain JSON and Markdown, with repo conventions as `AGENTS.md`-style rules, so other coding agents can use them too. Recorded decisions are MADR 4.0 files with `paths`; `brief2app adr for-files` lists the ones a task's files fall under.
+
+Each later request starts from the profile. An `impact-analyst` replaces the discovery personas: on top of the `impact analyze` report it judges the change's blast radius (callers across repos, contracts, data, flows, config and jobs) in `impact-report.json`. Requirements get one regression check per flow at risk, the plan covers every repo it names with a regression-test task per test gap, each PR's diff is compared with the prediction, and the TPM flags open human PRs that touch the same files. The request size (bug, small, large, refactor) decides the depth and the gates: only a large feature keeps G1 and G2; the others get one combined approval. Project conventions win for structure and style (folder, then repo, then org); the org config wins for policy and for new code with no local convention; the org's compliance frameworks apply by default. A run refuses a stale profile (changed package scripts, CI workflows or `CLAUDE.md`/`AGENTS.md` files, or a new repo) until `/brief2app:onboard <project> --refresh` re-reads only the changed repos. Design: [docs/EXISTING-PROJECTS.md](docs/EXISTING-PROJECTS.md).
 
 ## Org config
 
@@ -72,6 +82,7 @@ To add a framework, add `defaults/compliance/frameworks/<ID>.md` in the same for
 ## Docs
 
 - [docs/ORG-SETUP.md](docs/ORG-SETUP.md): roll out to an org (config, managed agents, budgets)
+- [docs/EXISTING-PROJECTS.md](docs/EXISTING-PROJECTS.md): onboarding and change impact for existing projects
 - [docs/FORKING.md](docs/FORKING.md): run your own fork
 - [docs/SECURITY.md](docs/SECURITY.md): threat model, sandboxing, observability
 - [docs/DECISIONS.md](docs/DECISIONS.md): open-question defaults and ADRs

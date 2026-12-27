@@ -18,6 +18,11 @@
     "answers": { "type": "object" },
     "budgetOverrides": { "type": "object", "properties": { "perRunUsdMax": { "type": "number" }, "perPhaseUsdMax": { "type": "number" } } },
     "headless": { "type": "boolean" },
+    "mode": { "enum": ["new", "existing"], "description": "existing: a request on an onboarded project (init-run --project)" },
+    "project": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "profileDir": { "type": "string", "description": "Absolute path of the approved project profile" },
+    "requestSize": { "enum": ["bug", "small", "large", "refactor"], "description": "Set at triage (existing mode); decides the steps and gates" },
+    "requestSizeReason": { "type": "string" },
     "createdAt": { "type": "string", "format": "date-time" },
     "updatedAt": { "type": "string", "format": "date-time" }
   }

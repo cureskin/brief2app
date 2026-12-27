@@ -64,6 +64,12 @@
       "frameworks": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/complianceFramework" }, "description": "The catalogue frameworks every app of the org follows (none by default); the compliance officer decides per app whether each applies." },
       "lock": { "type": "boolean", "description": "true: the whole compliance section is locked from this layer on, so a project or brief cannot drop a framework or loosen blockOn." },
       "blockOn": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "enum": ["blocking", "major", "minor"] }, "description": "Compliance finding severities that block a gate or a merge (default: blocking)." } } },
+    "projects": { "type": "object", "description": "Existing projects onboarded with /brief2app:onboard: a project is a named set of repos; a repo may be in several projects",
+      "propertyNames": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+      "additionalProperties": { "type": "object", "additionalProperties": false, "properties": {
+        "repos": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" }, "description": "Repo folders, cloned side by side in the workspace; one not in the profile makes it stale" },
+        "approvers": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Who may approve the project profile at G0 (git user.email); empty: anyone" },
+        "profileDir": { "type": "string", "minLength": 1, "description": "Local folder of the project profile, relative to the workspace (usually a clone of the org knowledge repo); default .brief2app/projects/<name>" } } } },
     "guidelines": { "type": "string", "maxLength": 4000 }
   }
 }

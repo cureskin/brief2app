@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repo-facts.schema.json",
+  "title": "Facts of one repo parsed with no LLM (`brief2app onboard facts`): the repo-reader reads these, not the raw config files",
+  "type": "object",
+  "required": [
+    "version",
+    "repo",
+    "commit",
+    "generatedAt",
+    "packages",
+    "workflows",
+    "claudeMd",
+    "agentsMd",
+    "languages",
+    "frameworks",
+    "openapi",
+    "folders",
+    "repoMap"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+$"
+    },
+    "commit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lockfile": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "file",
+        "type"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "npm",
+            "pnpm",
+            "yarn",
+            "bun"
+          ]
+        }
+      }
+    },
+    "packageManager": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "scripts",
+          "dependencies",
+          "devDependencies"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "scripts": {
+            "type": "object"
+          },
+          "dependencies": {
+            "type": "object"
+          },
+          "devDependencies": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "nx": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "projects"
+      ],
+      "properties": {
+        "projects": {
+          "type": "array"
+        }
+      }
+    },
+    "typescript": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "properties": {
+        "jest": {
+          "type": "array"
+        },
+        "vitest": {
+          "type": "array"
+        },
+        "playwright": {
+          "type": "array"
+        },
+        "cypress": {
+          "type": "array"
+        }
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "claudeMd": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "agentsMd": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "claudeRules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "port",
+          "source"
+        ],
+        "properties": {
+          "port": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "frameworks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "datastores": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "queues": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "openapi": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "sha256",
+          "operations"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "operations": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    "folders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "files"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "fileCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "repoMap": {
+      "type": "object",
+      "required": [
+        "repo",
+        "stack",
+        "commands",
+        "affectedTests",
+        "ciChecks",
+        "claudeMd"
+      ],
+      "description": "The deterministic part of the repo map, in repo-map.schema.json field names; the reader copies it",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "stack": {
+          "type": "object"
+        },
+        "commands": {
+          "type": "object"
+        },
+        "affectedTests": {
+          "type": "array"
+        },
+        "ciChecks": {
+          "type": "array"
+        },
+        "claudeMd": {
+          "type": "array"
+        }
+      }
+    }
+  }
+}

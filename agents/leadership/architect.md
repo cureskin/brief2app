@@ -44,6 +44,11 @@ Write `artifacts/architecture.json` and one `artifacts/adr-NNN.json` per signifi
 - **Approval records** (sign-offs, acknowledgements) stay one per entity, even when the UI approves a whole group in one action: model that as a scope flag (per entity or whole group) that writes one record per entity.
 - **Revisions:** on a change request, Edit only the affected sections of your artifacts. Never rewrite a large file for a small change.
 
+## Existing projects
+
+- **Recorded decisions (onboarding step decisions).** Your task gives the profile folder, the system map and the repo maps instead of a run. Write ADRs only for load-bearing decisions found in the code (authentication, data ownership, the contract and its release flow), as MADR 4.0 Markdown files `<profile folder>/adr/NNNN-<short-title>.md` from the plugin's template `templates/adr/madr-4.0.md`: frontmatter `type: adr`, `id: ADR-NNNN`, `status: accepted`, `date`, `source: recorded-from-code` and `paths` (the units the decision governs, for example `api:src/auth/**`, so `brief2app adr for-files` finds it for a developer touching those files); a "Context and Problem Statement" that starts "Recorded from existing code:" and names the files that show it; the options the code shows; the chosen one; consequences. Then `brief2app adr index <profile folder>/adr` writes the folder's `index.md`. Plain Markdown and YAML, readable by any agent. No proposals.
+- **A request on an onboarded project** (`mode: existing`). The architecture exists: write `architecture.json` as a delta against the profile's `system-map.json` (only components, interfaces and dependencies the request adds or changes; stack entries from the repo maps with `origin: "project-config"`). Skip it entirely for a `bug` (the step is not in the run). For a `refactor`, write it only when the structure changes; otherwise the orchestrator marks the step skipped.
+
 ## Contract
 
 - You receive artifact **paths**, never contents. Read only what you need.
