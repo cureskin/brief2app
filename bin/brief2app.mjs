@@ -27,6 +27,10 @@ import { isUiFile } from '../lib/ui-files.mjs';
 import * as compliance from '../lib/compliance.mjs';
 import * as pp from '../lib/project-profile.mjs';
 import * as impact from '../lib/impact.mjs';
+import { repoFacts } from '../lib/repo-facts.mjs';
+import { buildSystemIndex } from '../lib/system-index.mjs';
+import { analyzeImpact } from '../lib/impact-analyze.mjs';
+import * as adr from '../lib/adr.mjs';
 
 class UsageError extends Error {}
 
@@ -687,16 +691,18 @@ commands['request-size'] = async ([runId, size, ...rest]) => {
   out({ runId, requestSize: size, previous: before ?? null, combinedScope: st.combinedScope(state), next: st.nextStep(st.loadState(dir), order(dir)), steps: order(dir) });
 };
 
-commands.impact = async ([action, runId, ...rest]) => {
-  const usage = 'impact check <runId> | impact diff <runId> --base <ref> --branch <ref> [--repo <dir>] [--repo-name <name>] [--task <id>]';
-  if (!['check', 'diff'].includes(action)) throw new UsageError(usage);
+commands.impact = async ([action, ...args]) => {
+  const usage = 'impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--repos a,b] [--depth <size>] [--request "..."] [--out <file>] | impact check <runId> | impact diff <runId> --base <ref> --branch <ref> [--repo <dir>] [--repo-name <name>] [--task <id>]';
+  if (!['check', 'diff', 'analyze'].includes(action)) throw new UsageError(usage);
+  if (action === 'analyze') { impactAnalyze(args, usage); return; }
+  const [runId, ...rest] = args;
   const { dir, state } = runCtx(runId);
   if (state.mode !== 'existing') throw new Error('impact applies to existing-project runs (init-run --project)');
   const file = artifactPath(dir, 'impact-report.json');
   const report = assertValid('impact-report.schema.json', readJson(file), 'impact-report.json');
   if (action === 'check') {
     const systemMap = readJsonIfExists(path.join(state.profileDir, 'system-map.json'));
-    const errors = impact.checkReport(report, { systemMap, repos: profileRepos(dir) });
+    const errors = [...impact.checkReport(report, { systemMap, repos: profileRepos(dir) }), ...impact.analysisErrors(report, readJsonIfExists(artifactPath(dir, 'impact-analysis.json')))];
     if (!errors.length) st.recordArtifact(dir, 'impact-report', 'artifacts/impact-report.json', { dependsOn: ['brief', 'project-profile'] });
     out({ valid: !errors.length, errors, flowsAtRisk: report.flowsAtRisk.map((f) => f.id), repos: report.repos.map((r) => r.name), gaps: report.gaps.map((g) => g.id), depth: report.depth });
     if (errors.length) process.exitCode = 1;
@@ -709,6 +715,44 @@ commands.impact = async ([action, runId, ...rest]) => {
   const d = impactDrift(dir, { repo, repoName: values['repo-name'], changedFiles, where: values.task ? `task ${values.task}` : `${values.base}...${values.branch}` });
   out({ repo: d.repo, changedFiles, outsideImpact: d.outside, note: d.outside.length ? 'files outside the predicted impact: the code reviewer flags each one; the impact-analyst updates the report if the change is right' : 'every changed file was predicted' });
 };
+
+/**
+ * impact analyze: the deterministic impact chain. With a run (existing mode): the profile's repos, the request
+ * size as depth, the brief's title as request, artifacts/impact-seed.json when present; writes
+ * artifacts/impact-report.json and the untouched copy artifacts/impact-analysis.json (the analyst may add to the
+ * report, never drop what the script found). Without a run: --profile-dir, output to --out or stdout.
+ */
+function impactAnalyze(args, usage) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+    base: { type: 'string' }, head: { type: 'string' }, seed: { type: 'string' }, 'profile-dir': { type: 'string' }, repos: { type: 'string' },
+    depth: { type: 'string' }, request: { type: 'string' }, out: { type: 'string' },
+  } });
+  if (!!values.base !== !!values.head || [values.base, values.head].some((r) => r?.startsWith('-'))) throw new UsageError(`--base and --head go together; ${usage}`);
+  if (values.depth && !st.REQUEST_SIZES.includes(values.depth)) throw new UsageError(`--depth ${st.REQUEST_SIZES.join('|')}`);
+  const root = projectRoot();
+  let run = null;
+  if (positionals[0]) {
+    run = runCtx(positionals[0]);
+    if (run.state.mode !== 'existing') throw new Error('impact applies to existing-project runs (init-run --project)');
+  } else if (!values['profile-dir']) throw new UsageError(`impact analyze needs a run id or --profile-dir; ${usage}`);
+  const profileDir = run ? run.state.profileDir : path.resolve(root, values['profile-dir']);
+  const manifest = readJsonIfExists(run ? artifactPath(run.dir, 'project-profile.json') : path.join(profileDir, pp.MANIFEST));
+  if (!manifest) throw new Error(`no project profile manifest in ${profileDir}`);
+  const only = values.repos ? values.repos.split(',').map((x) => x.trim()).filter(Boolean) : null;
+  const repos = manifest.repos.filter((r) => !only || only.includes(r.name)).map((r) => ({ name: r.name, dir: path.resolve(root, r.path) })).filter((r) => fs.existsSync(r.dir));
+  const seedFile = values.seed ? path.resolve(root, values.seed) : run && fs.existsSync(artifactPath(run.dir, 'impact-seed.json')) ? artifactPath(run.dir, 'impact-seed.json') : null;
+  const seed = seedFile ? assertValid('impact-seed.schema.json', readJson(seedFile), path.basename(seedFile)) : null;
+  if (!seed && !values.base) throw new UsageError(`impact analyze needs --base and --head, or a seed (artifacts/impact-seed.json or --seed); ${usage}`);
+  const brief = run ? readJsonIfExists(artifactPath(run.dir, 'brief.json')) : null;
+  const report = analyzeImpact({ repos, base: values.base, head: values.head, seed, systemMap: readJsonIfExists(path.join(profileDir, 'system-map.json')),
+    request: values.request ?? seed?.request ?? brief?.title, depth: values.depth ?? run?.state.requestSize ?? 'small' });
+  assertValid('impact-report.schema.json', report, 'impact-report.json');
+  const outFile = values.out ? path.resolve(root, values.out) : run ? artifactPath(run.dir, 'impact-report.json') : null;
+  if (outFile) writeJson(outFile, report);
+  if (run) writeJson(artifactPath(run.dir, 'impact-analysis.json'), report);
+  const summary = { touched: report.touched.length, dependents: report.dependents.length, flowsAtRisk: report.flowsAtRisk.map((f) => f.id), repos: report.repos.map((r) => r.name), gaps: report.gaps.map((g) => g.id), tools: report.analysis.tools };
+  out(outFile ? { file: outFile, ...summary, next: run ? 'impact-analyst adds judgement to the report (no file exploration), then "impact check"' : undefined } : report);
+}
 
 commands['human-prs'] = async ([runId]) => {
   const { dir, state } = runCtx(runId);
@@ -763,7 +807,8 @@ function conventionOut(dir, [, repo, file], values) {
 }
 
 commands.onboard = async ([action, ...rest]) => {
-  const usage = 'onboard init --project <name> --repos a,b [--profile-dir <dir>] [--org-config <ref>] [--restart|--refresh|--recheck] | onboard status|next|check|compliance|agents|gate|stale <project> | '
+  const usage = 'onboard init --project <name> --repos a,b [--profile-dir <dir>] [--org-config <ref>] [--restart|--refresh|--recheck] | onboard status|next|compliance|agents|gate|stale <project> | onboard check <project> [--step <step>] | '
+    + 'onboard snapshot <project> [<repo>...] [--fetch|--remove] | onboard facts <project> [<repo>...] | onboard facts --dir <repo folder> | onboard system-index <project> [--npx] | '
     + 'onboard step <project> <step> <status> | onboard record-repo <project> <repo> | onboard smoke <project> <repo> --status passed|failed | onboard approve <project> [--decision ...] [--steps a,b] | onboard convention <project> <repo> <file> [--new]';
   const root = projectRoot();
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
@@ -826,6 +871,12 @@ commands.onboard = async ([action, ...rest]) => {
     return;
   }
 
+  if (action === 'facts' && values.dir) {
+    // Standalone: the facts of any repo folder, printed (nothing written).
+    const dir = path.resolve(root, values.dir);
+    out(assertValid('repo-facts.schema.json', repoFacts(dir, { repo: path.basename(dir) }), 'repo facts'));
+    return;
+  }
   const project = positionals[0];
   if (!project) throw new UsageError(usage);
   if (action === 'stale') {
@@ -862,7 +913,7 @@ commands.onboard = async ([action, ...rest]) => {
     const errors = onboardGateErrors(state, config);
     out({ project, status: state.status, profileDir: dir, repos: state.repos, missing: state.missing, refresh: state.refresh ?? [], next: pp.nextStep(state),
       steps: pp.ONBOARD_STEPS.map((s) => ({ step: s, status: state.steps[s]?.status ?? 'pending', ...(state.steps[s]?.error ? { error: state.steps[s].error } : {}) })),
-      smoke: state.smoke ?? {}, ...(action === 'status' ? { gateErrors: errors } : {}) });
+      smoke: state.smoke ?? {}, snapshots: state.snapshots ?? {}, ...(action === 'status' ? { gateErrors: errors } : {}) });
   } else if (action === 'step') {
     const [, step, status] = positionals;
     if (!['pending', 'running', 'done', 'failed', 'skipped'].includes(status)) throw new UsageError('onboard step <project> <step> pending|running|done|failed|skipped [--error msg]');
@@ -890,6 +941,37 @@ commands.onboard = async ([action, ...rest]) => {
     }
     pp.saveOnboarding(root, state);
     out({ project, snapshots: Object.fromEntries(repos.map((r) => [r, state.snapshots[r]])), warnings });
+  } else if (action === 'facts') {
+    // Step read-repos, script first: parse each repo's snapshot into facts the repo-reader reads instead of raw files.
+    const repos = positionals.length > 1 ? positionals.slice(1) : (state.refresh?.length ? state.refresh : state.repos);
+    const written = {};
+    for (const r of repos) {
+      if (!state.repos.includes(r)) throw new UsageError(`repo must be one of: ${state.repos.join(', ')}`);
+      const snap = state.snapshots?.[r];
+      if (!snap) throw new Error(`no snapshot of ${r}: run "onboard snapshot ${project}" first`);
+      pp.verifySnapshot(snap);
+      const facts = assertValid('repo-facts.schema.json', repoFacts(snap.path, { repo: r, defaultBranch: snap.branch }), `facts of ${r}`);
+      writeJson(factsFile(root, project, r), facts);
+      written[r] = { file: factsFile(root, project, r), commit: facts.commit, snapshot: snap.path, ciChecks: facts.repoMap.ciChecks.length, openapi: facts.openapi.length, nx: !!facts.nx };
+    }
+    out({ project, facts: written });
+  } else if (action === 'system-index') {
+    // Step system-map, script first: tool graphs, contracts and the dependency index into system-map.json.
+    const repos = state.repos.map((r) => {
+      const snap = state.snapshots?.[r];
+      const facts = readJsonIfExists(factsFile(root, project, r));
+      if (!snap || !facts) throw new Error(`${r}: run "onboard snapshot ${project}" and "onboard facts ${project}" first`);
+      if (facts.commit !== snap.commit) throw new Error(`facts of ${r} are from ${facts.commit}, the snapshot is ${snap.commit}: run "onboard facts ${project} ${r}" again`);
+      pp.verifySnapshot(snap);
+      return { name: r, dir: snap.path, facts };
+    });
+    const mapFile = path.join(dir, 'system-map.json');
+    const { index, systemMap } = buildSystemIndex({ project, repos, existing: readJsonIfExists(mapFile), npx: values.npx });
+    writeJson(path.join(dir, 'system-index.json'), assertValid('system-index.schema.json', index, 'system-index.json'));
+    writeJson(mapFile, assertValid('system-map.schema.json', systemMap, 'system-map.json'));
+    out({ project, systemIndex: path.join(dir, 'system-index.json'), systemMap: mapFile, tools: index.tools,
+      counts: { contracts: systemMap.contracts.length, calls: systemMap.calls.length, dependencyIndex: systemMap.dependencyIndex.length, clientMethods: index.clientMethods.length, flows: systemMap.flows.length },
+      next: 'system-mapper adds the user flows and their entry points' });
   } else if (action === 'record-repo') {
     const repo = positionals[1];
     if (!state.repos.includes(repo)) throw new UsageError(`repo must be one of: ${state.repos.join(', ')}`);
@@ -976,6 +1058,28 @@ commands.onboard = async ([action, ...rest]) => {
     out({ ...rec, next: pp.nextStep(state) });
   } else if (action === 'convention') conventionOut(dir, positionals, values);
   else throw new UsageError(usage);
+};
+
+// ---- ADRs: MADR 4.0 files with `paths`, an index.md per folder, and the file-to-decision lookup
+
+commands.adr = async ([action, ...rest]) => {
+  const usage = 'adr index <dir> | adr check <dir> [--source recorded-from-code] | adr for-files --dir <dir> [--dir <dir>...] [--repo <name>] [--all] <file or glob>...';
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
+    dir: { type: 'string', multiple: true }, repo: { type: 'string' }, all: { type: 'boolean', default: false }, source: { type: 'string' },
+  } });
+  const root = projectRoot();
+  if (action === 'index' || action === 'check') {
+    if (!positionals[0]) throw new UsageError(usage);
+    const dir = path.resolve(root, positionals[0]);
+    if (action === 'index') { out({ ...adr.writeIndex(dir), template: path.join(PLUGIN_ROOT, adr.TEMPLATE) }); return; }
+    const errors = adr.checkAdrDir(dir, { source: values.source });
+    out({ valid: !errors.length, errors });
+    if (errors.length) process.exitCode = 1;
+  } else if (action === 'for-files') {
+    if (!values.dir?.length || !positionals.length) throw new UsageError(usage);
+    const r = adr.adrsForFiles(values.dir.map((d) => path.resolve(root, d)), positionals, { repo: values.repo, all: values.all });
+    out({ files: positionals, adrs: r.adrs.map(({ id, title, status, file, matched }) => ({ id, title, status, file, matched })), errors: r.errors });
+  } else throw new UsageError(usage);
 };
 
 // ---- compliance
@@ -1461,9 +1565,12 @@ commands.help = async () => {
 Usage: node bin/brief2app.mjs <command> [...]
   init-run --brief <file> [--org-config <ref>] [--headless] [--project <name> [--profile-dir <dir>] [--fetch]]   (--project: existing-project mode; needs an approved, current profile)
   onboard init --project <name> --repos a,b [--profile-dir <dir>] [--restart|--refresh [--fetch]|--recheck]   (onboard an existing project)
-  onboard status|next|check|compliance|agents|gate|stale <project>   onboard step <project> <step> <status>   onboard record-repo|smoke <project> <repo>
+  onboard status|next|compliance|agents|gate|stale <project>   onboard check <project> [--step <step>]   onboard step <project> <step> <status>   onboard record-repo|smoke <project> <repo>
+  onboard snapshot <project> [<repo>...] [--fetch|--remove]   onboard facts <project> [<repo>...] | --dir <repo folder>   onboard system-index <project> [--npx]   (script-first onboarding: pinned snapshots, repo facts, dependency index)
   onboard approve <project> [--decision approve|approve_with_changes|reject] [--steps read-repos,system-map] [--comment ...]   onboard convention <project> <repo> <file> [--new]
   request-size <runId> bug|small|large|refactor [--reason ...]   impact check <runId>   impact diff <runId> --base <ref> --branch <ref> [--repo <dir>]   human-prs <runId>
+  impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--out <file>]   (deterministic impact chain: diff, oasdiff, client methods, call sites, nx affected, related tests, flows)
+  adr index|check <dir>   adr for-files --dir <dir> [--repo <name>] <file or glob>...   (MADR 4.0 ADRs with paths; which decisions govern these files)
   resume <runId> [--force-unlock]      next <runId>      status [runId]      finish <runId>
   step <runId> <step> <pending|running|done|failed|skipped> [--error msg]
   record-artifact <runId> <name> <relPath> [--depends-on a,b] [--schema x.schema.json]

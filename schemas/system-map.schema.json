@@ -64,6 +64,7 @@
         "id": { "$ref": "#/$defs/flowId" },
         "name": { "type": "string", "minLength": 1 },
         "description": { "type": "string" },
+        "entryPoints": { "type": "array", "items": { "$ref": "#/$defs/unit" }, "description": "Where the flow starts: screens, routes, CLI commands or consumers (named by the system-mapper)" },
         "paths": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/unit" } },
         "tests": { "type": "array", "items": { "type": "string" }, "description": "Tests that cover the flow end to end (`<repo>:<path>`)" } } } }
   }

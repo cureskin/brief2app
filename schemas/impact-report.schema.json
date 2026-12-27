@@ -46,6 +46,20 @@
         "description": { "type": "string", "minLength": 1 },
         "suggestedTest": { "type": "string" } } } },
     "predictedFiles": { "type": "array", "items": { "$ref": "#/$defs/unit" }, "description": "Other files the change is expected to edit (config, migrations, docs)" },
-    "notes": { "type": "array", "items": { "type": "string" } }
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "analysis": { "type": "object", "additionalProperties": false, "required": ["generatedAt", "tools"],
+      "description": "Written by `brief2app impact analyze`: what the deterministic chain ran and found. The analyst adds judgement around it and keeps it",
+      "properties": {
+        "generatedAt": { "type": "string", "format": "date-time" },
+        "base": { "type": "string" }, "head": { "type": "string" },
+        "seeded": { "type": "boolean", "description": "Started from the analyst's seed (no code yet) rather than only a diff" },
+        "tools": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["tool", "status"], "properties": {
+          "tool": { "type": "string" }, "repo": { "type": "string" },
+          "status": { "enum": ["ran", "failed", "unavailable"] }, "via": { "type": "string" }, "reason": { "type": "string" } } } },
+        "changedFiles": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } },
+        "operations": { "type": "object", "additionalProperties": false, "properties": {
+          "changed": { "type": "array", "items": { "type": "string" } }, "breaking": { "type": "array", "items": { "type": "string" } } } },
+        "clientMethods": { "type": "array", "items": { "type": "string" } },
+        "references": { "type": "integer", "minimum": 0 } } }
   }
 }

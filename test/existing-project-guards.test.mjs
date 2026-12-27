@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, FIX, readFix, write } from './helpers.mjs';
-import { mkRepo, pkg, repoMap, systemMap, json, put, identityIn, workspace, onboardToGate } from './onboard-helpers.mjs';
+import { mkRepo, pkg, repoMap, systemMap, json, put, identityIn, workspace, onboardToGate, writeRules } from './onboard-helpers.mjs';
 import { readJsonl } from '../lib/fsutil.mjs';
 
 /** Onboard project shop through G0 approval. */
@@ -232,6 +232,7 @@ test('onboard check --step checks only what exists by then; G0 still needs every
   b2a('onboard', 'snapshot', 'shop');
   for (const r of ['api', 'web']) {
     put(path.join(P, `repo-map-${r}.json`), repoMap(r));
+    writeRules(P, r);
     assert.equal(b2a('onboard', 'record-repo', 'shop', r).code, 0);
   }
   const early = b2a('onboard', 'check', 'shop', '--step', 'read-repos');

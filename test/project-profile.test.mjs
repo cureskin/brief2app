@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, readFix, write } from './helpers.mjs';
-import { git, mkRepo, commit, pkg, repoMap, systemMap, onboarded } from './onboard-helpers.mjs';
+import { git, mkRepo, commit, pkg, repoMap, systemMap, onboarded, writeAdr } from './onboard-helpers.mjs';
 import * as pp from '../lib/project-profile.mjs';
 import * as ap from '../lib/approvals.mjs';
 import { checkProfile } from '../lib/profiles.mjs';
@@ -134,7 +134,7 @@ test('profile files and checks: repo maps, system map, ADRs, compliance profile,
   write(path.join(dir, '.git/HEAD'), 'x');
   write(path.join(dir, 'scripts/digest.sh'), '#!/bin/sh\n');
   write(path.join(dir, pp.MANIFEST), '{}');
-  assert.deepEqual(pp.profileFiles(dir), ['repo-map-api.json', 'repo-map-web.json', 'scripts/digest.sh', 'system-map.json']);
+  assert.deepEqual(pp.profileFiles(dir), ['repo-map-api.json', 'repo-map-web.json', 'rules/api/AGENTS.md', 'rules/api/legacy.md', 'rules/api/modules.md', 'rules/web/AGENTS.md', 'rules/web/legacy.md', 'rules/web/modules.md', 'scripts/digest.sh', 'system-map.json']);
   assert.deepEqual(pp.profileFiles(path.join(dir, 'nope')), []);
   assert.deepEqual(pp.checkProfileFiles(dir, { repos: ['api', 'web'] }), []);
   // Every kind of error at once.
@@ -146,13 +146,23 @@ test('profile files and checks: repo maps, system map, ADRs, compliance profile,
   sm.flows.push({ ...sm.flows[0] });
   writeJson(path.join(dir, 'system-map.json'), sm);
   writeJson(path.join(dir, 'adr-001.json'), { ...readFix('adr.json'), id: 'ADR-001' });
-  writeJson(path.join(dir, 'adr-002.json'), { id: 'bad' });
+  writeAdr(dir);
+  write(path.join(dir, 'adr', '0002-bad.md'), '---\ntype: adr\nid: ADR-0001\nstatus: maybe\ndate: 2026-12-26\npaths: []\n---\nno title\n');
+  write(path.join(dir, 'rules', 'api', 'AGENTS.md'), '# api\n'.repeat(201));
+  write(path.join(dir, 'rules', 'api', 'legacy.md'), '---\npaths: []\n---\nx\n');
+  write(path.join(dir, 'rules', 'api', 'notes.txt'), 'x');
+  write(path.join(dir, 'rules', 'billing', 'x.md'), '---\npaths: [a]\n---\n');
+  write(path.join(dir, 'rules', 'web', 'bad.md'), 'no frontmatter');
   writeJson(path.join(dir, 'compliance-profile.json'), { version: 1 });
   write(path.join(dir, 'project-config.yaml'), 'schemaVersion: 1\nbogus: 1\n');
   const errs = pp.checkProfileFiles(dir, { repos: ['api', 'web', 'mobile'] }).join('\n');
   for (const re of [/repo-map-mobile.json missing/, /repo-map-web.json: no recorded commit/, /repo-map-old.json is for a repo that is not in the project/,
     /calls\[1\].to: billing is not a repo of the project/, /repo mobile is missing from repos/, /flow FLOW-001 is listed twice/, /contract CON-x is not in contracts/,
-    /adr-001.json: an onboarding ADR has source "recorded-from-code"/, /adr-002.json: \/id/, /compliance-profile.json: /, /bogus/]) {
+    /adr-001.json: recorded ADRs are MADR Markdown files under adr\//, /adr\/0002-bad.md: frontmatter \/status: must match pattern/, /adr\/0002-bad.md: no "# <title>" heading/,
+    /adr\/0002-bad.md: missing the MADR section "## Decision Outcome"/, /adr\/0002-bad.md: an onboarding ADR has source "recorded-from-code"/, /id ADR-0001 is also used by 0001-sessions-in-redis.md/,
+    /adr\/index.md is out of date/, /rules\/api\/AGENTS.md: 202 lines; keep it under 200/, /rules\/api\/legacy.md: frontmatter "paths" must list/, /rules\/api\/notes.txt: rules are Markdown files/,
+    /rules\/billing\/x.md: rules live in rules\/<repo>\//, /rules\/web\/bad.md: missing YAML frontmatter/, /rules\/api: no rules file has paths "src\/legacy\/\*\*"/, /rules\/mobile\/AGENTS.md missing/,
+    /compliance-profile.json: /, /bogus/]) {
     assert.match(errs, re);
   }
   writeJson(pp.repoMapFile(dir, 'web'), { ...web, repo: 'api' });
@@ -166,11 +176,30 @@ test('profile files and checks: repo maps, system map, ADRs, compliance profile,
   assert.match(e2, /Invalid JSON/);
 });
 
+test('profile checks: system-index owns its parts of system-map.json and must match the recorded snapshots', (t) => {
+  const { dir } = onboarded(t);
+  const sm = systemMap();
+  const scriptOwned = Object.fromEntries(['calls', 'contracts', 'dataStores', 'queues', 'deployments', 'jobs', 'dependencyIndex'].map((k) => [k, sm[k] ?? []]));
+  const commitOf = (r) => readJson(pp.repoMapFile(dir, r)).recorded.commit;
+  const index = { version: 1, project: 'shop', generatedAt: '2026-12-26T00:00:00Z', repos: [{ name: 'api', commit: commitOf('api') }, { name: 'web', commit: commitOf('web') }], tools: [], openapi: [], clientMethods: [], scriptOwned };
+  writeJson(path.join(dir, 'system-index.json'), index);
+  assert.deepEqual(pp.checkProfileFiles(dir, { repos: ['api', 'web'] }), []);
+  writeJson(path.join(dir, 'system-map.json'), { ...sm, dependencyIndex: [] });
+  writeJson(path.join(dir, 'system-index.json'), { ...index, repos: [{ name: 'api', commit: 'a'.repeat(40) }] });
+  const errs = pp.checkProfileFiles(dir, { repos: ['api', 'web'] }).join('\n');
+  assert.match(errs, /system-map.json dependencyIndex differs from system-index.json: the script owns it/);
+  assert.match(errs, /system-index.json: api was indexed at a{40}, its repo map was read at/);
+  // Before read-repos is reached, rules are not required yet.
+  fs.rmSync(path.join(dir, 'rules'), { recursive: true });
+  assert.ok(!pp.checkProfileFiles(dir, { repos: ['api', 'web'], upTo: 'repos' }).some((e) => e.includes('rules/')));
+  assert.ok(pp.checkProfileFiles(dir, { repos: ['api', 'web'], upTo: 'read-repos' }).some((e) => e.includes('rules/api/AGENTS.md missing')));
+});
+
 test('manifest: deterministic, rewritten only on change, diff against the last approval', (t) => {
   const { dir } = onboarded(t);
   const m = pp.buildManifest(dir, { project: 'shop', repos: ['api', 'web'], approvers: ['a@x'] });
   assert.deepEqual(m.repos.map((r) => [r.name, r.path, r.remote, r.defaultBranch]), [['api', 'api', 'example-org/api', 'main'], ['web', 'web', 'example-org/web', 'main']]);
-  assert.deepEqual(Object.keys(m.files), ['repo-map-api.json', 'repo-map-web.json', 'system-map.json']);
+  assert.deepEqual(Object.keys(m.files), ['repo-map-api.json', 'repo-map-web.json', 'rules/api/AGENTS.md', 'rules/api/legacy.md', 'rules/api/modules.md', 'rules/web/AGENTS.md', 'rules/web/legacy.md', 'rules/web/modules.md', 'system-map.json']);
   assert.equal(pp.buildManifest(dir, { project: 'shop', repos: ['api', 'web'] }).approvers, undefined);
   const sha = pp.writeManifest(dir, m);
   const mtime = fs.statSync(path.join(dir, pp.MANIFEST)).mtimeMs;

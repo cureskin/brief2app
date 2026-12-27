@@ -2,29 +2,110 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "adr.schema.json",
   "type": "object",
-  "required": ["id", "title", "status", "context", "decision", "consequences"],
+  "required": [
+    "id",
+    "title",
+    "status",
+    "context",
+    "decision",
+    "consequences"
+  ],
   "properties": {
-    "id": { "type": "string", "pattern": "^ADR-[0-9]{3}$" },
-    "title": { "type": "string" }, "status": { "enum": ["proposed", "accepted", "superseded"] },
-    "context": { "type": "string" }, "decision": { "type": "string" }, "consequences": { "type": "string" },
-    "source": { "enum": ["decided", "recorded-from-code"], "description": "recorded-from-code: a load-bearing decision found in an existing project's code at onboarding" },
+    "id": {
+      "type": "string",
+      "pattern": "^ADR-[0-9]{3}$"
+    },
+    "title": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "accepted",
+        "superseded"
+      ]
+    },
+    "context": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    },
+    "consequences": {
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "decided",
+        "recorded-from-code"
+      ],
+      "description": "recorded-from-code: a load-bearing decision found in an existing project's code at onboarding"
+    },
     "options": {
       "description": "Delivery options for a decision the human picks at a gate, e.g. one per way to integrate a third-party system.",
-      "type": "array", "minItems": 2,
+      "type": "array",
+      "minItems": 2,
       "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["name", "covers", "humanSetup", "limits"],
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "covers",
+          "humanSetup",
+          "limits"
+        ],
         "properties": {
-          "name": { "type": "string", "minLength": 1 },
-          "covers": { "type": "array", "items": { "type": "string", "pattern": "^(FR|NFR)-[0-9]{3}$" }, "description": "Requirement ids this option delivers" },
-          "notCovered": { "type": "array", "items": { "type": "string", "pattern": "^(FR|NFR)-[0-9]{3}$" }, "description": "Requirement ids it cannot deliver" },
-          "humanSetup": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Accounts, cloud projects, admin-console steps, keys, allow-listing the human must do" },
-          "perEnvironment": { "type": "string", "description": "What is duplicated per environment, and why" },
-          "runningCost": { "type": "string" },
-          "limits": { "type": "string" },
-          "recommended": { "type": "boolean" }
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "covers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(FR|NFR)-[0-9]{3}$"
+            },
+            "description": "Requirement ids this option delivers"
+          },
+          "notCovered": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(FR|NFR)-[0-9]{3}$"
+            },
+            "description": "Requirement ids it cannot deliver"
+          },
+          "humanSetup": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "Accounts, cloud projects, admin-console steps, keys, allow-listing the human must do"
+          },
+          "perEnvironment": {
+            "type": "string",
+            "description": "What is duplicated per environment, and why"
+          },
+          "runningCost": {
+            "type": "string"
+          },
+          "limits": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "boolean"
+          }
         }
       }
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Files or globs the decision governs (plain or <repo>:<glob>), for brief2app adr for-files"
     }
   }
 }

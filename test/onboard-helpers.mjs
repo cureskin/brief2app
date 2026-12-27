@@ -6,6 +6,20 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpProject, readFix, write, cli } from './helpers.mjs';
 import * as pp from '../lib/project-profile.mjs';
 import { writeJson } from '../lib/fsutil.mjs';
+import { writeIndex } from '../lib/adr.mjs';
+
+/** The repo-reader's path-scoped rules for a repo map from the fixture: a summary and one file per folder. */
+export function writeRules(P, repo) {
+  write(path.join(P, 'rules', repo, 'AGENTS.md'), `# ${repo}\n\nFeature folders; jest next to the file. New code goes to src/modules.\n`);
+  write(path.join(P, 'rules', repo, 'legacy.md'), '---\npaths:\n  - "src/legacy/**"\n---\n# Legacy routes\n\nOne file per route; mocha tests in test/legacy.\n');
+  write(path.join(P, 'rules', repo, 'modules.md'), '---\npaths:\n  - "src/modules/**"\n---\n# Modules (preferred for new files)\n\nsrc/modules/<feature>/index.ts with a DI container.\n');
+}
+
+/** One recorded decision as a MADR 4.0 file, with the folder's index.md. */
+export function writeAdr(P, { id = 'ADR-0001', file = '0001-sessions-in-redis.md', paths = ['api:src/auth/**'] } = {}) {
+  write(path.join(P, 'adr', file), `---\ntype: adr\nid: ${id}\nstatus: accepted\ndate: 2026-12-26\npaths: ${JSON.stringify(paths)}\nsource: recorded-from-code\n---\n# Sessions in Redis\n\n## Context and Problem Statement\n\nRecorded from existing code: api/src/auth/session.ts.\n\n## Considered Options\n\n* Redis sessions\n\n## Decision Outcome\n\nChosen option: "Redis sessions", because the code uses them.\n\n### Consequences\n\n* Good, because sessions survive restarts\n`);
+  writeIndex(path.join(P, 'adr'));
+}
 
 export const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' };
 export const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', env: GIT_ENV, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -59,6 +73,7 @@ export function onboarded(t, { compliance = false } = {}) {
   const state = pp.createOnboarding(root, { project: 'shop', repos: ['api', 'web'], profileDir: dir });
   for (const r of ['api', 'web']) {
     writeJson(pp.repoMapFile(dir, r), repoMap(r));
+    writeRules(dir, r);
     pp.recordRepo(dir, root, r, { snapshot: pp.takeSnapshot(root, 'shop', path.join(root, r), r) });
   }
   writeJson(path.join(dir, 'system-map.json'), systemMap());
@@ -98,6 +113,7 @@ export function onboardToGate({ root, b2a, P }) {
   assert.deepEqual(Object.values(snap.json.snapshots).map((x) => x.mode), ['checkout', 'checkout']);
   for (const r of ['api', 'web']) {
     put(path.join(P, `repo-map-${r}.json`), repoMap(r));
+    writeRules(P, r);
     const rec = b2a('onboard', 'record-repo', 'shop', r);
     assert.equal(rec.code, 0, rec.stderr);
     assert.match(rec.json.recorded.commit, /^[a-f0-9]{40}$/);
@@ -106,7 +122,7 @@ export function onboardToGate({ root, b2a, P }) {
   put(path.join(P, 'system-map.json'), systemMap());
   assert.equal(b2a('onboard', 'check', 'shop').json.valid, true);
   step('system-map');
-  put(path.join(P, 'adr-001.json'), { id: 'ADR-001', title: 'Sessions in Redis', status: 'accepted', source: 'recorded-from-code', context: 'Recorded from existing code: api/src/auth', decision: 'Redis sessions', consequences: 'none' });
+  writeAdr(P);
   step('decisions');
   assert.match(b2a('onboard', 'compliance', 'shop').json.note, /no compliance frameworks/);
   step('compliance', 'skipped');

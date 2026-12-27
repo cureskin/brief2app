@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "adr-frontmatter.schema.json",
+  "title": "Frontmatter of an ADR written as MADR 4.0 Markdown (templates/adr/madr-4.0.md)",
+  "description": "MADR 4.0's status, date, decision-makers, consulted and informed, plus `type` (OKF), `id`, `paths` (the files the decision governs, plain or `<repo>:<path or glob>`), `tags`, `source` and `stale_after`.",
+  "type": "object",
+  "required": ["type", "id", "status", "date", "paths"],
+  "additionalProperties": false,
+  "properties": {
+    "type": { "const": "adr", "description": "OKF concept type" },
+    "id": { "type": "string", "pattern": "^ADR-[0-9]{3,4}$" },
+    "status": { "type": "string", "pattern": "^(proposed|rejected|accepted|deprecated|superseded by ADR-[0-9]{3,4})$" },
+    "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "decision-makers": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "consulted": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "informed": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "paths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Files or globs the decision governs; `<repo>:<glob>` in a multi-repo profile" },
+    "tags": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "source": { "enum": ["decided", "recorded-from-code"], "description": "recorded-from-code: a load-bearing decision found in an existing project's code at onboarding" },
+    "stale_after": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Review the decision after this date (OKF trust signal)" }
+  }
+}

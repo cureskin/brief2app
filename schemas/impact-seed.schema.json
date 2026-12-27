@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "impact-seed.schema.json",
+  "title": "Where a request lands before any code exists (written by impact-analyst from the brief and the profile; read by `brief2app impact analyze`)",
+  "type": "object",
+  "required": ["version", "touched"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "request": { "type": "string", "minLength": 1 },
+    "touched": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["unit", "why"], "properties": {
+      "unit": { "$ref": "system-map.schema.json#/$defs/unit" }, "why": { "type": "string", "minLength": 1 } } } },
+    "operations": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "OpenAPI operationIds the request adds or changes" },
+    "newRepos": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" } },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  }
+}

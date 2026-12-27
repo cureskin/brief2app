@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "system-index.schema.json",
+  "title": "System index of an existing project (`brief2app onboard system-index`, no LLM): tool runs, OpenAPI snapshots, operationId to client method, and the script-owned parts of system-map.json",
+  "type": "object",
+  "required": ["version", "project", "generatedAt", "repos", "tools", "openapi", "clientMethods", "scriptOwned"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "project": { "type": "string", "minLength": 1 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "repos": { "type": "array", "items": { "type": "object", "required": ["name", "commit"], "properties": { "name": { "type": "string" }, "commit": { "type": ["string", "null"] } } } },
+    "tools": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["tool", "status"], "properties": {
+      "tool": { "type": "string" }, "repo": { "type": "string" }, "status": { "enum": ["ran", "failed", "unavailable"] }, "via": { "type": "string" }, "reason": { "type": "string" } } } },
+    "nx": { "type": "object", "description": "Per repo: projects and project dependencies from nx graph" },
+    "depcruise": { "type": "object", "description": "Per repo: module count from dependency-cruiser" },
+    "openapi": { "type": "array", "items": { "type": "object", "required": ["repo", "path", "sha256", "operations"], "properties": {
+      "repo": { "type": "string" }, "path": { "type": "string" }, "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+      "title": { "type": "string" }, "version": { "type": "string" }, "operations": { "type": "array" } } } },
+    "clientMethods": { "type": "array", "items": { "type": "object", "required": ["operationId", "repo", "file", "method"], "properties": {
+      "operationId": { "type": "string" }, "repo": { "type": "string" }, "file": { "type": "string" }, "method": { "type": "string" }, "package": { "type": ["string", "null"] } } } },
+    "scriptOwned": { "type": "object", "additionalProperties": false, "required": ["calls", "contracts", "dataStores", "queues", "deployments", "jobs", "dependencyIndex"],
+      "description": "Exactly the keys of system-map.json the script writes; the mapper never edits them",
+      "properties": {
+        "calls": { "$ref": "system-map.schema.json#/properties/calls" }, "contracts": { "$ref": "system-map.schema.json#/properties/contracts" },
+        "dataStores": { "$ref": "system-map.schema.json#/properties/dataStores" }, "queues": { "$ref": "system-map.schema.json#/properties/queues" },
+        "deployments": { "$ref": "system-map.schema.json#/properties/deployments" }, "jobs": { "$ref": "system-map.schema.json#/properties/jobs" },
+        "dependencyIndex": { "$ref": "system-map.schema.json#/properties/dependencyIndex" } } }
+  }
+}
