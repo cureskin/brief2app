@@ -60,6 +60,8 @@ Profiles are looked up in this order. The first match by name wins.
 4. user `~/.claude/agents`
 5. built-in
 
+The `.claude/agents` folders are Claude Code's. Under another agent terminal the same lookup uses `.brief2app/agents` first (see [ADAPTERS.md](ADAPTERS.md)).
+
 Profiles must keep the `x-brief2app` block (role, tier, inputs, outputs). Check them with `node bin/brief2app.mjs profiles validate`.
 
 ## 5. Budgets
