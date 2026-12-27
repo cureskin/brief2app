@@ -570,16 +570,18 @@ commands.compliance = async ([action, runId, ...rest]) => {
 
 commands.port = async ([runId, taskId, ...rest]) => {
   const { dir } = runCtx(runId);
-  const { values } = parseArgs({ args: rest, options: { release: { type: 'boolean', default: false }, avoid: { type: 'string', default: '' } } });
-  if (!taskId) throw new UsageError('port <runId> <taskId> [--avoid 4200,4201] [--release]');
+  const usage = 'port <runId> <taskId> [--name api --name e2e ...] [--avoid 4200,4201] [--release]';
+  if (!taskId || taskId.startsWith('-')) throw new UsageError(usage);
+  const { values } = parseArgs({ args: rest, options: { release: { type: 'boolean', default: false }, avoid: { type: 'string', default: '' }, name: { type: 'string', multiple: true } } });
   const file = artifactPath(dir, 'ports.json');
   if (values.release) {
-    out({ taskId, released: await ports.releasePort(file, taskId) });
+    const r = await ports.releaseTask(file, taskId);
+    out({ taskId, released: r.port, ...(Object.keys(r.ports).length ? { releasedPorts: r.ports } : {}) });
     return;
   }
   const avoid = values.avoid.split(',').map((p) => p.trim()).filter(Boolean).map(Number);
   if (avoid.some((p) => !Number.isInteger(p))) throw new UsageError('--avoid takes comma-separated port numbers');
-  out(await ports.reservePort(file, taskId, { avoid }));
+  out(values.name?.length ? await ports.reservePorts(file, taskId, values.name, { avoid }) : await ports.reservePort(file, taskId, { avoid }));
 };
 
 // ---- agents health (continuous delivery flow): stall detection from transcripts, no LLM
@@ -997,7 +999,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux and compliance findings)
   compliance check|scope|agents|evidence <runId>   (plan checks and excluded controls | re-evaluate compliance-scope.json from the profile | also write the compliance-<domain> agents | render compliance-evidence-<framework>.md from the results)
   compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]   (which compliance domain agents review a PR, by the plan's routing rule)
-  port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
+  port <runId> <taskId> [--name api --name e2e] [--avoid 4200,4201] [--release]   (reserve dev/e2e server ports for a task, one per --name)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)
   config show|validate [file]|init|migrate <file>
