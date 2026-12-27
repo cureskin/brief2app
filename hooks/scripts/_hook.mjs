@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendJsonl } from '../../lib/fsutil.mjs';
+import { runtime } from '../../lib/runtime/index.mjs';
 
 export function readInput(stdin = 0) {
   const raw = fs.readFileSync(stdin, 'utf8');
@@ -14,8 +15,9 @@ export function readInput(stdin = 0) {
   }
 }
 
+/** Project root from the runtime adapter (Claude Code: CLAUDE_PROJECT_DIR), else the hook input's cwd. */
 export function projectRootOf(input, env = process.env) {
-  return path.resolve(env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+  return runtime(env).projectRoot(input.cwd || process.cwd());
 }
 
 /** Active run (marker in .brief2app/active-run) or null. */

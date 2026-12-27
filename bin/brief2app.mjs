@@ -31,11 +31,12 @@ import { repoFacts } from '../lib/repo-facts.mjs';
 import { buildSystemIndex } from '../lib/system-index.mjs';
 import { analyzeImpact } from '../lib/impact-analyze.mjs';
 import * as adr from '../lib/adr.mjs';
+import { runtime } from '../lib/runtime/index.mjs';
 
 class UsageError extends Error {}
 
 const out = (obj) => process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`);
-const projectRoot = () => path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+const projectRoot = () => runtime().projectRoot();
 
 function runCtx(runId) {
   if (!runId) throw new UsageError('run id required');
@@ -95,12 +96,13 @@ async function profileCatalog(eff) {
 }
 
 function roleModels(eff, { profiles }) {
-  const models = Object.fromEntries(Object.entries(profiles).map(([n, p]) => [n, p.frontmatter.model || 'sonnet']));
-  return { ...models, ...(eff?.config?.agents?.models || {}) };
+  const models = eff?.config?.agents?.models || {};
+  const rt = runtime();
+  return Object.fromEntries([...new Set([...Object.keys(profiles), ...Object.keys(models)])].map((n) => [n, rt.modelFor(n, { profiles, models })]));
 }
 
 /** Session that identifies the caller, or undefined when it did not say (then ownership is not checked). */
-const callerSession = (explicit) => explicit ?? process.env.B2A_SESSION;
+const callerSession = (explicit) => runtime().sessionId(explicit);
 
 /** G3 needs a phase; every other gate refuses one. */
 function checkGatePhase(gate, phase) {
@@ -1161,7 +1163,7 @@ commands.port = async ([runId, taskId, ...rest]) => {
   out(await ports.reservePort(file, taskId, { avoid }));
 };
 
-// ---- agents health (continuous delivery flow): stall detection from transcripts, no LLM
+// ---- agents health (continuous delivery flow): stall detection from transcripts, no LLM; unsupported without them
 
 const HEALTH_OPTIONS = {
   'stale-minutes': { type: 'string', default: String(agentHealth.HEALTH_DEFAULTS.staleMinutes) },
@@ -1183,7 +1185,7 @@ commands['agents-health'] = async ([runId, ...rest]) => {
   const { dir } = runCtx(runId);
   const usage = 'agents-health <runId> [--stale-minutes 30] [--within-hours 6] [--session <id>] [--transcripts <dir>]';
   const { values } = parseArgs({ args: rest, options: HEALTH_OPTIONS });
-  out(agentHealth.checkSession(healthOptions(dir, values, usage)));
+  out(runtime().agentsHealth(healthOptions(dir, values, usage)));
 };
 
 // ---- PR watcher (continuous delivery flow): read-only gh polling, no LLM
@@ -1204,7 +1206,8 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   if (!(intervalSec > 0) || !(maxMinutes > 0) || !Number.isInteger(maxFailures) || maxFailures < 1) throw new UsageError(usage);
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
   const hOpts = healthOptions(dir, values, usage);
-  const health = values['no-agents-health'] || !hOpts.session ? null : () => agentHealth.checkSession(hOpts);
+  const rt = runtime();
+  const health = values['no-agents-health'] || !hOpts.session || !rt.capabilities.has('subagentTranscripts') ? null : () => rt.agentsHealth(hOpts);
   const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health });
   out(result);
   process.exitCode = code;

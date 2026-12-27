@@ -10,7 +10,8 @@ import { runHook, isMain, projectRootOf, activeRun, hookLog } from './_hook.mjs'
 import { validate } from '../../lib/validate.mjs';
 import { discover } from '../../lib/profiles.mjs';
 import { isInside, readJsonIfExists, writeJson } from '../../lib/fsutil.mjs';
-import { readTranscript, isForegroundRole } from '../../lib/agent-health.mjs';
+import { isForegroundRole } from '../../lib/agent-health.mjs';
+import { readTranscript } from '../../lib/runtime/claude-transcripts.mjs';
 
 export const MAX_SHELL_BLOCKS = 2;
 
