@@ -1,0 +1,152 @@
+{
+  "data": {
+    "rateLimit": {
+      "cost": 4,
+      "remaining": 4990,
+      "resetAt": "2026-12-06T01:00:00Z"
+    },
+    "repository": {
+      "pullRequest": {
+        "state": "MERGED",
+        "isDraft": false,
+        "headRefOid": "1111111111111111111111111111111111111111",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "reviewDecision": "APPROVED",
+        "mergedAt": "2026-12-06T00:30:00Z",
+        "closedAt": "2026-12-06T00:30:00Z",
+        "labels": {
+          "nodes": []
+        },
+        "latestReviews": {
+          "nodes": [
+            {
+              "databaseId": 801,
+              "state": "APPROVED",
+              "author": {
+                "login": "human-reviewer"
+              },
+              "commit": {
+                "oid": "1111111111111111111111111111111111111111"
+              }
+            }
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "nodes": []
+        },
+        "comments": {
+          "nodes": [
+            {
+              "databaseId": 701,
+              "author": {
+                "login": "sonarqubecloud[bot]"
+              },
+              "body": "## Quality Gate passed\nIssues\n[0 New issues](https://example.invalid/a)\n[0 Accepted issues](https://example.invalid/b)\nMeasures\n[0 Security Hotspots](https://example.invalid/c)\n[91.0% Coverage on New Code](https://example.invalid/d)\n[0.0% Duplication on New Code](https://example.invalid/e)"
+            }
+          ]
+        },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "1111111111111111111111111111111111111111",
+                "statusCheckRollup": {
+                  "contexts": {
+                    "pageInfo": {
+                      "hasNextPage": false,
+                      "endCursor": null
+                    },
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "test",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "databaseId": 5001,
+                        "startedAt": "2026-12-06T00:01:00Z",
+                        "title": null,
+                        "checkSuite": {
+                          "workflowRun": {
+                            "databaseId": 9001,
+                            "workflow": {
+                              "name": "ci"
+                            }
+                          }
+                        },
+                        "steps": {
+                          "nodes": [
+                            {
+                              "name": "Set up job",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Run actions/checkout@v4",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Setup Node",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "npm ci",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Run tests",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Post Run actions/checkout@v4",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Complete job",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            }
+                          ]
+                        },
+                        "annotations": {
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "SonarCloud Code Analysis",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "databaseId": 5002,
+                        "startedAt": "2026-12-06T00:01:00Z",
+                        "title": "Quality Gate passed",
+                        "checkSuite": {
+                          "workflowRun": null
+                        },
+                        "steps": {
+                          "nodes": []
+                        },
+                        "annotations": {
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

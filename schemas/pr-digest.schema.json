@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pr-digest.schema.json",
+  "title": "brief2app PR digest (R/artifacts/pr-digest.json, written by watch-prs and pr-digest)",
+  "type": "object",
+  "required": ["generatedAt", "prs", "nextMerge"],
+  "additionalProperties": false,
+  "properties": {
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "prs": { "type": "array", "items": {
+      "type": "object",
+      "required": ["key", "head", "verdict", "reasons", "complete", "waitingFor", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$" },
+        "head": { "type": ["string", "null"], "description": "Short sha of the PR head." },
+        "verdict": { "enum": ["MERGE", "ROUTE", "RERUN", "WAIT", "CLOSED", "MERGED"] },
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "complete": { "type": "boolean", "description": "Every reporter (checks, ignored checks such as review bots, Sonar) has reported on this head." },
+        "waitingFor": { "type": "array", "items": { "enum": ["checks", "sonar", "ignored checks"] } },
+        "agent": { "type": ["string", "null"], "description": "Owner agent (merge-order.json agent or the tracker's developer)." },
+        "items": { "type": "array", "items": {
+          "type": "object",
+          "required": ["kind", "id", "path", "line", "title", "rule"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["check", "annotation", "thread", "sonar", "conflict", "noChecks"] },
+            "id": { "type": ["integer", "null"], "description": "Check-run id (check, annotation, sonar), root review-comment id (thread) or review id (changes requested)." },
+            "path": { "type": ["string", "null"] },
+            "line": { "type": ["integer", "null"] },
+            "title": { "type": "string", "description": "The finding title verbatim." },
+            "rule": { "type": ["string", "null"], "description": "Sonar rule or annotation title, a bot finding's kind, or root-cause-fix, rerun, infra-fix, quality-gate, changes-requested." },
+            "replyTo": { "type": "string", "description": "thread <id>, no thread, PR-level comment <id>, or review <id>." },
+            "runId": { "type": ["integer", "null"], "description": "Workflow run id of a failed check (for gh run rerun)." },
+            "step": { "type": ["string", "null"], "description": "The failing step." },
+            "attempt": { "type": "integer", "minimum": 1, "description": "Run attempt of an infra flake." }
+          }
+        } }
+      }
+    } },
+    "nextMerge": { "type": "array", "items": { "type": "string" }, "description": "At most one MERGE PR per repo, in merge order." }
+  }
+}

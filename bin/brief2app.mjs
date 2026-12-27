@@ -22,6 +22,7 @@ import * as improve from '../lib/improve.mjs';
 import * as parallelism from '../lib/parallelism.mjs';
 import * as ports from '../lib/ports.mjs';
 import * as prWatch from '../lib/pr-watch.mjs';
+import * as prDigest from '../lib/pr-digest.mjs';
 import * as agentHealth from '../lib/agent-health.mjs';
 import { isUiFile } from '../lib/ui-files.mjs';
 import * as compliance from '../lib/compliance.mjs';
@@ -607,13 +608,20 @@ commands['agents-health'] = async ([runId, ...rest]) => {
   out(agentHealth.checkSession(healthOptions(dir, values, usage)));
 };
 
-// ---- PR watcher (continuous delivery flow): read-only gh polling, no LLM
+// ---- PR watcher and digest (continuous delivery flow): read-only GraphQL polling, no LLM
+
+/** The watcher's config from the run's effective config: `cicd.prWatch` and `merge.requireApprovalOnHead`. */
+function prWatchConfigOf(dir) {
+  const config = effectiveOf(dir)?.config || {};
+  return { prWatch: config.cicd?.prWatch, requireApprovalOnHead: config.merge?.requireApprovalOnHead === true };
+}
 
 commands['watch-prs'] = async ([runId, ...rest]) => {
   const { dir } = runCtx(runId);
   const usage = 'watch-prs <runId> [--interval-sec 120] [--max-minutes 360] [--max-failures 5] [--no-agents-health] [--stale-minutes 30]';
+  const config = prWatchConfigOf(dir);
   const { values } = parseArgs({ args: rest, options: {
-    'interval-sec': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.intervalSec) },
+    'interval-sec': { type: 'string', default: String(config.prWatch?.intervalSec ?? prWatch.WATCH_DEFAULTS.intervalSec) },
     'max-minutes': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.maxMinutes) },
     'max-failures': { type: 'string', default: String(prWatch.WATCH_DEFAULTS.maxFailures) },
     'no-agents-health': { type: 'boolean', default: false },
@@ -626,9 +634,18 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
   const hOpts = healthOptions(dir, values, usage);
   const health = values['no-agents-health'] || !hOpts.session ? null : () => agentHealth.checkSession(hOpts);
-  const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health });
+  const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health, config });
   out(result);
   process.exitCode = code;
+};
+
+commands['pr-digest'] = async ([runId, ...rest]) => {
+  const { dir } = runCtx(runId);
+  const { values } = parseArgs({ args: rest, options: { json: { type: 'boolean', default: false } } });
+  const poll = await prWatch.pollOnce({ runDir: dir, config: prWatchConfigOf(dir) });
+  const digest = poll.digest ?? { generatedAt: new Date().toISOString(), prs: [], nextMerge: [] };
+  if (values.json) out(digest);
+  else process.stdout.write(`${prDigest.digestLines(digest).join('\n')}\n`);
 };
 
 // ---- budget
@@ -998,7 +1015,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   compliance check|scope|agents|evidence <runId>   (plan checks and excluded controls | re-evaluate compliance-scope.json from the profile | also write the compliance-<domain> agents | render compliance-evidence-<framework>.md from the results)
   compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]   (which compliance domain agents review a PR, by the plan's routing rule)
   port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
-  watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
+  watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 when the digest gains a MERGE/ROUTE/RERUN/CLOSED/MERGED line, a new stall or idle, 8 on timeout)
+  pr-digest <runId> [--json]           (one read-only poll: a verdict line per tracked PR, its items, NEXT_MERGE; writes artifacts/pr-digest.json)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)
   config show|validate [file]|init|migrate <file>
   profiles list|validate

@@ -3,28 +3,42 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { watchedPrs, fingerprint, diffFingerprint, markNoChecks, watch, checksDone, checkStalls, dropKnownHead, plainText, replyTarget, EXIT_TIMEOUT } from '../lib/pr-watch.mjs';
+import {
+  watchedPrs, fingerprint, watch, pollOnce, checkStalls, dropKnownHead, isActionableChange, noChecksSince, nextSleepMs,
+  plainText, replyTarget, EXIT_TIMEOUT, WATCH_DEFAULTS,
+} from '../lib/pr-watch.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
-const tmpRun = (t, tracker) => {
+const tmpRun = (t, tracker, order) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b2a-watch-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'artifacts'));
   if (tracker) fs.writeFileSync(path.join(dir, 'artifacts', 'pr-tracker.json'), JSON.stringify(tracker));
+  if (order) fs.writeFileSync(path.join(dir, 'artifacts', 'merge-order.json'), JSON.stringify(order));
   return dir;
 };
-const stateOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'artifacts', 'pr-watch-state.json'), 'utf8'));
+const artifact = (dir, name) => path.join(dir, 'artifacts', name);
+const stateOf = (dir) => JSON.parse(fs.readFileSync(artifact(dir, 'pr-watch-state.json'), 'utf8'));
+const mtime = (file) => fs.statSync(file).mtimeMs;
+const gql = (name) => JSON.parse(fs.readFileSync(path.join(FIX, 'graphql', name), 'utf8'));
+const config = { prWatch: { selfLogin: 'run-agent', reviewBots: [{ login: 'review-bot[bot]', summaryMarker: '<b>Code Review</b>' }] } };
 
-/** Fake gh: PR views per `<repo>#<n>`, comment ids per endpoint; records every call. */
+/** Fake gh: a GraphQL response per `<owner>/<name>#<number>`, run attempts per run id; records every call. */
 function fakeGh(world) {
   const calls = [];
   const fn = (args) => {
     calls.push(args);
     if (world.fail?.()) throw Object.assign(new Error('gh: HTTP 502'), { stderr: 'HTTP 502: Bad Gateway\nmore' });
-    if (args[0] === 'pr' && args[1] === 'view') return JSON.stringify(world.views[`${args[4]}#${args[2]}`]);
-    if (args[0] === 'api') {
-      assert.deepEqual(args.slice(1, 3), ['--method', 'GET']);
-      return (world.comments[args[4]] || []).join('\n');
+    const val = (k) => args.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1);
+    if (args[0] === 'api' && args[1] === 'graphql') {
+      assert.doesNotMatch(val('query'), /mutation/i);
+      const res = world.prs[`${val('owner')}/${val('name')}#${val('number')}`];
+      if (!res) throw new Error('not found');
+      return JSON.stringify(typeof res === 'function' ? res() : res);
+    }
+    if (args[0] === 'run' && args[1] === 'view') {
+      assert.deepEqual(args.slice(3), ['--repo', args[4], '--json', 'attempt']);
+      return JSON.stringify({ attempt: world.attempts?.[args[2]] ?? 1 });
     }
     throw new Error(`unexpected gh ${args.join(' ')}`);
   };
@@ -35,12 +49,12 @@ const fakeClock = () => {
   let t = Date.parse('2026-12-06T00:00:00Z');
   return { now: () => t, sleep: async (ms) => { t += ms; } };
 };
-const view = (over = {}) => ({
-  state: 'OPEN', headRefOid: 'aaa', mergeable: 'MERGEABLE', mergedAt: null, closedAt: null,
-  latestReviews: [{ id: 'PRR_1', state: 'COMMENTED', commit: { oid: 'aaa' } }],
-  statusCheckRollup: [{ name: 'ci', status: 'IN_PROGRESS', conclusion: '' }, { context: 'sonar', state: 'PENDING' }],
-  ...over,
-});
+const pr = (name, mutate) => {
+  const res = gql(name);
+  if (mutate) mutate(res.data.repository.pullRequest);
+  return res;
+};
+const graphqlCalls = (gh) => gh.calls.filter((a) => a[0] === 'api' && a[1] === 'graphql').length;
 
 test('watchedPrs takes open or unreported entries, nested or flat, and skips bad keys', () => {
   const prs = {
@@ -55,81 +69,181 @@ test('watchedPrs takes open or unreported entries, nested or flat, and skips bad
   assert.deepEqual(keys({ checkedAt: null, prs }), ['o/api#1', 'o/ui#3', 'o/ui#4']);
   assert.deepEqual(keys(prs), ['o/api#1', 'o/ui#3', 'o/ui#4']);
   assert.deepEqual(watchedPrs({ prs })[0], { key: 'o/api#1', repo: 'o/api', number: 1 });
+  assert.deepEqual(watchedPrs({ prs: { 'o/api#1': { state: 'open', headSha: 'abc1234' } } })[0], { key: 'o/api#1', repo: 'o/api', number: 1, headSha: 'abc1234' });
   assert.deepEqual(watchedPrs(null), []);
 });
 
-test('fingerprint reads state, head, checks, reviews and newest comment ids with GET-only calls', async () => {
-  const gh = fakeGh({ views: { 'o/api#7': view() }, comments: { 'repos/o/api/issues/7/comments': [11, 40, 12], 'repos/o/api/pulls/7/comments': [] } });
-  const fp = await fingerprint({ repo: 'o/api', number: 7 }, gh);
-  assert.deepEqual(fp, {
-    state: 'OPEN', head: 'aaa', mergeable: 'MERGEABLE', mergedAt: null, closedAt: null,
-    checks: ['ci|IN_PROGRESS|', 'sonar|PENDING|'], reviews: ['PRR_1|COMMENTED|aaa'], issueCommentId: 40, reviewCommentId: 0,
-  });
-  assert.deepEqual(gh.calls[0], ['pr', 'view', '7', '--repo', 'o/api', '--json', 'state,headRefOid,mergeable,mergedAt,closedAt,latestReviews,statusCheckRollup']);
-  const sparse = await fingerprint({ repo: 'o/api', number: 8 }, fakeGh({ views: { 'o/api#8': { latestReviews: [{}], statusCheckRollup: [{}] } }, comments: {} }));
-  assert.deepEqual([sparse.state, sparse.checks, sparse.reviews], [null, ['||'], ['||']]);
+test('fingerprint reads one PR with one GraphQL query', async () => {
+  const gh = fakeGh({ prs: { 'example-org/api#7': gql('open-green.json') } });
+  const r = await fingerprint({ repo: 'example-org/api', number: 7 }, gh);
+  assert.equal(gh.calls.length, 1);
+  assert.deepEqual(gh.calls[0].slice(0, 2), ['api', 'graphql']);
+  assert.equal(r.snapshot.head, '1111111111111111111111111111111111111111');
+  assert.deepEqual(r.rate, { cost: 4, remaining: 4990, resetAt: '2026-12-06T01:00:00Z' });
 });
 
-test('diffFingerprint names changed fields and treats mergeable UNKNOWN as unchanged', () => {
-  const base = { state: 'OPEN', head: 'a', mergeable: 'MERGEABLE', mergedAt: null, closedAt: null, checks: ['ci|COMPLETED|SUCCESS'], reviews: [], issueCommentId: 1, reviewCommentId: 0 };
-  assert.deepEqual(diffFingerprint(undefined, base), { fields: [], save: base });
-  assert.deepEqual(diffFingerprint(base, { ...base }).fields, []);
-  const moved = diffFingerprint(base, { ...base, head: 'b', checks: [], reviewCommentId: 9 });
-  assert.deepEqual(moved.fields, ['head', 'reviewCommentId'], 'checks emptied by a new head is not a change of its own');
-  const unknown = diffFingerprint(base, { ...base, mergeable: 'UNKNOWN' });
-  assert.deepEqual([unknown.fields, unknown.save.mergeable], [[], 'MERGEABLE']);
-  assert.equal(diffFingerprint(undefined, { ...base, mergeable: 'UNKNOWN' }).save.mergeable, null);
-  assert.deepEqual(diffFingerprint(base, { ...base, mergeable: 'CONFLICTING' }).fields, ['mergeable']);
-  assert.deepEqual(diffFingerprint({ ...base, mergeable: null }, { ...base, mergeable: 'CONFLICTING' }).fields, ['mergeable']);
-  assert.deepEqual(diffFingerprint({ ...base, mergeable: null }, base).fields, []);
-  assert.deepEqual(diffFingerprint({ ...base, mergeable: 'CONFLICTING' }, base).fields, ['mergeable']);
-  assert.deepEqual(diffFingerprint(base, { ...base, state: 'MERGED', mergedAt: 'x' }).fields, ['state', 'mergedAt']);
-});
-
-test('watch saves a baseline, keeps polling, and exits with the changed PR and fields', async (t) => {
-  const dir = tmpRun(t, { prs: { 'o/api#1': { state: 'open' }, 'o/ui#2': { state: 'open' } } });
-  const world = { views: { 'o/api#1': view(), 'o/ui#2': view({ headRefOid: 'u1' }) }, comments: {} };
+test('one poll of N PRs makes N GraphQL calls; an unchanged second poll writes nothing and wakes nobody', async (t) => {
+  const tracker = { prs: { 'example-org/api#1': { state: 'open' }, 'example-org/api#2': { state: 'open' }, 'example-org/ui#3': { state: 'open' } } };
+  const dir = tmpRun(t, tracker);
+  const world = { prs: { 'example-org/api#1': gql('open-green.json'), 'example-org/api#2': gql('threads.json'), 'example-org/ui#3': gql('sonar-pending.json') } };
   const gh = fakeGh(world);
+  const clock = fakeClock();
+  const first = await pollOnce({ runDir: dir, gh, now: clock.now, config });
+  assert.equal(graphqlCalls(gh), 3);
+  assert.equal(gh.calls.length, 3, 'no other gh call');
+  assert.deepEqual([first.wrote, first.changed], [true, []], 'the first sight is the baseline');
+  const digest = JSON.parse(fs.readFileSync(artifact(dir, 'pr-digest.json'), 'utf8'));
+  assert.deepEqual(digest.prs.map((p) => [p.key, p.verdict]), [['example-org/api#1', 'MERGE'], ['example-org/api#2', 'ROUTE'], ['example-org/ui#3', 'WAIT']]);
+  assert.deepEqual(digest.nextMerge, ['example-org/api#1']);
+  const saved = stateOf(dir).prs['example-org/api#1'];
+  assert.match(saved.hash, /^[0-9a-f]{64}$/);
+  assert.equal(saved.digestLine, 'MERGE approved; checks: 2/2 green; sonar: quality gate passed, 0 new issues; deps merged: none');
+  assert.deepEqual(stateOf(dir).sonarRepos, ['example-org/api', 'example-org/ui']);
+  const before = [mtime(artifact(dir, 'pr-watch-state.json')), mtime(artifact(dir, 'pr-digest.json'))];
+  await clock.sleep(60000);
+  const second = await pollOnce({ runDir: dir, gh, now: clock.now, config });
+  assert.equal(graphqlCalls(gh), 6);
+  assert.deepEqual([second.wrote, second.changed], [false, []]);
+  assert.deepEqual([mtime(artifact(dir, 'pr-watch-state.json')), mtime(artifact(dir, 'pr-digest.json'))], before);
+  assert.deepEqual(await pollOnce({ runDir: tmpRun(t), gh }), { prs: [] });
+});
+
+test('watch exits when a PR gains a ROUTE line, with the digest path and NEXT_MERGE', async (t) => {
+  const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' }, 'example-org/ui#2': { state: 'open' } } });
+  const world = { prs: { 'example-org/api#1': gql('open-green.json'), 'example-org/ui#2': gql('sonar-pending.json') } };
   const clock = fakeClock();
   let polls = 0;
   const sleep = async (ms) => {
     polls += 1;
-    if (polls === 2) world.comments['repos/o/ui/pulls/2/comments'] = [77];
+    if (polls === 2) world.prs['example-org/ui#2'] = gql('sonar-annotation.json');
     await clock.sleep(ms);
   };
-  const r = await watch({ runDir: dir, gh, now: clock.now, sleep, intervalSec: 60 });
-  assert.deepEqual(r, { code: 0, result: { changed: [{ pr: 'o/ui#2', fields: ['reviewCommentId'] }] } });
-  assert.equal(stateOf(dir).prs['o/ui#2'].reviewCommentId, 77);
+  const r = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep, config, intervalSec: 60 });
+  assert.deepEqual(r, { code: 0, result: {
+    changed: [{ pr: 'example-org/ui#2', verdict: 'ROUTE', reasons: ['sonar: 1 new issues'] }],
+    digest: artifact(dir, 'pr-digest.json'),
+    nextMerge: ['example-org/api#1'],
+  } });
   assert.equal(polls, 2);
-  assert.ok(gh.calls.every((a) => a[0] === 'pr' ? a[1] === 'view' : a[2] === 'GET'));
   // A restart compares with the saved state: nothing changed, so it times out.
-  const again = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, intervalSec: 60, maxMinutes: 3 });
+  const again = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep: clock.sleep, config, intervalSec: 60, maxMinutes: 3 });
   assert.deepEqual(again, { code: EXIT_TIMEOUT, result: { timeout: true } });
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'artifacts', 'pr-tracker.json'), 'utf8')), { prs: { 'o/api#1': { state: 'open' }, 'o/ui#2': { state: 'open' } } });
 });
 
-test('markNoChecks reports an open head without check runs once, after the grace time', () => {
-  const fp = (head, checks = []) => ({ state: 'OPEN', head, checks });
-  const step = (prev, next, t) => { const fields = []; markNoChecks(prev, next, fields, t, 300000); return { fields, next }; };
-  const a = step(undefined, fp('h1'), 0);
-  assert.deepEqual([a.fields, a.next.noChecksSince, a.next.noChecksReported], [[], 0, false]);
-  const b = step(a.next, fp('h1'), 300000);
-  assert.deepEqual([b.fields, b.next.noChecksReported], [['noChecks'], true]);
-  assert.deepEqual(step(b.next, fp('h1'), 900000).fields, []);
-  const pushed = step(b.next, fp('h2'), 900000);
-  assert.deepEqual([pushed.fields, pushed.next.noChecksSince], [[], 900000]);
-  const withChecks = fp('h2', ['ci|QUEUED|']);
-  assert.deepEqual([step(pushed.next, withChecks, 2e6).fields, withChecks.noChecksSince], [[], undefined]);
-  assert.deepEqual(step(undefined, { state: 'MERGED', head: 'h', checks: [] }, 1e9).fields, []);
+test('moving into WAIT never wakes; coming back to ROUTE does', async (t) => {
+  const tracker = { prs: { 'example-org/api#1': { state: 'open' } } };
+  const dir = tmpRun(t, tracker);
+  const world = { prs: { 'example-org/api#1': gql('threads.json') } };
+  const gh = fakeGh(world);
+  const clock = fakeClock();
+  await pollOnce({ runDir: dir, gh, now: clock.now, config });
+  fs.writeFileSync(artifact(dir, 'pr-tracker.json'), JSON.stringify({ prs: { 'example-org/api#1': { state: 'open', fixing: { since: 'now', items: [302] } } } }));
+  const fixing = await pollOnce({ runDir: dir, gh, now: clock.now, config });
+  assert.deepEqual([fixing.changed, fixing.wrote, fixing.digest.prs[0].reasons], [[], true, ['fix round running']]);
+  fs.writeFileSync(artifact(dir, 'pr-tracker.json'), JSON.stringify(tracker));
+  const back = await pollOnce({ runDir: dir, gh, now: clock.now, config });
+  assert.deepEqual(back.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 2 open', 'bot findings: 1 open'] }]);
+});
+
+test('an infra flake reads the run attempt once per check run and wakes with RERUN', async (t) => {
+  const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' } } });
+  const world = { prs: { 'example-org/api#1': gql('sonar-pending.json') }, attempts: { 9001: 2 } };
+  const gh = fakeGh(world);
+  const clock = fakeClock();
+  await pollOnce({ runDir: dir, gh, now: clock.now, config });
+  world.prs['example-org/api#1'] = gql('infra-flake.json');
+  const r = await pollOnce({ runDir: dir, gh, now: clock.now, config });
+  assert.deepEqual(r.changed, [{ pr: 'example-org/api#1', verdict: 'RERUN', reasons: ['infra flake: ci / test failed in Setup Node, attempt 2'] }]);
+  assert.deepEqual(stateOf(dir).prs['example-org/api#1'].attempts, { 5001: 2 });
+  fs.writeFileSync(artifact(dir, 'merge-order.json'), JSON.stringify({ prs: { 'example-org/api#1': { agent: 'api-developer' } } }));
+  await pollOnce({ runDir: dir, gh, now: clock.now, config });
+  assert.equal(gh.calls.filter((a) => a[0] === 'run').length, 1, 'the cached attempt is reused when only the context changed');
+  world.attempts[9001] = 3;
+  world.prs['example-org/api#1'] = pr('infra-flake.json', (n) => { n.commits.nodes[0].commit.statusCheckRollup.contexts.nodes[0].databaseId = 5009; });
+  const third = await pollOnce({ runDir: dir, gh, now: clock.now, config });
+  assert.deepEqual([third.changed, third.digest.prs[0].reasons], [[], ['infra flake, rerun twice: for the human (ci / test failed in Setup Node)']]);
+  assert.equal(gh.calls.filter((a) => a[0] === 'run').length, 2);
+});
+
+test('a new head the tracker already records does not wake by itself; a new reason does', async (t) => {
+  assert.equal(dropKnownHead('bbbbbbbbbb', 'bbbbbbb'), true);
+  assert.equal(dropKnownHead('bbbbbbbbbb', 'ccccccc'), false, 'another head');
+  assert.equal(dropKnownHead('bbbbbbbbbb', 'bbb'), false, 'too short to tell');
+  assert.equal(dropKnownHead('bbbbbbbbbb', undefined), false);
+  const route = { verdict: 'ROUTE', head: 'aaaaaaa', reasons: ['threads: 1 open'] };
+  assert.equal(isActionableChange(undefined, route), false, 'baseline');
+  assert.equal(isActionableChange(route, { ...route, verdict: 'WAIT' }), false);
+  assert.equal(isActionableChange({ ...route, verdict: 'WAIT' }, route), true);
+  assert.equal(isActionableChange(route, { ...route, reasons: ['threads: 2 open'] }), true);
+  assert.equal(isActionableChange(route, { ...route, head: 'bbbbbbb' }), true);
+  assert.equal(isActionableChange(route, { ...route, head: 'bbbbbbb' }, 'bbbbbbb1', 'bbbbbbb2bbbb'), true, 'another recorded head');
+  assert.equal(isActionableChange(route, { ...route, head: 'bbbbbbb' }, 'bbbbbbb2', 'bbbbbbb2bbbb'), false);
+  assert.equal(isActionableChange(route, route), false);
+
+  const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open', headSha: '3333333' } } });
+  const route1 = gql('threads.json');
+  const world = { prs: { 'example-org/api#1': route1 } };
+  const clock = fakeClock();
+  let polls = 0;
+  const sleep = async (ms) => {
+    polls += 1;
+    if (polls === 1) world.prs['example-org/api#1'] = pr('threads.json', (n) => { n.headRefOid = '3333333333333333333333333333333333333333'; });
+    if (polls === 3) world.prs['example-org/api#1'] = pr('threads.json', (n) => { n.headRefOid = '3333333333333333333333333333333333333333'; n.reviewThreads.nodes[0].isResolved = false; n.comments.nodes.splice(1, 1); });
+    await clock.sleep(ms);
+  };
+  const r = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep, config, intervalSec: 60 });
+  assert.deepEqual(r.result.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 3 open', 'bot findings: 1 open'] }]);
+  assert.equal(polls, 3, 'the recorded push alone did not wake it');
 });
 
 test('watch wakes when CI never starts on an open head', async (t) => {
-  const dir = tmpRun(t, { prs: { 'o/api#1': { state: 'open' } } });
+  const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' } } });
   const clock = fakeClock();
-  const gh = fakeGh({ views: { 'o/api#1': view({ statusCheckRollup: [] }) }, comments: {} });
-  const r = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, intervalSec: 120 });
-  assert.deepEqual(r.result, { changed: [{ pr: 'o/api#1', fields: ['noChecks'] }] });
+  const gh = fakeGh({ prs: { 'example-org/api#1': pr('open-green.json', (n) => { n.commits.nodes[0].commit.statusCheckRollup.contexts.nodes = []; }) } });
+  const r = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, config, intervalSec: 120 });
+  assert.deepEqual(r.result.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['CI did not start'] }]);
   assert.equal(clock.now() - Date.parse('2026-12-06T00:00:00Z'), 360000);
+  assert.equal(noChecksSince(undefined, { state: 'MERGED', checks: [] }, 5), null);
+  assert.equal(noChecksSince({ snapshot: { head: 'a' }, noChecksSince: 1 }, { state: 'OPEN', head: 'b', checks: [] }, 5), 5, 'a new head restarts the grace');
+});
+
+test('merged PRs wake once with MERGED and let a dependent PR merge', async (t) => {
+  const order = { order: ['example-org/api#1', 'example-org/api#2'], prs: { 'example-org/api#2': { dependsOn: ['example-org/api#1'] } } };
+  const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' }, 'example-org/api#2': { state: 'open' } } }, order);
+  const world = { prs: { 'example-org/api#1': gql('open-green.json'), 'example-org/api#2': gql('open-green.json') } };
+  const gh = fakeGh(world);
+  const first = await pollOnce({ runDir: dir, gh, config });
+  assert.deepEqual(first.digest.prs.map((p) => `${p.key} ${p.verdict} ${p.reasons.join('; ')}`), [
+    'example-org/api#1 MERGE approved; checks: 2/2 green; sonar: quality gate passed, 0 new issues; deps merged: none',
+    'example-org/api#2 WAIT deps open: example-org/api#1',
+  ]);
+  world.prs['example-org/api#1'] = gql('merged.json');
+  const merged = await pollOnce({ runDir: dir, gh, config });
+  assert.deepEqual(merged.changed.map((c) => `${c.pr} ${c.verdict}`), ['example-org/api#1 MERGED', 'example-org/api#2 MERGE']);
+  assert.deepEqual(merged.digest.nextMerge, ['example-org/api#2']);
+});
+
+test('nextSleepMs waits for the rate-limit reset when few points are left', () => {
+  const t = Date.parse('2026-12-06T00:00:00Z');
+  const opts = { intervalSec: 120, minRateRemaining: 100 };
+  assert.equal(nextSleepMs(null, opts, t), 120000);
+  assert.equal(nextSleepMs({ remaining: 500, resetAt: '2026-12-06T01:00:00Z' }, opts, t), 120000);
+  assert.equal(nextSleepMs({ remaining: 50, resetAt: '2026-12-06T01:00:00Z' }, opts, t), 3601000);
+  assert.equal(nextSleepMs({ remaining: 50, resetAt: '2026-12-06T00:00:30Z' }, opts, t), 120000, 'never shorter than the interval');
+  assert.equal(nextSleepMs({ remaining: 50, resetAt: 'bad' }, opts, t), 120000);
+});
+
+test('watch backs off until the rate limit resets, within its time limit', async (t) => {
+  const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' } } });
+  const low = pr('open-green.json');
+  low.data.rateLimit = { cost: 4, remaining: 10, resetAt: '2026-12-06T00:30:00Z' };
+  const clock = fakeClock();
+  const sleeps = [];
+  const logs = [];
+  const r = await watch({ runDir: dir, gh: fakeGh({ prs: { 'example-org/api#1': low } }), now: clock.now, sleep: async (ms) => { sleeps.push(ms); await clock.sleep(ms); }, log: (m) => logs.push(m), config, intervalSec: 60, maxMinutes: 20 });
+  assert.equal(r.code, EXIT_TIMEOUT);
+  assert.deepEqual(sleeps, [1200000], 'the wait for the reset is cut at the time limit');
+  assert.match(logs[0], /rate limit low \(10 left\), next poll after the reset at 2026-12-06T00:30:00Z/);
 });
 
 test('watch is idle when nothing is tracked or every entry is reported', async (t) => {
@@ -137,25 +251,26 @@ test('watch is idle when nothing is tracked or every entry is reported', async (
   assert.deepEqual(await watch({ runDir: none, gh: () => assert.fail('no gh call'), sleep: async () => {} }), { code: 0, result: { changed: [], idle: true } });
   const done = tmpRun(t, { prs: { 'o/api#1': { state: 'merged', reported: true } } });
   assert.deepEqual((await watch({ runDir: done, gh: () => assert.fail('no gh call') })).result, { changed: [], idle: true });
+  assert.equal(WATCH_DEFAULTS.intervalSec, 120);
 });
 
 test('watch retries transient gh failures and gives up after maxFailures in a row', async (t) => {
-  const dir = tmpRun(t, { prs: { 'o/api#1': { state: 'open' } } });
-  fs.writeFileSync(path.join(dir, 'artifacts', 'pr-watch-state.json'), JSON.stringify({ prs: { 'o/api#1': { ...(await fingerprint({ repo: 'o/api', number: 1 }, fakeGh({ views: { 'o/api#1': view() }, comments: {} }))) } } }));
+  const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' } } });
+  await pollOnce({ runDir: dir, gh: fakeGh({ prs: { 'example-org/api#1': gql('open-green.json') } }), config });
   let n = 0;
-  const world = { views: { 'o/api#1': view({ mergeable: 'CONFLICTING' }) }, comments: {}, fail: () => ++n <= 2 };
+  const world = { prs: { 'example-org/api#1': pr('open-green.json', (p) => { p.mergeable = 'CONFLICTING'; }) }, fail: () => ++n <= 2 };
   const logs = [];
   const clock = fakeClock();
-  const r = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep: clock.sleep, log: (m) => logs.push(m), maxFailures: 3 });
-  assert.deepEqual(r.result, { changed: [{ pr: 'o/api#1', fields: ['mergeable'] }] });
+  const r = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep: clock.sleep, log: (m) => logs.push(m), config, maxFailures: 3 });
+  assert.deepEqual(r.result.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['conflict'] }]);
   assert.equal(logs.length, 2);
   assert.match(logs[0], /gh failed \(1\/3\).*HTTP 502: Bad Gateway$/);
 
-  const down = { views: {}, comments: {}, fail: () => true };
+  const down = { prs: {}, fail: () => true };
   await assert.rejects(watch({ runDir: dir, gh: fakeGh(down), now: clock.now, sleep: clock.sleep, maxFailures: 2 }), /gh failed 2 times in a row; last error: HTTP 502/);
 });
 
-test('watch-prs CLI: idle with an empty tracker, usage errors for bad options', (t) => {
+test('watch-prs and pr-digest CLI: idle with an empty tracker, usage errors for bad options', (t) => {
   const dir = tmpProject(t);
   const run = cli(dir, ['init-run', '--brief', path.join(FIX, 'brief.md')]);
   assert.equal(run.code, 0, run.stderr);
@@ -167,65 +282,33 @@ test('watch-prs CLI: idle with an empty tracker, usage errors for bad options', 
   const bad = cli(dir, ['watch-prs', runId, '--interval-sec', '0']);
   assert.equal(bad.code, 64);
   assert.match(bad.stderr, /usage: watch-prs <runId>/);
-});
-
-test('diffFingerprint: checks count only once every check of the head has completed', () => {
-  const base = { state: 'OPEN', head: 'a', mergeable: 'MERGEABLE', mergedAt: null, closedAt: null, checks: ['build|QUEUED|', 'sonar|PENDING|'], reviews: [], issueCommentId: 1, reviewCommentId: 0 };
-  const progress = diffFingerprint(base, { ...base, checks: ['build|IN_PROGRESS|', 'sonar|PENDING|'] });
-  assert.deepEqual(progress.fields, [], 'a check progressing is not actionable');
-  const oneDone = diffFingerprint(progress.save, { ...base, checks: ['build|COMPLETED|SUCCESS', 'sonar|PENDING|'] });
-  assert.deepEqual(oneDone.fields, [], 'one check finishing while another runs is not actionable');
-  const allDone = diffFingerprint(oneDone.save, { ...base, checks: ['build|COMPLETED|SUCCESS', 'sonar|SUCCESS|'] });
-  assert.deepEqual(allDone.fields, ['checks'], 'every check of the head completed');
-  assert.deepEqual(diffFingerprint(allDone.save, { ...base, checks: ['build|COMPLETED|FAILURE', 'sonar|SUCCESS|'] }).fields, ['checks'], 'a re-run finished with another result');
-  assert.equal(checksDone([]), false);
-  assert.equal(checksDone(['x||']), false);
-  assert.equal(checksDone(['x|COMPLETED|SUCCESS', 'y|FAILURE|']), true);
+  const lines = cli(dir, ['pr-digest', runId]);
+  assert.equal(lines.code, 0, lines.stderr);
+  assert.equal(lines.stdout, 'NEXT_MERGE -\n');
+  const json = cli(dir, ['pr-digest', runId, '--json']);
+  assert.deepEqual([json.json.prs, json.json.nextMerge], [[], []]);
 });
 
 test('watch exits once with a stall from the health check, then not again for the same stall', async (t) => {
-  const dir = tmpRun(t, { prs: { 'o/api#1': { state: 'open' } } });
-  const gh = fakeGh({ views: { 'o/api#1': view() }, comments: {} });
+  const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' } } });
+  const gh = fakeGh({ prs: { 'example-org/api#1': gql('open-green.json') } });
   const clock = fakeClock();
   let flagged = [];
   const health = () => ({ flagged });
   flagged = [{ agentId: 'a1', reasons: ['pollingLoop'] }];
-  const r = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, health, maxMinutes: 3 });
+  const r = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, health, config, maxMinutes: 3 });
   assert.deepEqual(r, { code: 0, result: { changed: [], stalled: [{ agentId: 'a1', reasons: ['pollingLoop'] }] } });
   assert.deepEqual(stateOf(dir).stalls, ['a1:pollingLoop']);
-  const again = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, health, maxMinutes: 3 });
+  const again = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, health, config, maxMinutes: 3 });
   assert.equal(again.code, EXIT_TIMEOUT, 'the same stall is reported once');
   assert.deepEqual(stateOf(dir).stalls, ['a1:pollingLoop'], 'PR polling keeps the stall keys');
   flagged = [{ agentId: 'a1', reasons: ['pollingLoop'] }, { agentId: 'a2', reasons: ['idle'] }];
-  const second = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, health, maxMinutes: 3 });
+  const second = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, health, config, maxMinutes: 3 });
   assert.deepEqual(second.result.stalled.map((f) => f.agentId), ['a2'], 'only the new stall');
   const logs = [];
-  assert.equal(checkStalls(() => { throw new Error('boom\nmore'); }, path.join(dir, 'artifacts', 'pr-watch-state.json'), clock.now, (m) => logs.push(m)), null);
+  assert.equal(checkStalls(() => { throw new Error('boom\nmore'); }, artifact(dir, 'pr-watch-state.json'), clock.now, (m) => logs.push(m)), null);
   assert.deepEqual(logs, ['agents-health failed, skipped: boom']);
   assert.equal(checkStalls(null, 'unused'), null);
-});
-
-test('a head the orchestrator recorded in the tracker does not wake the watcher; other changes still do', async (t) => {
-  assert.deepEqual(dropKnownHead(['head', 'reviewCommentId'], { head: 'bbbbbbbbbb' }, 'bbbbbbb'), ['reviewCommentId']);
-  assert.deepEqual(dropKnownHead(['head'], { head: 'bbbbbbbbbb' }, 'ccccccc'), ['head'], 'another head');
-  assert.deepEqual(dropKnownHead(['head'], { head: 'bbbbbbbbbb' }, 'bbb'), ['head'], 'too short to tell');
-  assert.deepEqual(dropKnownHead(['checks'], { head: 'b' }, undefined), ['checks']);
-  assert.deepEqual(watchedPrs({ prs: { 'o/api#1': { state: 'open', headSha: 'abc1234' } } })[0], { key: 'o/api#1', repo: 'o/api', number: 1, headSha: 'abc1234' });
-
-  const dir = tmpRun(t, { prs: { 'o/api#1': { state: 'open', headSha: 'bbbbbbb' } } });
-  const world = { views: { 'o/api#1': view({ headRefOid: 'aaaaaaaaaa' }) }, comments: {} };
-  const clock = fakeClock();
-  let polls = 0;
-  const sleep = async (ms) => {
-    polls += 1;
-    if (polls === 1) world.views['o/api#1'] = view({ headRefOid: 'bbbbbbbbbb' });
-    if (polls === 3) world.comments['repos/o/api/issues/1/comments'] = [5];
-    await clock.sleep(ms);
-  };
-  const r = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep, intervalSec: 60 });
-  assert.deepEqual(r.result, { changed: [{ pr: 'o/api#1', fields: ['issueCommentId'] }] }, 'the recorded push alone did not wake it');
-  assert.equal(stateOf(dir).prs['o/api#1'].head, 'bbbbbbbbbb');
-  assert.equal(polls, 3);
 });
 
 const reviewComment = (id, body, login = 'review-bot', inReplyTo = null) => ({ id, body, user: { login }, in_reply_to_id: inReplyTo });

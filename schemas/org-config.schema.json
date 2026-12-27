@@ -23,7 +23,19 @@
     "auth": { "type": "object" },
     "data": { "type": "object" },
     "cloud": { "type": "object" },
-    "cicd": { "type": "object" },
+    "cicd": { "type": "object", "properties": {
+      "prWatch": { "type": "object", "additionalProperties": false, "description": "PR watcher and digest (brief2app watch-prs, pr-digest). Every key is optional; the plugin defaults apply.", "properties": {
+        "ignoredChecks": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Check names (or workflow names, or 'workflow / name'; '*' wildcard, case-insensitive) whose pass or fail status the merge rule ignores. Their comments and findings still count." },
+        "sonar": { "type": "object", "additionalProperties": false, "properties": {
+          "checkName": { "type": "string", "description": "The GitHub check run that carries Sonar's result and annotations; empty turns Sonar off." },
+          "botLogins": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Logins of the Sonar bot whose PR comment gives the quality gate and counts." } } },
+        "reviewBots": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["login"], "properties": {
+          "login": { "type": "string", "minLength": 1 },
+          "summaryMarker": { "type": "string", "description": "Text that marks the bot's summary comment (its <summary><b>Kind:</b> Title</summary> findings)." } } } },
+        "selfLogin": { "type": "string", "minLength": 1, "description": "The run's own GitHub login, whose comments answer findings (defaults to merge-order.json selfLogin)." },
+        "skipLabels": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "A PR with one of these labels is WAIT 'external fixer'." },
+        "intervalSec": { "type": "integer", "minimum": 10, "description": "Seconds between polls." },
+        "minRateRemaining": { "type": "integer", "minimum": 0, "description": "Below this many GraphQL rate-limit points left, wait for the reset." } } } } },
     "quality": { "type": "object", "properties": {
       "coverageMin": { "type": "number", "minimum": 0, "maximum": 100 } } },
     "merge": { "type": "object", "additionalProperties": false, "properties": {

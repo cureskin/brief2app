@@ -1,0 +1,119 @@
+{
+  "generatedAt": "2026-12-06T00:00:00.000Z",
+  "prs": [
+    {
+      "key": "example-org/api#1",
+      "head": "1111111",
+      "complete": true,
+      "waitingFor": [],
+      "items": [],
+      "agent": null,
+      "verdict": "MERGE",
+      "reasons": [
+        "approved",
+        "checks: 2/2 green",
+        "sonar: quality gate passed, 0 new issues",
+        "deps merged: none"
+      ]
+    },
+    {
+      "key": "example-org/api#7",
+      "head": "1111111",
+      "complete": true,
+      "waitingFor": [],
+      "items": [
+        {
+          "kind": "thread",
+          "id": 302,
+          "path": "src/retry.ts",
+          "line": 12,
+          "title": "Please add a timeout here.",
+          "rule": null,
+          "replyTo": "thread 302"
+        },
+        {
+          "kind": "thread",
+          "id": 305,
+          "path": "src/retry.ts",
+          "line": 15,
+          "title": "Missing timeout on fetch",
+          "rule": null,
+          "replyTo": "thread 305"
+        },
+        {
+          "kind": "thread",
+          "id": null,
+          "path": null,
+          "line": null,
+          "title": "Prefer const for limit",
+          "rule": "Nit",
+          "replyTo": "no thread, PR-level comment 705"
+        }
+      ],
+      "agent": "api-developer",
+      "verdict": "ROUTE",
+      "reasons": [
+        "threads: 2 open",
+        "bot findings: 1 open"
+      ]
+    },
+    {
+      "key": "example-org/ui#3",
+      "head": "1111111",
+      "complete": true,
+      "waitingFor": [],
+      "items": [
+        {
+          "kind": "sonar",
+          "id": 5002,
+          "path": "src/retry.ts",
+          "line": 42,
+          "title": "Remove this unused import of 'delay'.",
+          "rule": "typescript:S1128"
+        }
+      ],
+      "agent": null,
+      "verdict": "ROUTE",
+      "reasons": [
+        "sonar: 1 new issues"
+      ]
+    },
+    {
+      "key": "example-org/api#8",
+      "head": "1111111",
+      "complete": true,
+      "waitingFor": [],
+      "items": [
+        {
+          "kind": "check",
+          "id": 5001,
+          "path": null,
+          "line": null,
+          "title": "infra flake: ci / test failed in Setup Node",
+          "rule": "rerun",
+          "runId": 9001,
+          "step": "Setup Node",
+          "attempt": 1
+        },
+        {
+          "kind": "check",
+          "id": 5001,
+          "path": null,
+          "line": null,
+          "title": "root-cause fix: ci / test failed in setup step Setup Node",
+          "rule": "infra-fix",
+          "runId": 9001,
+          "step": "Setup Node"
+        }
+      ],
+      "agent": null,
+      "verdict": "RERUN",
+      "reasons": [
+        "infra flake: ci / test failed in Setup Node, attempt 1"
+      ]
+    }
+  ],
+  "nextMerge": [
+    "example-org/api#1"
+  ]
+}

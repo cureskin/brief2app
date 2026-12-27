@@ -1,0 +1,50 @@
+{
+  "data": {
+    "rateLimit": {
+      "cost": 4,
+      "remaining": 4980,
+      "resetAt": "2026-12-06T01:00:00Z"
+    },
+    "repository": {
+      "pullRequest": {
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "nodes": [
+            {
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 10,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1100,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Thread on page two"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1100,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Thread on page two"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

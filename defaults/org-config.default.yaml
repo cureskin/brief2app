@@ -18,6 +18,14 @@ discovery: {}
 budgets: { maxParallelDevelopers: 4, parallelism: { mode: adaptive } }   # no USD caps by default; set perRunUsdMax/perPhaseUsdMax to opt in. adaptive: developer count follows CPU and memory (maxParallelDevelopers applies only to mode: fixed)
 cache: { ttlMinutes: 60 }
 compliance: { frameworks: [], blockOn: [blocking] }   # catalogue ids the org follows (see defaults/compliance/frameworks/); empty = no compliance step. lock: true stops a project or brief from changing the section
+cicd:
+  prWatch:   # PR watcher and digest (watch-prs, pr-digest); Sonar is read only from its GitHub check run and bot comment
+    ignoredChecks: [claude-review]   # status ignored by the merge rule; their comments still count
+    sonar: { checkName: SonarCloud Code Analysis, botLogins: ["sonarqubecloud[bot]", "sonarcloud[bot]"] }
+    reviewBots: []   # [{ login, summaryMarker }]: bots whose summary comment lists findings
+    skipLabels: [claude-pr-steward-watching]   # PRs with these labels are WAIT "external fixer"
+    intervalSec: 120
+    minRateRemaining: 100
 merge: { requireApprovalOnHead: false }   # true: merge only with a human approval of the head commit; false: reviewDecision APPROVED is enough (an approval before later fix commits counts)
 selfImprove:
   mode: on

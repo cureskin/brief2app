@@ -1,0 +1,3053 @@
+{
+  "data": {
+    "rateLimit": {
+      "cost": 4,
+      "remaining": 4990,
+      "resetAt": "2026-12-06T01:00:00Z"
+    },
+    "repository": {
+      "pullRequest": {
+        "state": "OPEN",
+        "isDraft": false,
+        "headRefOid": "1111111111111111111111111111111111111111",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "reviewDecision": "APPROVED",
+        "mergedAt": null,
+        "closedAt": null,
+        "labels": {
+          "nodes": []
+        },
+        "latestReviews": {
+          "nodes": [
+            {
+              "databaseId": 801,
+              "state": "APPROVED",
+              "author": {
+                "login": "human-reviewer"
+              },
+              "commit": {
+                "oid": "1111111111111111111111111111111111111111"
+              }
+            }
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "Y3Vyc29yOjEwMA=="
+          },
+          "nodes": [
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 10,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1000,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1000"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1000,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1000"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 11,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1001,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1001"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1001,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1001"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 12,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1002,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1002"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1002,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1002"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 13,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1003,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1003"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1003,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1003"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 14,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1004,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1004"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1004,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1004"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 15,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1005,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1005"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1005,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1005"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 16,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1006,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1006"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1006,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1006"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 17,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1007,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1007"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1007,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1007"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 18,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1008,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1008"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1008,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1008"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 19,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1009,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1009"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1009,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1009"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 20,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1010,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1010"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1010,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1010"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 21,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1011,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1011"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1011,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1011"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 22,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1012,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1012"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1012,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1012"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 23,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1013,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1013"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1013,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1013"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 24,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1014,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1014"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1014,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1014"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 25,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1015,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1015"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1015,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1015"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 26,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1016,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1016"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1016,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1016"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 27,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1017,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1017"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1017,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1017"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 28,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1018,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1018"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1018,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1018"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 29,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1019,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1019"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1019,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1019"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 30,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1020,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1020"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1020,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1020"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 31,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1021,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1021"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1021,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1021"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 32,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1022,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1022"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1022,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1022"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 33,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1023,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1023"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1023,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1023"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 34,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1024,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1024"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1024,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1024"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 35,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1025,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1025"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1025,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1025"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 36,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1026,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1026"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1026,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1026"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 37,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1027,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1027"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1027,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1027"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 38,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1028,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1028"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1028,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1028"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 39,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1029,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1029"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1029,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1029"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 40,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1030,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1030"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1030,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1030"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 41,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1031,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1031"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1031,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1031"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 42,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1032,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1032"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1032,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1032"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 43,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1033,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1033"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1033,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1033"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 44,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1034,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1034"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1034,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1034"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 45,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1035,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1035"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1035,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1035"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 46,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1036,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1036"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1036,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1036"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 47,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1037,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1037"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1037,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1037"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 48,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1038,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1038"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1038,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1038"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 49,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1039,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1039"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1039,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1039"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 50,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1040,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1040"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1040,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1040"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 51,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1041,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1041"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1041,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1041"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 52,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1042,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1042"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1042,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1042"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 53,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1043,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1043"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1043,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1043"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 54,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1044,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1044"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1044,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1044"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 55,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1045,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1045"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1045,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1045"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 56,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1046,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1046"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1046,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1046"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 57,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1047,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1047"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1047,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1047"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 58,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1048,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1048"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1048,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1048"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 59,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1049,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1049"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1049,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1049"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 60,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1050,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1050"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1050,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1050"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 61,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1051,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1051"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1051,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1051"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 62,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1052,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1052"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1052,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1052"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 63,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1053,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1053"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1053,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1053"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 64,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1054,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1054"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1054,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1054"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 65,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1055,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1055"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1055,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1055"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 66,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1056,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1056"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1056,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1056"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 67,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1057,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1057"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1057,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1057"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 68,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1058,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1058"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1058,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1058"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 69,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1059,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1059"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1059,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1059"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 70,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1060,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1060"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1060,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1060"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 71,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1061,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1061"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1061,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1061"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 72,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1062,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1062"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1062,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1062"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 73,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1063,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1063"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1063,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1063"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 74,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1064,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1064"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1064,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1064"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 75,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1065,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1065"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1065,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1065"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 76,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1066,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1066"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1066,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1066"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 77,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1067,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1067"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1067,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1067"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 78,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1068,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1068"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1068,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1068"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 79,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1069,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1069"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1069,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1069"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 80,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1070,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1070"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1070,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1070"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 81,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1071,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1071"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1071,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1071"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 82,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1072,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1072"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1072,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1072"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 83,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1073,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1073"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1073,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1073"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 84,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1074,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1074"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1074,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1074"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 85,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1075,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1075"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1075,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1075"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 86,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1076,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1076"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1076,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1076"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 87,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1077,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1077"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1077,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1077"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 88,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1078,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1078"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1078,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1078"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 89,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1079,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1079"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1079,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1079"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 90,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1080,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1080"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1080,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1080"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 91,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1081,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1081"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1081,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1081"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 92,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1082,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1082"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1082,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1082"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 93,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1083,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1083"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1083,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1083"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 94,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1084,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1084"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1084,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1084"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 95,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1085,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1085"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1085,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1085"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 96,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1086,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1086"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1086,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1086"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 97,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1087,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1087"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1087,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1087"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 98,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1088,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1088"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1088,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1088"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 99,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1089,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1089"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1089,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1089"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 100,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1090,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1090"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1090,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1090"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 101,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1091,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1091"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1091,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1091"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 102,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1092,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1092"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1092,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1092"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 103,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1093,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1093"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1093,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1093"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 104,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1094,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1094"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1094,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1094"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 105,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1095,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1095"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1095,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1095"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 106,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1096,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1096"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1096,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1096"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 107,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1097,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1097"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1097,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1097"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 108,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1098,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1098"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1098,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1098"
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "src/retry.ts",
+              "line": 109,
+              "root": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1099,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1099"
+                  }
+                ]
+              },
+              "last": {
+                "nodes": [
+                  {
+                    "databaseId": 1099,
+                    "author": {
+                      "login": "human-reviewer"
+                    },
+                    "body": "Nit number 1099"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "comments": {
+          "nodes": [
+            {
+              "databaseId": 701,
+              "author": {
+                "login": "sonarqubecloud[bot]"
+              },
+              "body": "## Quality Gate passed\nIssues\n[0 New issues](https://example.invalid/a)\n[0 Accepted issues](https://example.invalid/b)\nMeasures\n[0 Security Hotspots](https://example.invalid/c)\n[91.0% Coverage on New Code](https://example.invalid/d)\n[0.0% Duplication on New Code](https://example.invalid/e)"
+            }
+          ]
+        },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "1111111111111111111111111111111111111111",
+                "statusCheckRollup": {
+                  "contexts": {
+                    "pageInfo": {
+                      "hasNextPage": false,
+                      "endCursor": null
+                    },
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "test",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "databaseId": 5001,
+                        "startedAt": "2026-12-06T00:01:00Z",
+                        "title": null,
+                        "checkSuite": {
+                          "workflowRun": {
+                            "databaseId": 9001,
+                            "workflow": {
+                              "name": "ci"
+                            }
+                          }
+                        },
+                        "steps": {
+                          "nodes": [
+                            {
+                              "name": "Set up job",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Run actions/checkout@v4",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Setup Node",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "npm ci",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Run tests",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Post Run actions/checkout@v4",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            },
+                            {
+                              "name": "Complete job",
+                              "status": "COMPLETED",
+                              "conclusion": "SUCCESS"
+                            }
+                          ]
+                        },
+                        "annotations": {
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "SonarCloud Code Analysis",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "databaseId": 5002,
+                        "startedAt": "2026-12-06T00:01:00Z",
+                        "title": "Quality Gate passed",
+                        "checkSuite": {
+                          "workflowRun": null
+                        },
+                        "steps": {
+                          "nodes": []
+                        },
+                        "annotations": {
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
