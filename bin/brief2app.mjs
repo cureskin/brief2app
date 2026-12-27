@@ -808,7 +808,7 @@ function conventionOut(dir, [, repo, file], values) {
 
 commands.onboard = async ([action, ...rest]) => {
   const usage = 'onboard init --project <name> --repos a,b [--profile-dir <dir>] [--org-config <ref>] [--restart|--refresh|--recheck] | onboard status|next|compliance|agents|gate|stale <project> | onboard check <project> [--step <step>] | '
-    + 'onboard snapshot <project> [<repo>...] [--fetch|--remove] | onboard facts <project> [<repo>...] | onboard facts --dir <repo folder> | onboard system-index <project> [--npx] | '
+    + 'onboard snapshot <project> [<repo>...] [--fetch|--remove] | onboard facts <project> [<repo>...] | onboard facts --dir <repo folder> | onboard system-index <project> | '
     + 'onboard step <project> <step> <status> | onboard record-repo <project> <repo> | onboard smoke <project> <repo> --status passed|failed | onboard approve <project> [--decision ...] [--steps a,b] | onboard convention <project> <repo> <file> [--new]';
   const root = projectRoot();
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
@@ -816,7 +816,7 @@ commands.onboard = async ([action, ...rest]) => {
     restart: { type: 'boolean', default: false }, refresh: { type: 'boolean', default: false }, recheck: { type: 'boolean', default: false }, fetch: { type: 'boolean', default: false },
     error: { type: 'string' }, status: { type: 'string' }, detail: { type: 'string' }, decision: { type: 'string', default: 'approve' }, comment: { type: 'string' },
     steps: { type: 'string' }, sha256: { type: 'string' }, new: { type: 'boolean', default: false },
-    step: { type: 'string' }, remove: { type: 'boolean', default: false }, dir: { type: 'string' }, npx: { type: 'boolean', default: false },
+    step: { type: 'string' }, remove: { type: 'boolean', default: false }, dir: { type: 'string' },
   } });
   const split = (s) => (s || '').split(',').map((x) => x.trim()).filter(Boolean);
 
@@ -966,11 +966,11 @@ commands.onboard = async ([action, ...rest]) => {
       return { name: r, dir: snap.path, facts };
     });
     const mapFile = path.join(dir, 'system-map.json');
-    const { index, systemMap } = buildSystemIndex({ project, repos, existing: readJsonIfExists(mapFile), npx: values.npx });
+    const { index, systemMap } = buildSystemIndex({ project, repos, existing: readJsonIfExists(mapFile) });
     writeJson(path.join(dir, 'system-index.json'), assertValid('system-index.schema.json', index, 'system-index.json'));
     writeJson(mapFile, assertValid('system-map.schema.json', systemMap, 'system-map.json'));
     out({ project, systemIndex: path.join(dir, 'system-index.json'), systemMap: mapFile, tools: index.tools,
-      counts: { contracts: systemMap.contracts.length, calls: systemMap.calls.length, dependencyIndex: systemMap.dependencyIndex.length, clientMethods: index.clientMethods.length, flows: systemMap.flows.length },
+      counts: { contracts: systemMap.contracts.length, calls: systemMap.calls.length, dependencyIndex: systemMap.dependencyIndex.length, clientMethods: index.clientMethods.length, routes: (systemMap.routes ?? []).length, flows: systemMap.flows.length },
       next: 'system-mapper adds the user flows and their entry points' });
   } else if (action === 'record-repo') {
     const repo = positionals[1];
@@ -1566,10 +1566,10 @@ Usage: node bin/brief2app.mjs <command> [...]
   init-run --brief <file> [--org-config <ref>] [--headless] [--project <name> [--profile-dir <dir>] [--fetch]]   (--project: existing-project mode; needs an approved, current profile)
   onboard init --project <name> --repos a,b [--profile-dir <dir>] [--restart|--refresh [--fetch]|--recheck]   (onboard an existing project)
   onboard status|next|compliance|agents|gate|stale <project>   onboard check <project> [--step <step>]   onboard step <project> <step> <status>   onboard record-repo|smoke <project> <repo>
-  onboard snapshot <project> [<repo>...] [--fetch|--remove]   onboard facts <project> [<repo>...] | --dir <repo folder>   onboard system-index <project> [--npx]   (script-first onboarding: pinned snapshots, repo facts, dependency index)
+  onboard snapshot <project> [<repo>...] [--fetch|--remove]   onboard facts <project> [<repo>...] | --dir <repo folder>   onboard system-index <project>   (script-first onboarding: pinned snapshots, repo facts, dependency index)
   onboard approve <project> [--decision approve|approve_with_changes|reject] [--steps read-repos,system-map] [--comment ...]   onboard convention <project> <repo> <file> [--new]
   request-size <runId> bug|small|large|refactor [--reason ...]   impact check <runId>   impact diff <runId> --base <ref> --branch <ref> [--repo <dir>]   human-prs <runId>
-  impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--out <file>]   (deterministic impact chain: diff, oasdiff, client methods, call sites, nx affected, related tests, flows)
+  impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--out <file>]   (deterministic impact chain: diff, breaking spec diff, client methods, call sites, nx affected, related tests, flows)
   adr index|check <dir>   adr for-files --dir <dir> [--repo <name>] <file or glob>...   (MADR 4.0 ADRs with paths; which decisions govern these files)
   resume <runId> [--force-unlock]      next <runId>      status [runId]      finish <runId>
   step <runId> <step> <pending|running|done|failed|skipped> [--error msg]

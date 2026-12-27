@@ -34,7 +34,7 @@ Your task gives the run directory, the request size (`bug`, `small`, `large` or 
    - sharpen each `why`; set `risk` and `mayChange` where the script's default is wrong (a consumer that must adapt is `mayChange: true`); list other files the change will edit (config, migrations, changelog, docs) under `predictedFiles`;
    - add dependents through data, queues, config and jobs from the system map that the script cannot see in code (`via: data | queue | config | job`), and flows the request reaches through them;
    - add or drop gaps so every touched unit, dependent with risk `high` or `medium`, or flow at risk without a covering test has one (`TGAP-NNN`, repo, suggested regression test);
-   - when a tool was unavailable (oasdiff, nx, jest), say in `notes` what that leaves unchecked.
+   - when a tool was unavailable (nx, jest), say in `notes` what that leaves unchecked; breaking OpenAPI changes come from the script's own spec diff (`analysis.operations.breaking`, reasons in the spec unit's `why`).
    You may add units, dependents and flows and change their judgement, but never drop a touched unit, dependent or flow the script found, nor the `analysis` block: `impact check` compares with `artifacts/impact-analysis.json` and refuses that. Never invent flow ids: a flow missing from the map goes in `notes` (the profile needs a refresh).
 
 ## Depth by request size

@@ -13,7 +13,8 @@
     "tools": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["tool", "status"], "properties": {
       "tool": { "type": "string" }, "repo": { "type": "string" }, "status": { "enum": ["ran", "failed", "unavailable"] }, "via": { "type": "string" }, "reason": { "type": "string" } } } },
     "nx": { "type": "object", "description": "Per repo: projects and project dependencies from nx graph" },
-    "depcruise": { "type": "object", "description": "Per repo: module count from dependency-cruiser" },
+    "imports": { "type": "object", "description": "Per repo: how the module import graph was built (typescript compiler API or static import scan) and its module count" },
+    "astGrep": { "type": "object", "description": "Per repo, when ast-grep ran: Express routes, Mongo collection names and Redis key prefixes" },
     "openapi": { "type": "array", "items": { "type": "object", "required": ["repo", "path", "sha256", "operations"], "properties": {
       "repo": { "type": "string" }, "path": { "type": "string" }, "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
       "title": { "type": "string" }, "version": { "type": "string" }, "operations": { "type": "array" } } } },
@@ -25,6 +26,7 @@
         "calls": { "$ref": "system-map.schema.json#/properties/calls" }, "contracts": { "$ref": "system-map.schema.json#/properties/contracts" },
         "dataStores": { "$ref": "system-map.schema.json#/properties/dataStores" }, "queues": { "$ref": "system-map.schema.json#/properties/queues" },
         "deployments": { "$ref": "system-map.schema.json#/properties/deployments" }, "jobs": { "$ref": "system-map.schema.json#/properties/jobs" },
-        "dependencyIndex": { "$ref": "system-map.schema.json#/properties/dependencyIndex" } } }
+        "dependencyIndex": { "$ref": "system-map.schema.json#/properties/dependencyIndex" },
+        "routes": { "$ref": "system-map.schema.json#/properties/routes" } } }
   }
 }

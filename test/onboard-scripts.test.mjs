@@ -2,13 +2,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { tmpProject, write, cli, FIX } from './helpers.mjs';
 import { git, commit, json, put, identityIn } from './onboard-helpers.mjs';
 import { scriptWorkspace, fakeBin, SPEC } from './script-fixtures.mjs';
 import { repoFacts, parseJsonc, listFiles, parseSpec, specOperations } from '../lib/repo-facts.mjs';
-import { methodNames, clientMethods, methodReferences, importsPackage, buildSystemIndex, scriptOwnedErrors, nxGraph, depcruise } from '../lib/system-index.mjs';
-import { analyzeImpact, specDiff, unitsOverlap, staticRelatedTests, relatedTests, oasdiffBreaking } from '../lib/impact-analyze.mjs';
+import { methodNames, clientMethods, methodReferences, importsPackage, buildSystemIndex, scriptOwnedErrors, nxGraph } from '../lib/system-index.mjs';
+import { analyzeImpact, specDiff, unitsOverlap, staticRelatedTests, relatedTests } from '../lib/impact-analyze.mjs';
+import { importGraph, loadTypeScript, resolveStatic, astGrepFacts, astGrepRules, redisPrefix } from '../lib/code-scan.mjs';
+import YAML from 'yaml';
 import * as tools from '../lib/tools.mjs';
 import { validate } from '../lib/validate.mjs';
 import { checkReport, analysisErrors } from '../lib/impact.mjs';
@@ -29,6 +32,33 @@ const withPath = (t, dir) => {
   process.env.PATH = `${dir}${path.delimiter}${saved}`;
   t.after(() => { process.env.PATH = saved; });
 };
+
+/** PATH with only node and git (plus `dirs`), so tools on the machine's PATH (ast-grep, sg) never leak in. */
+const onlyPath = (t, ...dirs) => {
+  const saved = process.env.PATH;
+  const sys = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'b2a-path-'));
+  fs.symlinkSync(process.execPath, path.join(sys, 'node'));
+  fs.symlinkSync(tools.onPath('git'), path.join(sys, 'git'));
+  process.env.PATH = [...dirs, sys].join(path.delimiter);
+  t.after(() => { process.env.PATH = saved; fs.rmSync(sys, { recursive: true, force: true }); });
+};
+
+/** ast-grep scan output for the api repo: routes, collections, Redis keys, with and without metavariables. */
+const astGrepMatches = (api) => [
+  { ruleId: 'route-TypeScript', file: 'src/app.ts', text: "app.get('/orders/:id', h)", range: { start: { line: 4 } }, metaVariables: { single: { M: { text: 'get' }, PATH: { text: "'/orders/:id'" } } } },
+  { ruleId: 'route-JavaScript', file: './src/legacy.js', text: 'router.post(`/orders`, h)', range: { start: { line: 0 } } },
+  { ruleId: 'route-TypeScript', file: 'src/app.ts', text: "app.get('/orders/:id', h)", range: { start: { line: 9 } } },
+  { ruleId: 'route-TypeScript', file: 'src/app.test.ts', text: "app.get('/x', h)" },
+  { ruleId: 'route-TypeScript', file: 'docs/a.md', text: "app.get('/y', h)" },
+  { ruleId: 'route-TypeScript', file: 'src/odd.ts', text: 'app.get(path, h)' },
+  { ruleId: 'collection-TypeScript', file: path.join(api, 'src', 'models.ts'), text: "mongoose.model('Order', schema)", metaVariables: { single: { NAME: { text: "'Order'" } } } },
+  { ruleId: 'collection-TypeScript', file: 'src/db.ts', text: "db.collection('orders')" },
+  { ruleId: 'collection-TypeScript', file: 'src/db.ts', text: 'db.collection(name)' },
+  { ruleId: 'redis-TypeScript', file: 'src/cache.ts', text: 'redis.get(`order:${id}`)', metaVariables: { single: { KEY: { text: '`order:${id}`' } } } },
+  { ruleId: 'redis-TypeScript', file: 'src/cache.ts', text: "redis.set('session:abc', v)" },
+  { ruleId: 'redis-TypeScript', file: 'src/cache.ts', text: "redis.get('nocolon')" },
+  { ruleId: 'other-TypeScript', file: 'src/cache.ts', text: 'x' },
+];
 
 test('repoFacts: scripts, lockfile, Nx, tsconfig, test configs, workflows, ports, specs and the repo-map seed', (t) => {
   const root = scriptWorkspace(tmpProject(t));
@@ -118,74 +148,162 @@ test('client methods and call sites: generated declarations, package imports, co
   assert.ok(!importsPackage("import x from '@shop/api-client-other';", '@shop/api-client'));
 });
 
-test('buildSystemIndex: nx graph, dependency-cruiser, contracts, clients, stores, deployments; script-owned parts', (t) => {
+test('buildSystemIndex: nx graph, import graph, ast-grep, contracts, clients, stores, deployments; script-owned parts', (t) => {
   const root = scriptWorkspace(tmpProject(t));
   const api = path.join(root, 'api');
+  onlyPath(t);
   // Local tool binaries (the runner is faked, but resolution needs them to exist).
   fakeBin(path.join(api, 'node_modules', '.bin'), 'nx');
-  fakeBin(path.join(api, 'node_modules', '.bin'), 'depcruise');
+  fakeBin(path.join(api, 'node_modules', '.bin'), 'ast-grep');
+  write(path.join(api, '.gitignore'), 'node_modules\n');
+  // Three modules and the test import the order service: a shared unit (static import scan, no typescript installed).
+  write(path.join(api, 'src/a.ts'), "import { total } from './orders/service';\n");
+  write(path.join(api, 'src/b.ts'), "import { total } from './orders/service.js';\nimport express from 'express';\n");
+  write(path.join(api, 'src/c.ts'), "const s = require('./orders/service');\nconst t = require('./missing');\n");
   const graph = { graph: { nodes: { 'api-app': { name: 'api-app', type: 'app', data: { root: 'apps/api' } }, money: { name: 'money', type: 'lib', data: { root: 'libs/money' } } },
     dependencies: { 'api-app': [{ source: 'api-app', target: 'money' }, { source: 'api-app', target: 'npm:express' }], money: [] } } };
-  const cruise = { modules: [
-    ...['a', 'b', 'c'].map((x) => ({ source: `src/${x}.ts`, dependencies: [{ resolved: 'src/orders/service.ts' }, { resolved: 'node_modules/x/i.js' }, { resolved: 'fs', coreModule: true }] })),
-    { source: 'src/orders/service.ts', dependencies: [] },
-  ] };
   const { run, calls } = fakeRunner({
     nx: (args) => { fs.writeFileSync(args.find((a) => a.startsWith('--file=')).slice(7), JSON.stringify(graph)); return { code: 0, stdout: '' }; },
-    depcruise: () => ({ code: 0, stdout: `banner\n${JSON.stringify(cruise)}` }),
+    'ast-grep': (args, opts) => (args[0] === 'scan' && opts.cwd === api ? { code: 0, stdout: JSON.stringify(astGrepMatches(api)) } : { code: 2, stderr: 'bad call' }),
   });
   const repos = ['api', 'client', 'web'].map((name) => ({ name, dir: path.join(root, name), facts: repoFacts(path.join(root, name)) }));
   const existing = { repos: [{ name: 'web', role: 'storefront', summary: 'kept' }], flows: [{ id: 'FLOW-001', name: 'Checkout', paths: ['web:src/checkout/**'] }] };
   const { index, systemMap } = buildSystemIndex({ project: 'shop', repos, existing, run, now: new Date('2026-12-27T00:00:00Z') });
   assert.deepEqual(validate('system-index.schema.json', index).errors, []);
   assert.deepEqual(validate('system-map.schema.json', systemMap).errors, []);
-  assert.deepEqual(calls.map((c) => c[0]), ['nx', 'depcruise']);
-  assert.deepEqual(index.tools.map((x) => [x.tool, x.repo, x.status]), [['nx graph', 'api', 'ran'], ['dependency-cruiser', 'api', 'ran'], ['dependency-cruiser', 'client', 'unavailable'], ['dependency-cruiser', 'web', 'unavailable']]);
+  assert.deepEqual(calls.map((c) => c.slice(0, 3)), [['nx', 'graph', calls[0][2]], ['ast-grep', 'scan', '--inline-rules']]);
+  assert.deepEqual(index.tools.map((x) => [x.tool, x.repo, x.status, x.via ?? x.reason]), [
+    ['nx graph', 'api', 'ran', 'local'], ['import graph', 'api', 'ran', 'static import scan'], ['ast-grep', 'api', 'ran', 'local'],
+    ['import graph', 'client', 'ran', 'static import scan'], ['ast-grep', 'client', 'unavailable', "ast-grep: neither ast-grep nor sg (ast-grep) in the repo's node_modules/.bin or on PATH"],
+    ['import graph', 'web', 'ran', 'static import scan'], ['ast-grep', 'web', 'unavailable', index.tools.at(-1).reason],
+  ]);
+  assert.deepEqual(index.imports.api, { via: 'static import scan', modules: 8 });
+  assert.deepEqual(index.astGrep.api.collections, ['Order', 'orders']);
+  assert.deepEqual(systemMap.routes, [
+    { repo: 'api', method: 'POST', path: '/orders', file: 'src/legacy.js', line: 1 },
+    { repo: 'api', method: 'GET', path: '/orders/:id', file: 'src/app.ts', line: 10 },
+  ]);
   assert.deepEqual(systemMap.repos, [{ name: 'api', role: 'api' }, { name: 'client', role: 'generated client' }, { name: 'web', role: 'storefront', summary: 'kept' }]);
   assert.deepEqual(systemMap.contracts, [{ id: 'CON-api', kind: 'openapi', owner: 'api', source: 'openapi/openapi.yaml', consumers: ['client', 'web'], generatedClients: [{ repo: 'client', package: '@shop/api-client' }], operations: ['createOrder', 'GET /health', 'getOrder'] }]);
   assert.deepEqual(systemMap.calls.map((c) => [c.from, c.to, c.contract]), [['client', 'api', 'CON-api'], ['web', 'api', 'CON-api']]);
   assert.deepEqual(systemMap.dependencyIndex, [
     { unit: 'api:libs/money/**', kind: 'code', dependents: ['api:apps/api/**'] },
     { unit: 'api:openapi/openapi.yaml', kind: 'contract', dependents: ['client:src/generated/api.ts', 'web:src/checkout/summary.tsx'] },
-    { unit: 'api:src/orders/service.ts', kind: 'code', dependents: ['api:src/a.ts', 'api:src/b.ts', 'api:src/c.ts'] },
+    { unit: 'api:src/orders/service.ts', kind: 'code', dependents: ['api:src/a.ts', 'api:src/b.ts', 'api:src/c.ts', 'api:src/orders/service.test.ts'] },
   ]);
-  assert.deepEqual([systemMap.dataStores, systemMap.queues], [[{ id: 'mongodb', kind: 'mongodb', readers: ['api'], writers: ['api'] }], [{ id: 'bullmq', kind: 'bullmq', producers: ['api'], consumers: ['api'] }]]);
+  assert.deepEqual(systemMap.dataStores, [
+    { id: 'mongodb', kind: 'mongodb', readers: ['api'], writers: ['api'], entities: ['Order', 'orders'] },
+    { id: 'redis', kind: 'redis', readers: ['api'], writers: ['api'], entities: ['order:', 'session:'] },
+  ]);
+  assert.deepEqual(systemMap.queues, [{ id: 'bullmq', kind: 'bullmq', producers: ['api'], consumers: ['api'] }]);
   assert.deepEqual(systemMap.deployments, [{ repo: 'api', environment: 'test', how: '.github/workflows/ci.yml job deploy', trigger: 'push, pull_request, schedule' }]);
   assert.deepEqual(systemMap.jobs, [{ id: 'api:.github/workflows/ci.yml', repo: 'api', kind: 'cron', schedule: '0 3 * * *' }]);
   assert.deepEqual(systemMap.flows, existing.flows);
   assert.deepEqual(scriptOwnedErrors(systemMap, index), []);
   assert.match(scriptOwnedErrors({ ...systemMap, calls: [] }, index)[0], /system-map.json calls differs/);
-  // Without the repo's tools: unavailable or failed, recorded, never fatal.
-  const failing = fakeRunner({ nx: { code: 1, stderr: 'Cannot find project graph' }, depcruise: { code: 0, stdout: 'not json' } });
+  assert.match(scriptOwnedErrors({ ...systemMap, routes: [] }, index)[0], /system-map.json routes differs/);
+  // Without the repo's tools: unavailable or failed, recorded, never fatal; without ast-grep no routes or entities.
+  const failing = fakeRunner({ nx: { code: 1, stderr: 'Cannot find project graph' }, 'ast-grep': { code: 0, stdout: 'not json' } });
   const r2 = buildSystemIndex({ project: 'shop', repos, run: failing.run });
-  assert.deepEqual(r2.index.tools.slice(0, 2).map((x) => [x.status, x.reason]), [['failed', 'Cannot find project graph'], ['failed', 'unreadable output: no JSON in output']]);
+  assert.deepEqual(r2.index.tools.filter((x) => x.repo === 'api' && x.status !== 'ran').map((x) => [x.tool, x.reason]), [['nx graph', 'Cannot find project graph'], ['ast-grep', 'unreadable output: no JSON in output']]);
   assert.equal(r2.systemMap.repos.find((r) => r.name === 'web').role, 'ui');
+  assert.deepEqual([r2.systemMap.routes, r2.index.astGrep, r2.systemMap.dataStores.map((x) => x.entities)], [undefined, undefined, [undefined]]);
+  assert.deepEqual(validate('system-map.schema.json', r2.systemMap).errors, []);
+  assert.equal(nxGraph(path.join(root, 'web')).status, 'unavailable');
 });
 
-test('nxGraph and depcruise: unavailable without the repo binary; npx only when opted in, with the pinned version', (t) => {
-  const root = scriptWorkspace(tmpProject(t));
-  const web = path.join(root, 'web');
-  assert.deepEqual(nxGraph(web).status, 'unavailable');
-  assert.match(depcruise(web).reason, /npx not enabled \(--npx\)/);
-  const { run, calls } = fakeRunner({ npx: { code: 0, stdout: JSON.stringify({ modules: [] }) } });
-  const r = depcruise(web, { run, npx: true });
-  assert.deepEqual([r.status, r.via, calls[0].slice(0, 3)], ['ran', 'npx', ['npx', '--yes', `dependency-cruiser@${tools.PINNED['dependency-cruiser']}`]]);
-  assert.ok(calls[0].includes('--no-config'));
+test('importGraph: the repo\'s TypeScript compiler API with tsconfig paths, else the static scan', (t) => {
+  const root = tmpProject(t);
+  const dir = path.join(root, 'ts-repo');
+  write(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@app/*': ['src/*'] } } }));
+  write(path.join(dir, 'src/money.ts'), 'export const round = (x: number) => x;\n');
+  write(path.join(dir, 'src/a.ts'), "import { round } from '@app/money';\nimport _ from 'lodash';\n");
+  write(path.join(dir, 'src/b.ts'), "import { round } from './money';\n");
+  write(path.join(dir, 'src/types.d.ts'), "import './money';\n");
+  const files = listFiles(dir);
+  // Static scan: relative imports only; the path alias is not resolved.
+  assert.equal(loadTypeScript(dir), null);
+  assert.deepEqual(importGraph(dir, files), { via: 'static import scan', modules: 3, dependents: { 'src/money.ts': ['src/b.ts'] } });
+  // A stub of the typescript package in the repo's node_modules (the plugin itself has no typescript dependency).
+  write(path.join(dir, 'node_modules/typescript/package.json'), '{ "name": "typescript", "main": "index.js" }');
+  write(path.join(dir, 'node_modules/typescript/index.js'), `const fs = require('fs'); const path = require('path');
+exports.ModuleResolutionKind = { Node10: 2 };
+exports.sys = { readFile: (f) => fs.readFileSync(f, 'utf8'), fileExists: (f) => fs.existsSync(f) };
+exports.readConfigFile = (f, read) => ({ config: JSON.parse(read(f)) });
+exports.parseJsonConfigFileContent = (cfg, sys, dir) => ({ options: { ...cfg.compilerOptions, baseUrl: path.join(dir, cfg.compilerOptions.baseUrl) } });
+exports.preProcessFile = (text) => ({ importedFiles: [...text.matchAll(/from '([^']+)'|import '([^']+)'/g)].map((m) => ({ fileName: m[1] || m[2] })) });
+exports.resolveModuleName = (spec, from, o) => {
+  if (spec === 'lodash') return { resolvedModule: { resolvedFileName: path.join(o.baseUrl, 'node_modules/lodash/index.js'), isExternalLibraryImport: true } };
+  const alias = spec.startsWith('@app/') ? path.join(o.baseUrl, 'src', spec.slice(5)) : path.join(path.dirname(from), spec);
+  return fs.existsSync(alias + '.ts') ? { resolvedModule: { resolvedFileName: alias + '.ts' } } : {};
+};
+`);
+  const ts = loadTypeScript(dir);
+  assert.equal(typeof ts.resolveModuleName, 'function');
+  assert.deepEqual(importGraph(dir, files), { via: 'typescript compiler API', modules: 3, dependents: { 'src/money.ts': ['src/a.ts', 'src/b.ts'] } });
+  // No tsconfig: default options; a compiler API that throws falls back to the static scan with the reason.
+  fs.rmSync(path.join(dir, 'tsconfig.json'));
+  assert.deepEqual(importGraph(dir, files, { ts: { ...ts, ModuleResolutionKind: { NodeJs: 2 }, resolveModuleName: (s, f) => ts.resolveModuleName(s, f, { baseUrl: dir }) } }).dependents, { 'src/money.ts': ['src/a.ts', 'src/b.ts'] });
+  const broken = importGraph(dir, files, { ts: { ...ts, preProcessFile: () => { throw new Error('bad ts'); } } });
+  assert.deepEqual([broken.via, broken.reason, broken.dependents], ['static import scan', 'typescript compiler API failed: bad ts', { 'src/money.ts': ['src/b.ts'] }]);
+  const brokenDir = path.join(root, 'broken-ts');
+  write(path.join(brokenDir, 'node_modules/typescript/package.json'), '{ "name": "typescript", "main": "index.js" }');
+  write(path.join(brokenDir, 'node_modules/typescript/index.js'), "throw new Error('broken install');\n");
+  assert.equal(loadTypeScript(brokenDir), null);
+  // Static resolution: extensions, /index, `.js` naming a `.ts`, bare specifiers ignored.
+  const set = new Set(['src/x.ts', 'src/lib/index.tsx', 'src/y.mjs']);
+  assert.deepEqual(['./x', './x.js', './lib', './y.mjs', 'react', './nope'].map((s) => resolveStatic('src/a.ts', s, set)), ['src/x.ts', 'src/x.ts', 'src/lib/index.tsx', 'src/y.mjs', null, null]);
 });
 
-test('tools: PATH and local lookup, resolution order, failures and banners', (t) => {
+test('ast-grep: optional detection (sg must be ast-grep), inline rules, routes, collections and Redis prefixes', (t) => {
+  const root = tmpProject(t);
+  const repo = path.join(root, 'repo');
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(repo, { recursive: true });
+  onlyPath(t, bin);
+  // Nothing installed: unavailable, and astGrepFacts records it without running anything.
+  assert.match(tools.resolveAstGrep(repo).unavailable, /neither ast-grep nor sg/);
+  assert.equal(astGrepFacts(repo, { tool: tools.resolveAstGrep(repo) }).status, 'unavailable');
+  // `sg` on PATH that is not ast-grep (the shadow-utils group command) is ignored; one that is, is used.
+  fakeBin(bin, 'sg', { stdout: 'Usage: sg group [[-c] command]\n', exit: 1 });
+  assert.match(tools.resolveAstGrep(repo).unavailable, /neither/);
+  fakeBin(bin, 'sg', { stdout: 'ast-grep 0.39.5\n' });
+  assert.deepEqual(tools.resolveAstGrep(repo), { cmd: path.join(bin, 'sg'), args: [], via: 'path' });
+  // ast-grep itself (repo-local first) is used without a version check.
+  fakeBin(path.join(repo, 'node_modules', '.bin'), 'ast-grep', { stdout: JSON.stringify(astGrepMatches(repo)) });
+  const tool = tools.resolveAstGrep(repo, { run: () => { throw new Error('no version check for ast-grep'); } });
+  assert.equal(tool.via, 'local');
+  const real = astGrepFacts(repo, { tool });
+  assert.deepEqual(real.data, {
+    routes: [{ method: 'POST', path: '/orders', file: 'src/legacy.js', line: 1 }, { method: 'GET', path: '/orders/:id', file: 'src/app.ts', line: 10 }],
+    collections: ['Order', 'orders'], redisPrefixes: ['order:', 'session:'],
+  });
+  // No matches (exit 1, empty output) and a non-array answer are empty results, not failures.
+  for (const stdout of ['', '{}']) assert.deepEqual(astGrepFacts(repo, { tool, run: () => ({ code: 1, stdout }) }).data, { routes: [], collections: [], redisPrefixes: [] });
+  assert.equal(astGrepFacts(repo, { tool, run: () => ({ code: 2, stderr: 'error: bad rule' }) }).reason, 'error: bad rule');
+  // The rules: one per language and kind, valid YAML with metavariable constraints.
+  const docs = YAML.parseAllDocuments(astGrepRules()).map((d) => d.toJSON());
+  assert.deepEqual(docs.map((d) => d.id), ['TypeScript', 'Tsx', 'JavaScript'].flatMap((l) => ['route', 'collection', 'redis'].map((k) => `${k}-${l}`)));
+  assert.ok(new RegExp(docs[0].constraints.M.regex).test('patch') && !new RegExp(docs[0].constraints.M.regex).test('use'));
+  assert.ok(new RegExp(docs[2].constraints.KEY.regex).test('`order:${id}`') && !new RegExp(docs[2].constraints.KEY.regex).test("'/orders'"));
+  assert.deepEqual(['user:${id}', 'a:b:${x}:c', 'session:abc', 'nocolon', '${p}:x'].map(redisPrefix), ['user:', 'a:b:', 'session:', '', '']);
+});
+
+test('tools: PATH and local lookup, resolution order, nothing fetched, failures and banners', (t) => {
   const root = tmpProject(t);
   const bin = path.join(root, 'bin');
-  fakeBin(bin, 'oasdiff', { stdout: 'ok' });
+  fakeBin(bin, 'sometool', { stdout: 'ok' });
   write(path.join(bin, 'notexec'), 'x');
-  assert.equal(tools.onPath('oasdiff', bin), path.join(bin, 'oasdiff'));
+  assert.equal(tools.onPath('sometool', bin), path.join(bin, 'sometool'));
   assert.equal(tools.onPath('notexec', bin), null);
   assert.equal(tools.onPath('nothing', ''), null);
   withPath(t, bin);
-  assert.equal(tools.resolveTool('oasdiff').via, 'path');
-  assert.match(tools.resolveTool('nx', { repoDir: root, allowPath: false }).unavailable, /nx: not in .*node_modules.*\.bin/);
-  assert.match(tools.resolveTool('dependency-cruiser', { repoDir: root, bin: 'depcruise' }).unavailable, /npx not enabled/);
-  const real = tools.runTool(tools.resolveTool('oasdiff'), [], {});
+  assert.equal(tools.resolveTool('sometool').via, 'path');
+  assert.match(tools.resolveTool('nx', { repoDir: root, allowPath: false }).unavailable, /nx: not in .*node_modules.*\.bin$/);
+  assert.match(tools.resolveTool('missing-tool', { repoDir: root }).unavailable, /missing-tool: not in .*, not on PATH$/);
+  assert.equal(tools.resolveTool('missing-tool').unavailable, 'missing-tool: not on PATH');
+  assert.equal('PINNED' in tools, false);
+  const real = tools.runTool(tools.resolveTool('sometool'), [], {});
   assert.deepEqual([real.status, real.data], ['ran', 'ok']);
   assert.equal(tools.runTool({ unavailable: 'gone' }, []).status, 'unavailable');
   assert.equal(tools.runTool({ cmd: path.join(root, 'missing-binary'), args: [], via: 'path' }, []).status, 'failed');
@@ -215,16 +333,12 @@ const SYSTEM_MAP = {
   ],
 };
 
-test('analyzeImpact: diff, spec diff and oasdiff, client methods, call sites, nx affected, related tests, flows, gaps', (t) => {
+test('analyzeImpact: diff, breaking spec diff, client methods, call sites, nx affected, related tests, flows, gaps', (t) => {
   const root = scriptWorkspace(tmpProject(t));
   const api = featureBranch(root);
   fakeBin(path.join(api, 'node_modules', '.bin'), 'nx');
   fakeBin(path.join(api, 'node_modules', '.bin'), 'jest');
-  const bin = path.join(root, 'fakebin');
-  fakeBin(bin, 'oasdiff');
-  withPath(t, bin);
   const { run, calls } = fakeRunner({
-    oasdiff: { code: 0, stdout: JSON.stringify([{ id: 'api-deprecated', operationId: 'getOrder' }, { id: 'x' }]) },
     nx: { code: 0, stdout: JSON.stringify(['api-app', 'money']) },
     jest: (args, opts) => ({ code: 0, stdout: args.some((a) => a.endsWith('service.ts')) ? `${path.join(opts.cwd, 'src/orders/service.test.ts')}\n` : '' }),
   });
@@ -233,20 +347,22 @@ test('analyzeImpact: diff, spec diff and oasdiff, client methods, call sites, nx
   assert.deepEqual(validate('impact-report.schema.json', report).errors, []);
   assert.deepEqual(checkReport(report, { systemMap: SYSTEM_MAP, repos: ['api', 'client', 'web'] }), []);
   assert.deepEqual(report.analysis.changedFiles, { api: ['README.md', 'openapi/openapi.yaml', 'src/orders/other.ts', 'src/orders/service.ts'] });
-  assert.deepEqual(report.analysis.operations, { changed: ['createOrder', 'getOrder'], breaking: ['createOrder', 'getOrder'] });
-  assert.match(report.touched.find((x) => x.unit === 'api:openapi/openapi.yaml').why, /OpenAPI operations changed: createOrder, getOrder \(removed: createOrder\)/);
+  // getOrder is only deprecated (compatible); createOrder is removed (breaking).
+  assert.deepEqual(report.analysis.operations, { changed: ['createOrder', 'getOrder'], breaking: ['createOrder'] });
+  assert.match(report.touched.find((x) => x.unit === 'api:openapi/openapi.yaml').why, /OpenAPI operations changed: createOrder, getOrder \(removed: createOrder\); breaking: createOrder: operation removed$/);
   assert.deepEqual(report.touched.find((x) => x.unit === 'api:src/orders/service.ts').tests, ['api:src/orders/service.test.ts']);
   const dep = (u) => report.dependents.find((d) => d.unit === u);
-  assert.deepEqual(dep('client:src/generated/api.ts#getOrder'), { unit: 'client:src/generated/api.ts#getOrder', of: 'api:openapi/openapi.yaml', via: 'contract', level: 'direct', risk: 'high', mayChange: true, tests: [] });
-  assert.deepEqual(dep('web:src/checkout/summary.tsx#getOrder'), { unit: 'web:src/checkout/summary.tsx#getOrder', of: 'api:openapi/openapi.yaml', via: 'contract', level: 'indirect', risk: 'high', mayChange: true, tests: ['web:src/checkout/summary.test.tsx'] });
+  assert.deepEqual(dep('client:src/generated/api.ts#getOrder'), { unit: 'client:src/generated/api.ts#getOrder', of: 'api:openapi/openapi.yaml', via: 'contract', level: 'direct', risk: 'medium', mayChange: true, tests: [] });
+  assert.deepEqual(dep('client:src/generated/api.ts#createOrder').risk, 'high');
+  assert.deepEqual(dep('web:src/checkout/summary.tsx#getOrder'), { unit: 'web:src/checkout/summary.tsx#getOrder', of: 'api:openapi/openapi.yaml', via: 'contract', level: 'indirect', risk: 'medium', tests: ['web:src/checkout/summary.test.tsx'] });
   assert.equal(dep('api:src/payments/charge.ts').of, 'api:src/orders/other.ts');
   assert.deepEqual([dep('api:apps/api/**').level, dep('api:libs/money/**').risk], ['indirect', 'low']);
   assert.ok(!report.dependents.some((d) => d.unit.startsWith('web:src/home.tsx')), 'a same-named call without the client import is not a reference');
   assert.deepEqual(report.flowsAtRisk.map((f) => [f.id, f.risk]), [['FLOW-001', 'high'], ['FLOW-003', 'medium']]);
   assert.match(report.flowsAtRisk[0].why, /touched api:src\/orders\/other.ts/);
-  assert.deepEqual(report.repos.map((r) => r.name), ['api', 'client', 'web']);
-  assert.deepEqual(report.gaps.map((g) => g.target), ['api:src/orders/other.ts', 'client:src/generated/api.ts#createOrder', 'client:src/generated/api.ts#getOrder', 'FLOW-003']);
-  assert.deepEqual(report.analysis.tools.map((x) => [x.tool, x.repo, x.status]), [['oasdiff breaking', 'api', 'ran'], ['related tests', 'api', 'ran'], ['related tests', 'web', 'ran'], ['nx show projects --affected', 'api', 'ran']]);
+  assert.deepEqual(report.repos.map((r) => r.name), ['api', 'client']);
+  assert.deepEqual(report.gaps.map((g) => g.target), ['api:src/orders/other.ts', 'client:src/generated/api.ts#createOrder', 'FLOW-003']);
+  assert.deepEqual(report.analysis.tools.map((x) => [x.tool, x.repo, x.status]), [['related tests', 'api', 'ran'], ['related tests', 'web', 'ran'], ['nx show projects --affected', 'api', 'ran']]);
   assert.ok(calls.some((c) => c[0] === 'nx' && c.includes('--affected') && c.includes('--base=main') && c.includes('--head=feature')));
   // The analyst may add judgement but not drop what the script found.
   assert.deepEqual(analysisErrors(report, report), []);
@@ -262,12 +378,8 @@ test('analyzeImpact without tools, from a seed, and with nothing to analyse', (t
   const root = scriptWorkspace(tmpProject(t));
   featureBranch(root);
   const repos = ['api', 'client', 'web'].map((name) => ({ name, dir: path.join(root, name) }));
-  const saved = process.env.PATH;
-  process.env.PATH = path.dirname(process.execPath) + path.delimiter + '/usr/bin:/bin';
-  t.after(() => { process.env.PATH = saved; });
   const r = analyzeImpact({ repos, base: 'main', head: 'feature', systemMap: SYSTEM_MAP });
-  assert.deepEqual(r.analysis.operations.breaking, ['createOrder']); // removed operations are breaking even without oasdiff
-  assert.ok(r.notes.some((n) => /oasdiff breaking \(api\) unavailable: oasdiff not on PATH/.test(n)));
+  assert.deepEqual(r.analysis.operations.breaking, ['createOrder']);
   assert.equal(r.analysis.tools.find((x) => x.tool === 'related tests' && x.repo === 'api').via, 'static import scan');
   // Seed: before any code, the analyst names where the request lands; seeded operations pull in their spec.
   const seeded = analyzeImpact({ repos, seed: { version: 1, request: 'Add a field to getOrder', touched: [{ unit: 'web:src/checkout/**', why: 'shows the field' }], operations: ['getOrder'], newRepos: ['mobile'] }, systemMap: SYSTEM_MAP, depth: 'bug' });
@@ -282,10 +394,10 @@ test('analyzeImpact without tools, from a seed, and with nothing to analyse', (t
   assert.ok(missingRef.notes.some((n) => n.startsWith('web: main or feature not found')));
 });
 
-test('impact helpers: spec diff, unit overlap, related tests, oasdiff without a binary', (t) => {
+test('impact helpers: spec diff, unit overlap, related tests', (t) => {
   const root = scriptWorkspace(tmpProject(t));
   const changed = SPEC.replace('getOrder', 'getOrderById');
-  assert.deepEqual(specDiff(SPEC, changed, 'o.yaml'), { added: ['getOrderById'], removed: ['getOrder'], modified: [], isSpec: true });
+  assert.deepEqual(specDiff(SPEC, changed, 'o.yaml'), { added: ['getOrderById'], removed: ['getOrder'], modified: [], breaking: ['getOrder'], reasons: { getOrder: ['renamed to getOrderById'] }, isSpec: true });
   assert.deepEqual(specDiff(null, SPEC, 'o.yaml').added.length, 3);
   assert.equal(specDiff('a: 1', 'b: 2', 'x.yaml').isSpec, false);
   assert.ok(unitsOverlap('web:src/**', 'web:src/a.ts#f'));
@@ -298,10 +410,86 @@ test('impact helpers: spec diff, unit overlap, related tests, oasdiff without a 
   fakeBin(path.join(api, 'node_modules', '.bin'), 'jest');
   const failed = relatedTests(api, listFiles(api), ['src/orders/service.ts'], { run: () => ({ code: 1, stderr: 'boom' }) });
   assert.deepEqual([failed.method, failed.tests, failed.tool.status], ['static import scan', ['src/orders/service.test.ts'], 'failed']);
-  const saved = process.env.PATH;
-  process.env.PATH = '';
-  t.after(() => { process.env.PATH = saved; });
-  assert.equal(oasdiffBreaking(SPEC, changed).status, 'unavailable');
+});
+
+/** An OpenAPI 3 spec with a shared Order schema, parameters, a request body and responses. */
+const BREAK_SPEC = {
+  openapi: '3.0.3', info: { title: 'x', version: '1' },
+  components: {
+    parameters: { Expand: { name: 'expand', in: 'query', schema: { type: 'string' } } },
+    schemas: {
+      Money: { type: 'object', properties: { amount: { type: 'number' }, currency: { type: 'string' } } },
+      Order: { allOf: [{ type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, { properties: { total: { $ref: '#/components/schemas/Money' }, items: { type: 'array', items: { type: 'object', properties: { sku: { type: 'string' } } } } } }] },
+      NewOrder: { type: 'object', properties: { sku: { type: 'string' }, note: { type: 'string' } }, required: ['sku'] },
+    },
+  },
+  paths: {
+    '/orders/{id}': {
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+      get: { operationId: 'getOrder', parameters: [{ $ref: '#/components/parameters/Expand' }], responses: { 200: { description: 'ok', content: { 'application/json': { schema: { $ref: '#/components/schemas/Order' } } } }, 404: { description: 'no' } } },
+    },
+    '/orders': { post: { operationId: 'createOrder', requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/NewOrder' } } } }, responses: { 201: { description: 'created' } } } },
+    '/legacy': { get: { operationId: 'legacy', responses: { 200: { description: 'ok' } } } },
+  },
+};
+
+test('specDiff: breaking changes (removed, renamed, moved, params, request and response fields, types) and compatible ones', () => {
+  const diff = (mutate) => {
+    const after = structuredClone(BREAK_SPEC);
+    mutate(after);
+    return specDiff(JSON.stringify(BREAK_SPEC), JSON.stringify(after), 'openapi.json');
+  };
+  const S = (a) => a.components.schemas;
+  // Compatible: a new optional response field, a new optional parameter, a description, deprecation, a new 404 removed.
+  const ok = diff((a) => {
+    S(a).Money.properties.tax = { type: 'number' };
+    a.paths['/orders/{id}'].get.parameters.push({ name: 'fields', in: 'query', schema: { type: 'string' } });
+    a.paths['/orders/{id}'].get.description = 'Reads an order';
+    a.paths['/orders/{id}'].get.deprecated = true;
+    delete a.paths['/orders/{id}'].get.responses[404];
+    S(a).NewOrder.properties.extra = { type: 'string' };
+  });
+  assert.deepEqual([ok.modified, ok.breaking], [['getOrder'], []]);
+  // Breaking through a shared component: the operation text is unchanged, the $ref target is not.
+  const viaRef = diff((a) => { delete S(a).Money.properties.currency; S(a).Order.allOf[1].properties.items.items.properties.sku.type = 'integer'; });
+  assert.deepEqual(viaRef.reasons, { getOrder: ['response 200.total.currency removed', 'response 200.items[].sku: type string -> integer'] });
+  assert.deepEqual(viaRef.modified, ['getOrder']);
+  // Parameters: removed (a $ref one), newly required, added as required, type changed (path-level).
+  const params = diff((a) => {
+    const g = a.paths['/orders/{id}'];
+    g.get.parameters = [{ name: 'page', in: 'query', required: true, schema: { type: 'integer' } }];
+    g.parameters[0].schema.type = 'integer';
+    a.paths['/legacy'].get.parameters = [{ name: 'q', in: 'query', schema: { type: 'string' } }];
+  });
+  assert.deepEqual(params.reasons.getOrder, ['parameter path:id: type string -> integer', 'parameter query:expand removed', 'parameter query:page added as required']);
+  assert.equal(params.breaking.includes('legacy'), false);
+  const optionalToRequired = diff((a) => { a.components.parameters.Expand.required = true; });
+  assert.deepEqual(optionalToRequired.reasons, { getOrder: ['parameter query:expand newly required'] });
+  // Request body: newly required body, a newly required field, a removed field; additionalProperties keeps removed fields accepted.
+  const body = diff((a) => {
+    a.paths['/orders'].post.requestBody.required = true;
+    S(a).NewOrder.required = ['sku', 'qty'];
+    S(a).NewOrder.properties.qty = { type: 'integer' };
+    delete S(a).NewOrder.properties.note;
+  });
+  assert.deepEqual(body.reasons, { createOrder: ['request body newly required', 'request body.note removed', 'request body.qty newly required'] });
+  assert.deepEqual(diff((a) => { delete S(a).NewOrder.properties.note; S(a).NewOrder.additionalProperties = true; }).breaking, []);
+  // Responses: a removed success response, a changed top-level type; removed operation; moved operation.
+  const res = diff((a) => {
+    a.paths['/orders'].post.responses = { 200: { description: 'ok' } };
+    S(a).Order = { type: 'array', items: { type: 'string' } };
+    a.paths['/old-legacy'] = a.paths['/legacy'];
+    delete a.paths['/legacy'];
+  });
+  assert.deepEqual(res.reasons, { createOrder: ['response 201 removed'], getOrder: ['response 200: type object -> array'], legacy: ['moved from GET /legacy to GET /old-legacy'] });
+  const removed = diff((a) => { delete a.paths['/legacy']; });
+  assert.deepEqual([removed.removed, removed.reasons], [['legacy'], { legacy: ['operation removed'] }]);
+  // Swagger 2 style: body parameters carry the schema; a cyclic $ref does not loop.
+  const sw = { swagger: '2.0', info: { title: 'x', version: '1' }, definitions: { Self: { $ref: '#/definitions/Self' }, Node: { type: 'object', properties: { next: { $ref: '#/definitions/Node' }, self: { $ref: '#/definitions/Self' }, v: { type: 'string' } } } },
+    paths: { '/n': { post: { operationId: 'postNode', parameters: [{ name: 'body', in: 'body', schema: { $ref: '#/definitions/Node' } }], responses: { 200: { description: 'ok', schema: { $ref: '#/definitions/Node' } } } } } } };
+  const sw2 = structuredClone(sw);
+  sw2.definitions.Node.properties.v.type = 'integer';
+  assert.deepEqual(specDiff(JSON.stringify(sw), JSON.stringify(sw2), 's.json').reasons.postNode, ['parameter body:body.v: type string -> integer', 'response 200.v: type string -> integer']);
 });
 
 test('CLI: snapshot, facts, system-index, then a run analyses its impact with the script and checks the analyst kept it', (t) => {
@@ -364,7 +552,7 @@ test('CLI: snapshot, facts, system-index, then a run analyses its impact with th
   assert.match(b2a('impact', 'analyze', runId, '--base', 'main', '--head', 'feature', '--depth', 'huge').stderr, /--depth bug\|small\|large\|refactor/);
   const an = b2a('impact', 'analyze', runId, '--base', 'main', '--head', 'feature');
   assert.equal(an.code, 0, an.stderr);
-  assert.deepEqual([an.json.flowsAtRisk, an.json.repos], [['FLOW-001'], ['api', 'client']]); // getOrder only changed (no oasdiff here): web's call site is a dependent, not an edit
+  assert.deepEqual([an.json.flowsAtRisk, an.json.repos], [['FLOW-001'], ['api', 'client']]); // getOrder is only deprecated (not breaking): web's call site is a dependent, not an edit
   const report = json(path.join(runDir, 'artifacts', 'impact-report.json'));
   assert.equal(report.depth, 'small');
   assert.ok(fs.existsSync(path.join(runDir, 'artifacts', 'impact-analysis.json')));
