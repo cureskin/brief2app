@@ -26,6 +26,7 @@ import * as agentHealth from '../lib/agent-health.mjs';
 import { isUiFile } from '../lib/ui-files.mjs';
 import * as compliance from '../lib/compliance.mjs';
 import { writeRunBin } from '../lib/run-bin.mjs';
+import * as registry from '../lib/agents-registry.mjs';
 
 class UsageError extends Error {}
 
@@ -603,7 +604,7 @@ function healthOptions(dir, values, usage) {
   const withinHours = Number(values['within-hours']);
   if (!(staleMinutes > 0) || !(withinHours > 0)) throw new UsageError(usage);
   const session = values.session || readJsonIfExists(path.join(dir, 'lock'))?.session || process.env.B2A_SESSION;
-  return { projectRoot: projectRoot(), session, transcriptsDir: values.transcripts, cacheFile: artifactPath(dir, 'agents-health-state.json'), staleMinutes, withinHours };
+  return { projectRoot: projectRoot(), session, transcriptsDir: values.transcripts, cacheFile: artifactPath(dir, 'agents-health-state.json'), registryFile: registry.registryFile(dir), staleMinutes, withinHours };
 }
 
 commands['agents-health'] = async ([runId, ...rest]) => {
@@ -611,6 +612,31 @@ commands['agents-health'] = async ([runId, ...rest]) => {
   const usage = 'agents-health <runId> [--stale-minutes 30] [--within-hours 6] [--session <id>] [--transcripts <dir>]';
   const { values } = parseArgs({ args: rest, options: HEALTH_OPTIONS });
   out(agentHealth.checkSession(healthOptions(dir, values, usage)));
+};
+
+// ---- running-agents registry (runtime-neutral): who runs which task, for the delivery manager and agents-health
+
+commands.agents = async ([action, runId, ...rest]) => {
+  const usage = 'agents start <runId> <taskId> --agent-id <id> --role <role> [--lane <l>] [--phase <p>] [--worktree <dir>] | agents stop <runId> --agent-id <id> | agents list <runId>';
+  if (!['start', 'stop', 'list'].includes(action)) throw new UsageError(usage);
+  const { dir } = runCtx(runId);
+  const file = registry.registryFile(dir);
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
+    'agent-id': { type: 'string' }, role: { type: 'string' }, lane: { type: 'string' }, phase: { type: 'string' }, worktree: { type: 'string' },
+  } });
+  if (action === 'list') {
+    out(registry.readRegistry(file));
+    return;
+  }
+  if (!values['agent-id']) throw new UsageError(usage);
+  if (action === 'stop') {
+    out({ agentId: values['agent-id'], stopped: await registry.stopAgent(file, values['agent-id']) });
+    return;
+  }
+  const taskId = positionals[0];
+  if (!taskId || !values.role || positionals.length > 1) throw new UsageError(usage);
+  const entry = await registry.startAgent(file, { agentId: values['agent-id'], taskId, role: values.role, lane: values.lane, phase: values.phase, worktree: values.worktree });
+  out({ agentId: values['agent-id'], ...entry });
 };
 
 // ---- PR watcher (continuous delivery flow): read-only gh polling, no LLM
@@ -631,7 +657,7 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   if (!(intervalSec > 0) || !(maxMinutes > 0) || !Number.isInteger(maxFailures) || maxFailures < 1) throw new UsageError(usage);
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
   const hOpts = healthOptions(dir, values, usage);
-  const health = values['no-agents-health'] || !hOpts.session ? null : () => agentHealth.checkSession(hOpts);
+  const health = values['no-agents-health'] ? null : () => agentHealth.checkSession(hOpts);
   const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health });
   out(result);
   process.exitCode = code;
@@ -1005,7 +1031,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]   (which compliance domain agents review a PR, by the plan's routing rule)
   port <runId> <taskId> [--name api --name e2e] [--avoid 4200,4201] [--release]   (reserve dev/e2e server ports for a task, one per --name)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
-  agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)
+  agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells, registered agents of unknown liveness)
+  agents start <runId> <taskId> --agent-id <id> --role <r> [--lane --phase --worktree] | agents stop <runId> --agent-id <id> | agents list <runId>   (registry of running agents, agents-running.json)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
   improve target|precheck|save-local|prepare|open-pr
