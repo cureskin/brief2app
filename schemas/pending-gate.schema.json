@@ -6,6 +6,7 @@
   "properties": {
     "runId": { "type": "string" }, "gate": { "enum": ["G1", "G2", "G3", "G4", "G5", "BUDGET"] },
     "artifact": { "type": "string" }, "sha256": { "type": "string" }, "phase": { "type": "string" },
+    "scopeSha256": { "type": "string", "description": "Combined scope and plan approval (existing projects): the requirements.json digest shown with the plan at G2" },
     "createdAt": { "type": "string", "format": "date-time" }, "instructions": { "type": "string" }
   },
   "if": { "properties": { "gate": { "const": "G3" } } },

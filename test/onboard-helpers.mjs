@@ -1,8 +1,9 @@
 // Shared fixtures for the existing-project tests: git repos in a workspace, repo maps, a system map, an onboarded project.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { tmpProject, readFix, write } from './helpers.mjs';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { tmpProject, readFix, write, cli } from './helpers.mjs';
 import * as pp from '../lib/project-profile.mjs';
 import { writeJson } from '../lib/fsutil.mjs';
 
@@ -58,10 +59,67 @@ export function onboarded(t, { compliance = false } = {}) {
   const state = pp.createOnboarding(root, { project: 'shop', repos: ['api', 'web'], profileDir: dir });
   for (const r of ['api', 'web']) {
     writeJson(pp.repoMapFile(dir, r), repoMap(r));
-    pp.recordRepo(dir, root, r);
+    pp.recordRepo(dir, root, r, { snapshot: pp.takeSnapshot(root, 'shop', path.join(root, r), r) });
   }
   writeJson(path.join(dir, 'system-map.json'), systemMap());
   if (compliance) writeJson(path.join(dir, 'compliance-profile.json'), readFix('compliance-profile.json'));
   return { root, dir, state };
+}
+
+
+export const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+export const put = (f, obj) => write(f, `${JSON.stringify(obj, null, 2)}\n`);
+
+/** The identity the CLI records as approver when run in `cwd` (same rule as approverIdentity). */
+export function identityIn(cwd) {
+  const r = spawnSync('git', ['config', 'user.email'], { cwd, encoding: 'utf8' });
+  return (r.status === 0 && r.stdout.trim()) || process.env.USER || 'unknown';
+}
+
+/** Workspace with repos api and web and an org config naming project shop. */
+export function workspace(t, { approvers } = {}) {
+  const root = tmpProject(t);
+  mkRepo(root, 'api', { 'package.json': pkg({ test: 'jest' }), 'src/lib/money.ts': 'export const round = 1;\n', 'CLAUDE.md': '# api\n' });
+  mkRepo(root, 'web', { 'package.json': pkg({ build: 'vite' }) });
+  const who = approvers ?? [identityIn(root)];
+  write(path.join(root, '.brief2app', 'org-config.yaml'), `schemaVersion: 1\nprojects:\n  shop:\n    repos: [api, web]\n    approvers: ${JSON.stringify(who)}\n`);
+  return { root, b2a: (...a) => cli(root, a), P: path.join(root, '.brief2app', 'projects', 'shop') };
+}
+
+/** Steps 1-7 through the CLI, ending ready for G0. */
+export function onboardToGate({ root, b2a, P }) {
+  const init = b2a('onboard', 'init', '--project', 'shop');
+  assert.equal(init.code, 0, init.stderr);
+  assert.deepEqual([init.json.repos, init.json.missing, init.json.next], [['api', 'web'], [], 'read-repos']);
+  const step = (s, status = 'done') => { const r = b2a('onboard', 'step', 'shop', s, status); assert.equal(r.code, 0, r.stderr); return r.json; };
+  step('read-repos', 'running');
+  const snap = b2a('onboard', 'snapshot', 'shop');
+  assert.equal(snap.code, 0, snap.stderr);
+  assert.deepEqual(Object.values(snap.json.snapshots).map((x) => x.mode), ['checkout', 'checkout']);
+  for (const r of ['api', 'web']) {
+    put(path.join(P, `repo-map-${r}.json`), repoMap(r));
+    const rec = b2a('onboard', 'record-repo', 'shop', r);
+    assert.equal(rec.code, 0, rec.stderr);
+    assert.match(rec.json.recorded.commit, /^[a-f0-9]{40}$/);
+  }
+  step('read-repos');
+  put(path.join(P, 'system-map.json'), systemMap());
+  assert.equal(b2a('onboard', 'check', 'shop').json.valid, true);
+  step('system-map');
+  put(path.join(P, 'adr-001.json'), { id: 'ADR-001', title: 'Sessions in Redis', status: 'accepted', source: 'recorded-from-code', context: 'Recorded from existing code: api/src/auth', decision: 'Redis sessions', consequences: 'none' });
+  step('decisions');
+  assert.match(b2a('onboard', 'compliance', 'shop').json.note, /no compliance frameworks/);
+  step('compliance', 'skipped');
+  const agents = b2a('onboard', 'agents', 'shop');
+  assert.equal(agents.code, 0, agents.stderr);
+  assert.deepEqual(agents.json.agents, ['api-developer', 'web-developer']);
+  assert.ok(fs.existsSync(path.join(root, '.claude', 'agents', 'api-developer.md')));
+  step('agents');
+  step('smoke');
+  const noSmoke = b2a('onboard', 'gate', 'shop');
+  assert.equal(noSmoke.code, 1);
+  assert.match(noSmoke.json.errors.join('\n'), /no smoke result for api/);
+  assert.equal(b2a('onboard', 'smoke', 'shop', 'api', '--status', 'passed').code, 0);
+  assert.equal(b2a('onboard', 'smoke', 'shop', 'web', '--status', 'failed', '--detail', 'push denied').code, 0);
 }
 

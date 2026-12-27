@@ -155,6 +155,11 @@ commands['init-run'] = async (argv) => {
         if (fs.existsSync(cp)) {
           fs.copyFileSync(cp, artifactPath(run.dir, 'compliance-profile.json'));
           st.recordArtifact(run.dir, 'compliance-profile', 'artifacts/compliance-profile.json', { dependsOn: ['brief', 'effective-config'] });
+          existing.complianceProfile = 'copied from the project profile';
+        } else {
+          // Onboarding had no frameworks, so it wrote no compliance profile: a framework added since (org config
+          // or the brief's extraFrameworks) needs the app facts collected with the questionnaire first.
+          existing.complianceProfile = 'none in the project profile: when the compliance step runs, collect the app facts with the questionnaire';
         }
       }
       st.acquireLock(run.dir, { session: st.sessionId(values.session) });
@@ -168,7 +173,7 @@ commands['init-run'] = async (argv) => {
   });
   logEvent(path.join(dir, 'logs'), { runId, stage: 'intake', role: 'orchestrator', event: 'run-created', sources: effective.sources.map((s) => s.layer) });
   out({ runId, runDir: dir, conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? [])], next: st.nextStep(st.loadState(dir), order(dir)),
-    ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved } : {}) });
+    ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved, complianceProfile: existing.complianceProfile } : {}) });
 };
 
 /** init-run --project: the approved, current profile, or an error with the reasons and how to refresh it. */
@@ -179,6 +184,10 @@ function existingProfile(root, values, config) {
   const profileDir = pp.profileDirFor(root, project, { explicit: values['profile-dir'] || onboardingDir, config });
   const warnings = values.fetch ? fetchRepos(root, profileDir) : [];
   const status = pp.profileStatus(profileDir, { workspace: root, expectedRepos: config.projects?.[project]?.repos ?? [] });
+  // A profile folder of another project (projects can share repos) is never accepted under this project's name.
+  if (status.project && status.project !== project) {
+    throw new Error(`project ${project}: the profile in ${profileDir} is the approved profile of project ${status.project}, not ${project}; pass the profile folder of ${project} (--profile-dir) or onboard it first`);
+  }
   if (!status.current) {
     throw new Error(`project ${project}: the project profile is not approved and current, so brief2app cannot run in existing-project mode:\n  - ${status.reasons.join('\n  - ')}\n`
       + `Refresh it with /brief2app:onboard ${project} --refresh (re-reads only the stale or new repos, then G0), or onboard it first.`);
@@ -192,6 +201,9 @@ commands.resume = async (argv) => {
   const { runId, dir } = runCtx(positionals[0]);
   st.acquireLock(dir, { session: st.sessionId(values.session), forceUnlock: values['force-unlock'] });
   st.setActiveRun(root, runId);
+  // Existing projects: agents read the live profile, so it must still be the approved one; a newly approved
+  // revision replaces the run's manifest copy, which invalidates the impact report and everything after it.
+  const profileUpdated = st.loadState(dir).mode === 'existing' ? syncProfile(dir, st.loadState(dir)) : false;
   const state = st.loadState(dir);
   const changed = st.changedArtifacts(dir, state);
   const reset = [];
@@ -221,8 +233,28 @@ commands.resume = async (argv) => {
   }
   if (state.status === 'rejected') state.status = 'running';
   st.saveState(dir, state);
-  out({ runId, status: state.status, changedArtifacts: changed, resetSteps: reset, next: st.nextStep(st.loadState(dir), order(dir)) });
+  out({ runId, status: state.status, changedArtifacts: changed, resetSteps: reset, ...(profileUpdated ? { profileUpdated: true } : {}), next: st.nextStep(st.loadState(dir), order(dir)) });
 };
+
+/**
+ * Existing-project resume: the live profile must be intact as approved (G0 approved, files as listed, no unlisted
+ * file or link) and belong to the run's project. When G0 approved a new revision since the run copied the manifest,
+ * copy it in (resume then treats project-profile as changed). Returns true when the manifest was replaced.
+ */
+function syncProfile(dir, state) {
+  const integrity = pp.profileIntegrity(state.profileDir);
+  const reasons = [...integrity.reasons];
+  if (integrity.project && integrity.project !== state.project) reasons.push(`the profile in ${state.profileDir} belongs to project ${integrity.project}, not ${state.project}`);
+  if (reasons.length) {
+    throw new Error(`run ${state.runId ?? path.basename(dir)}: the project profile is no longer the approved one, so the run cannot resume:\n  - ${reasons.join('\n  - ')}\n`
+      + `Present and approve the profile again (/brief2app:onboard ${state.project} --refresh, or onboard gate/approve), then resume.`);
+  }
+  const live = path.join(state.profileDir, pp.MANIFEST);
+  const copy = artifactPath(dir, 'project-profile.json');
+  if (fs.existsSync(copy) && fs.readFileSync(copy, 'utf8') === fs.readFileSync(live, 'utf8')) return false;
+  fs.copyFileSync(live, copy);
+  return true;
+}
 
 commands.next = async ([runId]) => {
   const { dir, state } = runCtx(runId);
@@ -246,6 +278,10 @@ commands.step = async ([runId, step, status, ...rest]) => {
   }
   if (status === 'running' && step.startsWith('build:') && !ap.isApproved(dir, 'G2')) throw new Error('G2 is not approved: no code may be written');
   if (status === 'done' && step === 'triage' && !st.loadState(dir).requestSize) throw new Error('Cannot mark triage done: set the request size first (request-size <runId> bug|small|large|refactor)');
+  if (['done', 'skipped'].includes(status) && step === 'compliance-review') {
+    const missing = compliance.missingArchitectureFindings(dir);
+    if (missing.length) throw new Error(`Cannot mark compliance-review ${status}: run ${missing.join(', ')} in architecture mode first (G2 requires review-findings-<agent>-architecture.json from each)`);
+  }
   if (status === 'done' && step === 'impact' && !impactOf(dir)) throw new Error('Cannot mark impact done: artifacts/impact-report.json is missing (the impact-analyst writes it; then run impact check)');
   if (status === 'running' && /^(build|demo):/.test(step)) {
     const s = st.loadState(dir);
@@ -480,7 +516,9 @@ commands.gate = async ([runId, gate, ...rest]) => {
   if (!approved) {
     st.heartbeat(dir, { session: callerSession(values.session), requireSession: true }); // a stale or anonymous caller may not change gate state of a locked run
     const instructions = `Review ${artifact}${gate === 'G2' ? ' (and artifacts/plan.md)' : ''}, then run: node ${path.join(PLUGIN_ROOT, 'bin', 'brief2app.mjs')} approve ${runId} --gate ${gate}${values.phase ? ` --phase ${values.phase}` : ''} [--decision approve|approve_with_changes|reject] [--comment "..."]; then resume with /brief2app:build --resume ${runId}`;
-    const pending = assertValid('pending-gate.schema.json', { runId, gate, artifact, sha256, ...(values.phase ? { phase: values.phase } : {}), createdAt: new Date().toISOString(), instructions });
+    // A combined scope and plan approval shows the requirements too: bind the decision to both digests.
+    const scopeSha256 = gate === 'G2' && st.combinedScope(state) ? sha256File(artifactPath(dir, 'requirements.json')) : undefined;
+    const pending = assertValid('pending-gate.schema.json', { runId, gate, artifact, sha256, ...(scopeSha256 ? { scopeSha256 } : {}), ...(values.phase ? { phase: values.phase } : {}), createdAt: new Date().toISOString(), instructions });
     writeJson(path.join(dir, 'pending-gate.json'), pending);
     state.status = 'awaiting_approval';
     st.saveState(dir, state);
@@ -495,7 +533,7 @@ commands.approve = async ([runId, ...rest]) => {
   const { dir, state } = runCtx(runId);
   const { values } = parseArgs({ args: rest, options: {
     gate: { type: 'string' }, phase: { type: 'string' }, decision: { type: 'string', default: 'approve' },
-    comment: { type: 'string' }, data: { type: 'string' }, sha256: { type: 'string' },
+    comment: { type: 'string' }, data: { type: 'string' }, sha256: { type: 'string' }, 'scope-sha256': { type: 'string' },
   } });
   if (!values.gate) throw new UsageError('approve <runId> --gate G1..G5');
   if (!ap.GATES[values.gate]) throw new UsageError(`unknown gate ${values.gate}`);
@@ -510,8 +548,13 @@ commands.approve = async ([runId, ...rest]) => {
   const pending = readJsonIfExists(path.join(dir, 'pending-gate.json'));
   const shown = values.sha256 ?? (pending?.gate === values.gate && pending.phase === values.phase ? pending.sha256 : undefined);
   // Combined scope and plan approval (existing project, not large): the same decision covers G1's requirements.
+  // Both digests the gate showed are checked before anything is appended, so a refused approval leaves no G1.
   if (values.gate === 'G2' && values.decision !== 'reject' && st.combinedScope(state)) {
-    ap.recordDecision(dir, { gate: 'G1', decision: values.decision, comments: `combined scope and plan approval at G2 (request size ${state.requestSize})${values.comment ? `: ${values.comment}` : ''}`, data: { combinedWith: 'G2' } });
+    const shownScope = values['scope-sha256'] ?? (pending?.gate === 'G2' ? pending.scopeSha256 : undefined);
+    if (shown && !shownScope) throw new Error('the combined G2 approval also covers requirements.json, but no requirements digest was shown: run the G2 gate again (or pass --scope-sha256)');
+    if (shown && sha256File(artifactPath(dir, 'plan.json')) !== shown) throw new Error('artifacts/plan.json changed since the G2 gate was presented; run the gate again to review the new revision');
+    if (shownScope && sha256File(artifactPath(dir, 'requirements.json')) !== shownScope) throw new Error('artifacts/requirements.json changed since the combined G2 gate was presented; run the gate again to review the new scope');
+    ap.recordDecision(dir, { gate: 'G1', decision: values.decision, comments: `combined scope and plan approval at G2 (request size ${state.requestSize})${values.comment ? `: ${values.comment}` : ''}`, data: { combinedWith: 'G2' }, expectedSha256: shownScope });
   }
   const rec = ap.recordDecision(dir, { gate: values.gate, phase: values.phase, phases: phaseIds(dir), decision: values.decision, comments: values.comment, data, expectedSha256: shown });
   fs.rmSync(path.join(dir, 'pending-gate.json'), { force: true });
@@ -684,6 +727,19 @@ commands['human-prs'] = async ([runId]) => {
 
 // ---- onboarding an existing project (/brief2app:onboard): steps, profile checks, G0
 
+/** Facts of one repo (onboard facts), next to the onboarding state: regenerable, so not part of the profile. */
+const factsFile = (root, project, repo) => path.join(pp.onboardingDir(root, project), 'facts', `${repo}.json`);
+
+/** Fetch one repo's origin (best effort) before a snapshot, so the default branch is the remote one. */
+function fetchDefault(repoDir, name) {
+  try {
+    execFileSync('git', ['-C', repoDir, 'fetch', '--quiet', 'origin'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    return [];
+  } catch (err) {
+    return [`fetch ${name}: ${String(err.stderr || err.message).trim().split('\n')[0]}`];
+  }
+}
+
 const onboardEffective = (root, project) => readJsonIfExists(path.join(pp.onboardingDir(root, project), 'effective-config.json'));
 
 /** Errors that keep G0 from being presented or approved. */
@@ -692,7 +748,9 @@ function onboardGateErrors(state, config) {
   if (state.missing.length) errs.push(`missing repos: ${state.missing.join(', ')} (clone them side by side in the workspace, then "onboard init --project ${state.project} --recheck")`);
   for (const s of pp.ONBOARD_STEPS.slice(0, -1)) if (!['done', 'skipped'].includes(state.steps[s]?.status)) errs.push(`step ${s} is ${state.steps[s]?.status ?? 'pending'}`);
   errs.push(...pp.checkProfileFiles(state.profileDir, { repos: state.repos, config }));
-  if (state.steps.smoke?.status === 'done') {
+  // The smoke task is attempted per repo even when it fails (a failure does not block G0); it is never skipped.
+  if (state.steps.smoke?.status === 'skipped') errs.push(`step smoke was skipped: attempt the smoke task per repo and record each result ("onboard smoke ${state.project} <repo> --status passed|failed")`);
+  if (['done', 'skipped'].includes(state.steps.smoke?.status)) {
     for (const r of state.refresh?.length ? state.refresh : state.repos) if (!state.smoke?.[r]) errs.push(`no smoke result for ${r} ("onboard smoke ${state.project} ${r} --status passed|failed")`);
   }
   return errs;
@@ -713,18 +771,29 @@ commands.onboard = async ([action, ...rest]) => {
     restart: { type: 'boolean', default: false }, refresh: { type: 'boolean', default: false }, recheck: { type: 'boolean', default: false }, fetch: { type: 'boolean', default: false },
     error: { type: 'string' }, status: { type: 'string' }, detail: { type: 'string' }, decision: { type: 'string', default: 'approve' }, comment: { type: 'string' },
     steps: { type: 'string' }, sha256: { type: 'string' }, new: { type: 'boolean', default: false },
+    step: { type: 'string' }, remove: { type: 'boolean', default: false }, dir: { type: 'string' }, npx: { type: 'boolean', default: false },
   } });
   const split = (s) => (s || '').split(',').map((x) => x.trim()).filter(Boolean);
 
   if (action === 'init') {
     const project = pp.assertProjectName(values.project);
-    const effective = await resolveConfig({ projectRoot: root, flag: values['org-config'], userConfigPath: values['user-org-config'] });
+    const exists = fs.existsSync(pp.onboardingStatePath(root, project));
+    // --recheck and --refresh continue with the org config sources onboarding started with, unless replaced:
+    // re-resolving without them could drop the approver list and the compliance frameworks.
+    const saved = (values.recheck || values.refresh) && exists ? pp.loadOnboarding(root, project).configSources ?? {} : {};
+    const sources = { orgConfig: values['org-config'] ?? saved.orgConfig, userOrgConfig: values['user-org-config'] ?? saved.userOrgConfig };
+    const effective = await resolveConfig({ projectRoot: root, flag: sources.orgConfig, userConfigPath: sources.userOrgConfig });
     assertValid('effective-config.schema.json', effective, 'effective-config');
     const config = effective.config;
-    const exists = fs.existsSync(pp.onboardingStatePath(root, project));
+    const keepSources = (st0) => {
+      const cs = Object.fromEntries(Object.entries(sources).filter(([, v]) => v));
+      if (Object.keys(cs).length) st0.configSources = cs;
+      else delete st0.configSources;
+      return pp.saveOnboarding(root, st0);
+    };
     let state;
     if (values.recheck) {
-      state = pp.recheckRepos(root, pp.loadOnboarding(root, project));
+      state = keepSources(pp.recheckRepos(root, pp.loadOnboarding(root, project)));
     } else if (values.refresh) {
       const profileDir = exists ? pp.loadOnboarding(root, project).profileDir : pp.profileDirFor(root, project, { explicit: values['profile-dir'], config });
       const warnings = values.fetch ? fetchRepos(root, profileDir) : [];
@@ -742,13 +811,14 @@ commands.onboard = async ([action, ...rest]) => {
         state.status = 'running';
         state = pp.saveOnboarding(root, state);
       }
+      state = keepSources(state);
       writeJson(path.join(pp.onboardingDir(root, project), 'effective-config.json'), effective);
       out({ project, profileDir, refresh: state.refresh ?? [], reasons: status.reasons, warnings, next: pp.nextStep(state) });
       return;
     } else {
       const repos = split(values.repos);
       const profileDir = pp.profileDirFor(root, project, { explicit: values['profile-dir'], config });
-      state = pp.createOnboarding(root, { project, repos: repos.length ? repos : config.projects?.[project]?.repos ?? [], profileDir, force: values.restart });
+      state = keepSources(pp.createOnboarding(root, { project, repos: repos.length ? repos : config.projects?.[project]?.repos ?? [], profileDir, force: values.restart }));
     }
     writeJson(path.join(pp.onboardingDir(root, project), 'effective-config.json'), effective);
     out({ project, profileDir: state.profileDir, repos: state.repos, missing: state.missing, approvers: config.projects?.[project]?.approvers ?? [],
@@ -799,15 +869,36 @@ commands.onboard = async ([action, ...rest]) => {
     const name = pp.stepName(step);
     if (name === 'gate:G0' && status === 'done' && !(ap.explain(dir, 'G0').record?.decision === 'approve')) throw new Error('Cannot mark gate:G0 done: record the decision with "onboard approve"');
     if (name === 'repos' && status === 'done' && state.missing.length) throw new Error(`Cannot mark repos done: missing ${state.missing.join(', ')}`);
+    if (name === 'smoke' && status === 'skipped') throw new Error('Cannot skip smoke: attempt it per repo and record each result with "onboard smoke" (a failed result does not block G0)');
     const s = pp.updateStep(root, project, name, status, { error: values.error });
     out({ project, step: name, status, next: pp.nextStep(s) });
+  } else if (action === 'snapshot') {
+    // Pin what the readers inspect: each repo's default-branch commit, in its clean checkout or a detached worktree.
+    if (values.remove) {
+      const removed = pp.removeSnapshots(state);
+      pp.saveOnboarding(root, state);
+      out({ project, removed });
+      return;
+    }
+    const repos = positionals.length > 1 ? positionals.slice(1) : (state.refresh?.length ? state.refresh : state.repos);
+    for (const r of repos) if (!state.repos.includes(r)) throw new UsageError(`repo must be one of: ${state.repos.join(', ')}`);
+    const warnings = values.fetch ? repos.flatMap((r) => fetchDefault(path.join(state.workspace, r), r)) : [];
+    state.snapshots ??= {};
+    for (const r of repos) {
+      const branch = readJsonIfExists(pp.repoMapFile(dir, r))?.defaultBranch;
+      state.snapshots[r] = pp.takeSnapshot(root, project, path.join(state.workspace, r), r, { branch });
+    }
+    pp.saveOnboarding(root, state);
+    out({ project, snapshots: Object.fromEntries(repos.map((r) => [r, state.snapshots[r]])), warnings });
   } else if (action === 'record-repo') {
     const repo = positionals[1];
     if (!state.repos.includes(repo)) throw new UsageError(`repo must be one of: ${state.repos.join(', ')}`);
-    out({ project, repo, file: pp.repoMapFile(dir, repo), recorded: pp.recordRepo(dir, state.workspace, repo) });
+    const facts = readJsonIfExists(factsFile(root, project, repo));
+    out({ project, repo, file: pp.repoMapFile(dir, repo), recorded: pp.recordRepo(dir, state.workspace, repo, { snapshot: state.snapshots?.[repo], facts }) });
   } else if (action === 'check') {
-    const errors = pp.checkProfileFiles(dir, { repos: state.repos, config });
-    out({ valid: !errors.length, errors, files: pp.profileFiles(dir) });
+    // --step <name>: only what exists by the end of that step (for example system-map before compliance).
+    const errors = pp.checkProfileFiles(dir, { repos: state.repos, config, upTo: values.step });
+    out({ valid: !errors.length, errors, files: pp.profileFiles(dir), ...(values.step ? { upTo: pp.stepName(values.step) } : {}) });
     if (errors.length) process.exitCode = 1;
   } else if (action === 'compliance') {
     const file = path.join(dir, 'compliance-profile.json');

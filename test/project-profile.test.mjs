@@ -80,11 +80,52 @@ test('resolveRef, watched digests and recordRepo: origin first, then the branch,
   writeJson(pp.repoMapFile(profile, 'api'), { ...repoMap('api'), repo: 'web' });
   assert.throws(() => pp.recordRepo(profile, root, 'api'), /"repo" is web, expected api/);
   writeJson(pp.repoMapFile(profile, 'api'), repoMap('api'));
-  const rec = pp.recordRepo(profile, root, 'api', { now: new Date('2026-12-26T00:00:00Z') });
-  // origin/main still points at the first commit: the remote's default branch is what the map records.
+  assert.throws(() => pp.recordRepo(profile, root, 'api'), /no snapshot of api: run "onboard snapshot/);
+  // The checkout is at c3 (a feature commit), but origin/main is still the first commit: the readers get a
+  // detached worktree of origin/main, and the user's checkout is left alone.
+  const snap = pp.takeSnapshot(root, 'shop', dir, 'api', { now: new Date('2026-12-26T00:00:00Z') });
+  assert.deepEqual([snap.mode, snap.commit, snap.ref, snap.branch], ['worktree', head, 'origin/main', 'main']);
+  assert.equal(snap.path, pp.snapshotDir(root, 'shop', 'api'));
+  assert.equal(git(snap.path, 'rev-parse', 'HEAD'), head);
+  assert.equal(git(dir, 'rev-parse', 'HEAD'), c3);
+  assert.deepEqual(pp.takeSnapshot(root, 'shop', dir, 'api').path, snap.path); // reused while still at the commit
+  assert.throws(() => pp.recordRepo(profile, root, 'api', { snapshot: { ...snap, branch: 'develop' } }), /defaultBranch is main, but the snapshot read was of develop/);
+  assert.throws(() => pp.recordRepo(profile, root, 'api', { snapshot: snap, facts: { commit: c3 } }), /facts of api are from .*run "onboard facts" again/);
+  const rec = pp.recordRepo(profile, root, 'api', { snapshot: snap, facts: { commit: head }, now: new Date('2026-12-26T00:00:00Z') });
+  // The recorded commit is the snapshot's: what the readers inspected, not the branch resolved again.
   assert.deepEqual([rec.commit, rec.ref, rec.recordedAt], [head, 'origin/main', '2026-12-26T00:00:00.000Z']);
   assert.equal(readJson(pp.repoMapFile(profile, 'api')).recorded.commit, head);
+  // A snapshot edited by a reader, or moved, is no longer provable.
+  write(path.join(snap.path, 'package.json'), '{}');
+  assert.throws(() => pp.recordRepo(profile, root, 'api', { snapshot: snap }), /has local changes/);
+  git(snap.path, 'checkout', '-q', '--', 'package.json');
+  git(snap.path, 'checkout', '-q', '--detach', c2);
+  assert.throws(() => pp.recordRepo(profile, root, 'api', { snapshot: snap }), /moved from/);
+  // A moved snapshot is replaced by a fresh worktree at the pinned commit; remove deletes it.
+  const again = pp.takeSnapshot(root, 'shop', dir, 'api');
+  assert.equal(git(again.path, 'rev-parse', 'HEAD'), head);
+  const state = { workspace: root, snapshots: { api: again } };
+  assert.deepEqual(pp.removeSnapshots(state), [again.path]);
+  assert.equal(fs.existsSync(again.path), false);
+  assert.equal(state.snapshots, undefined);
+  assert.throws(() => pp.verifySnapshot(again), /is gone/);
+  // A clean checkout at the default branch's commit is read in place.
+  git(dir, 'update-ref', 'refs/remotes/origin/main', c3);
+  assert.equal(pp.takeSnapshot(root, 'shop', dir, 'api').mode, 'checkout');
   assert.notEqual(c3, head);
+});
+
+test('detectDefaultBranch: origin/HEAD, else main, else master, else the current branch', (t) => {
+  const root = tmpProject(t);
+  const dir = mkRepo(root, 'r', { a: '1' });
+  assert.equal(pp.detectDefaultBranch(dir), 'main');
+  git(dir, 'branch', '-m', 'main', 'master');
+  assert.equal(pp.detectDefaultBranch(dir), 'master');
+  git(dir, 'branch', '-m', 'master', 'trunk');
+  assert.equal(pp.detectDefaultBranch(dir), 'trunk');
+  git(dir, 'update-ref', 'refs/remotes/origin/develop', git(dir, 'rev-parse', 'HEAD'));
+  git(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop');
+  assert.equal(pp.detectDefaultBranch(dir), 'develop');
 });
 
 test('profile files and checks: repo maps, system map, ADRs, compliance profile, project config', (t) => {

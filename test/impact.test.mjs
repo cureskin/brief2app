@@ -73,13 +73,41 @@ test('outsideImpact: touched units, mayChange dependents and predictedFiles are 
   assert.deepEqual(impact.outsideImpact(r, 'web', ['src/checkout/a/b.tsx', 'src/home.tsx']), ['src/home.tsx']);
 });
 
-test('regressionErrors: every flow at risk needs a requirement with origin impact:<FLOW-ID>', () => {
+test('regressionErrors: every flow at risk needs a must requirement with origin impact:<FLOW-ID>', () => {
   const r = report();
-  const reqs = { requirements: [{ id: 'NFR-001', origin: 'impact:FLOW-001' }, { id: 'FR-001', origin: 'brief' }] };
-  assert.deepEqual(impact.regressionErrors(r, reqs), ['flow at risk FLOW-002 (Order history) has no regression check: add a requirement with origin impact:FLOW-002']);
+  const reqs = { requirements: [{ id: 'NFR-001', priority: 'must', origin: 'impact:FLOW-001' }, { id: 'FR-001', priority: 'must', origin: 'brief' }] };
+  assert.deepEqual(impact.regressionErrors(r, reqs), ['flow at risk FLOW-002 (Order history) has no regression check: add a must requirement with origin impact:FLOW-002']);
   reqs.requirements[0].origin = 'impact:FLOW-001, FLOW-002';
   assert.deepEqual(impact.regressionErrors(r, reqs), []);
   assert.equal(impact.regressionErrors(r, null).length, 2);
+});
+
+test('regressionErrors: an excluded (wont) or optional regression requirement is no coverage', () => {
+  const r = report();
+  for (const priority of ['wont', 'could', 'should']) {
+    const reqs = { requirements: [{ id: 'NFR-001', priority, origin: 'impact:FLOW-001,FLOW-002' }] };
+    assert.deepEqual(impact.regressionErrors(r, reqs).map((e) => e.split(' ')[3]), ['FLOW-001', 'FLOW-002'], priority);
+  }
+});
+
+test('roleCollisions and taskRepo: repos mapping to one agent name are reported; the title decides if they meet', () => {
+  assert.deepEqual(impact.roleCollisions(['api', 'web']), []);
+  assert.deepEqual(impact.roleCollisions(['web-ui', 'web_ui', 'api', 'Web.UI']), ['repos web-ui, web_ui, Web.UI would share the agent name web-ui-developer: rename one repo folder (agent names are kebab-case)']);
+  const names = ['web-ui', 'web_ui'];
+  assert.equal(impact.taskRepo(task('T1', 'web_ui: x', 'web-ui-developer'), names), 'web_ui');
+  assert.equal(impact.taskRepo(task('T1', 'other: x', 'web-ui-developer'), names), null);
+  assert.equal(impact.taskRepo(task('T1', 'x', 'web-ui-developer'), ['web-ui', 'api']), 'web-ui');
+});
+
+test('checkReport: a repo with a mayChange dependent or a predicted file must be under repos', () => {
+  const r = report();
+  r.repos = r.repos.filter((x) => x.name !== 'web');
+  r.dependents.push({ unit: 'web:src/x.ts', of: r.touched[0].unit, via: 'code', level: 'direct', mayChange: true });
+  r.predictedFiles = [...(r.predictedFiles ?? []), 'web:README.md'];
+  assert.ok(impact.checkReport(r, { repos: REPOS }).includes('repos: web has dependents marked mayChange or predicted files but is not listed under repos'));
+  r.dependents = r.dependents.filter((d) => d.unit.startsWith('api:') || !d.mayChange);
+  r.predictedFiles = r.predictedFiles.filter((u) => !u.startsWith('web:'));
+  assert.ok(!impact.checkReport(r, { repos: REPOS }).some((e) => e.includes('mayChange')));
 });
 
 const plan = (tasks) => ({ phases: [{ id: 'P1', tasks }] });

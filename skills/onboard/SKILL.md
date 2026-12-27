@@ -31,10 +31,10 @@ Arguments: `$ARGUMENTS`
 
 Repeat until `next` is `null` or the human stops:
 
-1. `B2A onboard next <name>` → `next`.
+1. `B2A onboard next <name>` → `next`. When it is `gate:G0`, follow **G0** below instead of steps 2-4.
 2. `B2A onboard step <name> <step> running`.
 3. Do the step as `reference/steps.md` describes.
-4. On success `B2A onboard step <name> <step> done` (or `skipped` where the reference allows it); on failure `B2A onboard step <name> <step> failed --error "<short reason>"`, tell the human and stop.
+4. On success `B2A onboard step <name> <step> done` (or `skipped` where the reference allows it; `smoke` is never skipped); on failure `B2A onboard step <name> <step> failed --error "<short reason>"`, tell the human and stop.
 
 Steps: `repos` (done by `init`), `read-repos`, `system-map`, `decisions`, `compliance`, `agents`, `smoke`, `gate:G0`.
 
@@ -42,7 +42,11 @@ Steps: `repos` (done by `init`), `read-repos`, `system-map`, `decisions`, `compl
 
 1. `B2A onboard gate <name>`. If `ready: false`, show `errors`, re-run the responsible step, stop if you cannot fix it.
 2. Present as `reference/steps.md` (G0) says and ask *Approve / Approve with changes / Reject* with `AskUserQuestion`. Only the approvers the org config lists for the project (`approvers` in the output; none listed: anyone) may decide; the CLI checks `git config user.email`.
-3. `B2A onboard approve <name> --decision <approve|approve_with_changes|reject> [--steps <steps to re-run>] [--comment "..."]`. *Approve with changes* names the steps to re-run (for example `read-repos,system-map`): only those run again, then G0 is presented again. Without `AskUserQuestion`, print the gate's `instructions` and end the session.
+3. `B2A onboard approve <name> --decision <approve|approve_with_changes|reject> [--steps <steps to re-run>] [--comment "..."]`. Without `AskUserQuestion`, print the gate's `instructions` and end the session.
+4. Act on the decision; never run `onboard step <name> gate:G0 ...` yourself (the CLI owns that step):
+   - *Approve*: the CLI has marked `gate:G0` done and `next` is `null`: go to **Finish**.
+   - *Approve with changes*: the CLI reset the named steps (for example `read-repos,system-map`) and `gate:G0` to pending. Continue the main loop from the returned `next`: only those steps run again, then G0 is presented again.
+   - *Reject*: stop and tell the human; the onboarding state is `rejected` until they start a refresh or `--restart`.
 
 Editing any profile file after G0 invalidates the approval (SHA-256 manifest); `init-run --project` then refuses until G0 is approved again.
 

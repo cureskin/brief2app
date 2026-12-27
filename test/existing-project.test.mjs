@@ -4,68 +4,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { tmpProject, cli, FIX, readFix, write } from './helpers.mjs';
-import { git, mkRepo, commit, pkg, repoMap, systemMap } from './onboard-helpers.mjs';
+import { git, mkRepo, commit, pkg, systemMap, json, put, identityIn, workspace, onboardToGate } from './onboard-helpers.mjs';
 import * as st from '../lib/state.mjs';
 import * as ap from '../lib/approvals.mjs';
 import { checkPlan as checkCompliancePlan } from '../lib/compliance.mjs';
 import { renderPlan } from '../lib/plan.mjs';
 import { validate } from '../lib/validate.mjs';
 import { readJsonl } from '../lib/fsutil.mjs';
-
-const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
-const put = (f, obj) => write(f, `${JSON.stringify(obj, null, 2)}\n`);
-
-/** The identity the CLI records as approver when run in `cwd` (same rule as approverIdentity). */
-function identityIn(cwd) {
-  const r = spawnSync('git', ['config', 'user.email'], { cwd, encoding: 'utf8' });
-  return (r.status === 0 && r.stdout.trim()) || process.env.USER || 'unknown';
-}
-
-/** Workspace with repos api and web and an org config naming project shop. */
-function workspace(t, { approvers } = {}) {
-  const root = tmpProject(t);
-  mkRepo(root, 'api', { 'package.json': pkg({ test: 'jest' }), 'src/lib/money.ts': 'export const round = 1;\n', 'CLAUDE.md': '# api\n' });
-  mkRepo(root, 'web', { 'package.json': pkg({ build: 'vite' }) });
-  const who = approvers ?? [identityIn(root)];
-  write(path.join(root, '.brief2app', 'org-config.yaml'), `schemaVersion: 1\nprojects:\n  shop:\n    repos: [api, web]\n    approvers: ${JSON.stringify(who)}\n`);
-  return { root, b2a: (...a) => cli(root, a), P: path.join(root, '.brief2app', 'projects', 'shop') };
-}
-
-/** Steps 1-7 through the CLI, ending ready for G0. */
-function onboardToGate({ root, b2a, P }) {
-  const init = b2a('onboard', 'init', '--project', 'shop');
-  assert.equal(init.code, 0, init.stderr);
-  assert.deepEqual([init.json.repos, init.json.missing, init.json.next], [['api', 'web'], [], 'read-repos']);
-  const step = (s, status = 'done') => { const r = b2a('onboard', 'step', 'shop', s, status); assert.equal(r.code, 0, r.stderr); return r.json; };
-  step('read-repos', 'running');
-  for (const r of ['api', 'web']) {
-    put(path.join(P, `repo-map-${r}.json`), repoMap(r));
-    const rec = b2a('onboard', 'record-repo', 'shop', r);
-    assert.equal(rec.code, 0, rec.stderr);
-    assert.match(rec.json.recorded.commit, /^[a-f0-9]{40}$/);
-  }
-  step('read-repos');
-  put(path.join(P, 'system-map.json'), systemMap());
-  assert.equal(b2a('onboard', 'check', 'shop').json.valid, true);
-  step('system-map');
-  put(path.join(P, 'adr-001.json'), { id: 'ADR-001', title: 'Sessions in Redis', status: 'accepted', source: 'recorded-from-code', context: 'Recorded from existing code: api/src/auth', decision: 'Redis sessions', consequences: 'none' });
-  step('decisions');
-  assert.match(b2a('onboard', 'compliance', 'shop').json.note, /no compliance frameworks/);
-  step('compliance', 'skipped');
-  const agents = b2a('onboard', 'agents', 'shop');
-  assert.equal(agents.code, 0, agents.stderr);
-  assert.deepEqual(agents.json.agents, ['api-developer', 'web-developer']);
-  assert.ok(fs.existsSync(path.join(root, '.claude', 'agents', 'api-developer.md')));
-  step('agents');
-  step('smoke');
-  const noSmoke = b2a('onboard', 'gate', 'shop');
-  assert.equal(noSmoke.code, 1);
-  assert.match(noSmoke.json.errors.join('\n'), /no smoke result for api/);
-  assert.equal(b2a('onboard', 'smoke', 'shop', 'api', '--status', 'passed').code, 0);
-  assert.equal(b2a('onboard', 'smoke', 'shop', 'web', '--status', 'failed', '--detail', 'push denied').code, 0);
-}
 
 test('onboarding: seven steps, G0 on the whole profile, then a request runs in existing-project mode', (t) => {
   const ws = workspace(t);
@@ -299,7 +245,12 @@ test('refresh in a new workspace starts from the profile; a profile folder witho
 });
 
 test('step order, stages and the combined scope rule for existing-project runs', () => {
-  assert.deepEqual(st.stepOrder([], { mode: 'existing', size: 'bug', compliance: true }), ['intake', 'triage', 'compliance', 'impact', 'requirements', 'plan', 'gate:G2']);
+  // Architecture skipped (bug) or skippable (refactor): the domain compliance agents still review before G2.
+  assert.deepEqual(st.stepOrder([], { mode: 'existing', size: 'bug', compliance: true }), ['intake', 'triage', 'compliance', 'impact', 'requirements', 'compliance-review', 'plan', 'gate:G2']);
+  assert.deepEqual(st.stepOrder([], { mode: 'existing', size: 'refactor', compliance: true }), ['intake', 'triage', 'compliance', 'impact', 'requirements', 'architecture', 'compliance-review', 'plan', 'gate:G2']);
+  assert.deepEqual(st.stepOrder([], { mode: 'existing', size: 'small', compliance: true }), ['intake', 'triage', 'compliance', 'impact', 'requirements', 'architecture', 'plan', 'gate:G2']);
+  assert.deepEqual(st.stepOrder([], { mode: 'existing', size: 'bug' }), ['intake', 'triage', 'impact', 'requirements', 'plan', 'gate:G2']);
+  assert.equal(st.stageOfStep('compliance-review'), 'architecture');
   assert.deepEqual(st.stepOrder([], { mode: 'existing', size: 'refactor' }), ['intake', 'triage', 'impact', 'requirements', 'architecture', 'plan', 'gate:G2']);
   assert.deepEqual(st.stepOrder(['P1'], { mode: 'existing', size: 'large', selfImprove: 'off' }).slice(3, 9), ['requirements', 'gate:G1', 'architecture', 'plan', 'gate:G2', 'build:P1']);
   assert.deepEqual(st.stepOrder([]), ['intake', 'discovery', 'requirements', 'gate:G1', 'architecture', 'plan', 'gate:G2']);
