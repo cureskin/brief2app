@@ -519,11 +519,14 @@ test('CLI: check, scope, agents, route and evidence; G1 to G4 with domain agents
   write(path.join(ctx.root, 'src/teams/invite.ts'), 'export const invite = 1;\n'); git('add', 'src'); git('commit', '-qm', 'invite');
   write(path.join(P, 'review-findings-compliance-logging.json'), findings('compliance-logging', 'P1', 'blocking'));
   const scope = b2a('review-scope', runId, '--phase', 'P1', '--base', 'main', '--branch', 'b2a/x/phase-P1');
-  assert.deepEqual(scope.json.complianceAgents, DOMAIN_AGENTS);
+  // The phase round is routed too: only domains with a matching change review it; G3 accepts the skipped ones.
+  assert.deepEqual(scope.json.complianceAgents, ['compliance-privacy']);
+  assert.deepEqual(scope.json.complianceSkipped.map((s) => s.agent), DOMAIN_AGENTS.slice(1));
   assert.equal(fs.existsSync(path.join(P, 'review-findings-compliance-logging.json')), false, 'review-scope clears last round');
   const missing = g3().errors.join('\n');
-  for (const a of DOMAIN_AGENTS) assert.match(missing, new RegExp(`${a} findings missing for P1`));
-  for (const a of DOMAIN_AGENTS) write(path.join(P, `review-findings-${a}.json`), findings(a, 'P1'));
+  assert.match(missing, /compliance-privacy findings missing for P1/);
+  for (const a of DOMAIN_AGENTS.slice(1)) assert.doesNotMatch(missing, new RegExp(`${a} findings missing`));
+  write(path.join(P, 'review-findings-compliance-privacy.json'), findings('compliance-privacy', 'P1'));
   write(path.join(P, 'review-findings-compliance-privacy.json'), findings('compliance-privacy', 'P1', 'minor'));
   assert.equal(g3().ready, true, JSON.stringify(g3()));
 

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { tmpProject, cli, FIX, write, readFix } from './helpers.mjs';
 import { validate } from '../lib/validate.mjs';
 import * as compliance from '../lib/compliance.mjs';
@@ -193,4 +194,127 @@ test('CLI: compliance applicability before the plan; check and G1 list undetermi
 
   const none = start(t, 'schemaVersion: 1\n');
   assert.equal(none.b2a('compliance', 'applicability', none.runId).json.note, 'no compliance frameworks in the effective config or the brief');
+});
+
+// ---------------------------------------------------------------- routing: globs, imports, scanner-only, skipped domains
+
+const PLAN = () => readFix('compliance-plan.json');
+const SCOPE = () => compliance.computeScope({ plan: PLAN(), profile: readFix('compliance-profile.json') });
+
+test('route: a lockfile-only change runs no domain agent (scanner-only); a lockfile beside code routes by the code', () => {
+  const scope = SCOPE();
+  const lock = compliance.route(scope, PLAN(), ['package-lock.json', 'apps/web/pnpm-lock.yaml'], { 'package-lock.json': '+ "token": "jwt-decode"\n' });
+  assert.deepEqual([lock.agents, lock.reasons, lock.scanner, lock.scannerFiles], [[], {}, ['trivy'], ['package-lock.json', 'apps/web/pnpm-lock.yaml']]);
+  assert.deepEqual(lock.skipped.map((s) => s.agent), scope.agents);
+  assert.match(lock.skipped[0].reason, /^scanner-only change: every changed file matches a scanner-only rule \(scanner: trivy\)$/);
+  // The lockfile's added lines never route a domain (its "token" would hit identity's keyword).
+  const mixed = compliance.route(scope, PLAN(), ['package-lock.json', 'src/logger/index.ts'], { 'package-lock.json': 'token jwt', 'src/logger/index.ts': 'export {}' });
+  assert.deepEqual([mixed.agents, mixed.scannerFiles], [['compliance-logging'], ['package-lock.json']]);
+  assert.match(mixed.skipped.find((s) => s.agent === 'compliance-identity').reason, /^no changed file matches its paths or globs/);
+  // package.json (new dependencies) still goes to appsec.
+  assert.deepEqual(compliance.route(scope, PLAN(), ['package.json'], {}).agents, ['compliance-appsec']);
+  assert.deepEqual(compliance.route(scope, PLAN(), [], '').skipped.length, scope.agents.length, 'an empty change routes nothing');
+});
+
+test('route: imports of logger4node route to logging, mongoose to privacy and data; globs and subpaths match', () => {
+  const scope = SCOPE();
+  const file = 'src/jobs/sync.ts';
+  const defaults = PLAN();
+  delete defaults.routing.privacy; // the fixture plan's privacy rule has no imports
+  const r = compliance.route(scope, defaults, [file], { [file]: "import { Logger } from 'logger4node';\nconst m = require('mongoose');\nimport('@opentelemetry/api/build/x');\nimport './local.css';" });
+  assert.deepEqual(r.agents, ['compliance-privacy', 'compliance-logging', 'compliance-data']);
+  assert.deepEqual(r.reasons['compliance-logging'], ['import logger4node', 'import @opentelemetry/api/build/x']);
+  assert.deepEqual([r.reasons['compliance-privacy'], r.reasons['compliance-data']], [['import mongoose'], ['import mongoose']]);
+  assert.deepEqual(compliance.importsOf("export * from 'pino';\nimport x from \"./a\";\nimport 'winston';\nfrom os import path"), ['pino', 'winston']);
+  // A plan rule with globs and imports replaces the default rule of its domain.
+  const plan = PLAN();
+  plan.routing.logging = { globs: ['src/**/audit/*.ts'], imports: ['@acme/log'] };
+  const g = compliance.route(scope, plan, ['src/a/audit/x.ts', 'src/b.ts'], { 'src/b.ts': "import { log } from '@acme/log/node';" });
+  assert.deepEqual(g.reasons['compliance-logging'], ['glob src/**/audit/*.ts matches src/a/audit/x.ts', 'import @acme/log/node']);
+  assert.deepEqual(compliance.route(scope, plan, ['src/logger/index.ts'], '').agents, [], 'the default logging paths no longer apply');
+  // A plain text of added lines (older callers) still works for keywords and imports.
+  assert.deepEqual(compliance.route(scope, PLAN(), ['src/x.ts'], "const w = require('winston')").agents, ['compliance-logging']);
+});
+
+test('addedLinesByFile: added lines per file from a unified diff; deleted files dropped', () => {
+  const diff = ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -0,0 +1,2 @@', "+import x from 'pino';", '+x()', 'diff --git a/old.ts b/old.ts', '--- a/old.ts', '+++ /dev/null', '-gone', '+++ b/b.ts', '+one'].join('\n');
+  assert.deepEqual(compliance.addedLinesByFile(diff), { 'a.ts': "import x from 'pino';\nx()", 'b.ts': 'one' });
+});
+
+test('routing rules: plan schema takes a rule or a list with scannerOnly; checkPlan refuses imports on a scanner-only rule', () => {
+  const config = orgOf('ISO27001', 'DPDP');
+  const plan = PLAN();
+  plan.routing.appsec = [{ paths: ['(^|/)api/'] }, { globs: ['**/*.lock'], scannerOnly: true, scanner: 'trivy' }];
+  assert.ok(validate('compliance-plan.schema.json', plan).valid, JSON.stringify(validate('compliance-plan.schema.json', plan).errors));
+  assert.deepEqual(compliance.checkPlan(plan, { config, profile: readFix('compliance-profile.json') }), []);
+  plan.routing.appsec[1].imports = ['lodash'];
+  plan.routing.ops = [{ paths: ['(unclosed'] }];
+  const errs = compliance.checkPlan(plan, { config, profile: readFix('compliance-profile.json') }).join('\n');
+  assert.match(errs, /routing.appsec: a scannerOnly rule matches files by paths or globs only/);
+  assert.match(errs, /routing.ops path "\(unclosed" is not a valid regular expression/);
+  assert.equal(validate('compliance-plan.schema.json', { ...plan, routing: { appsec: [] } }).valid, false);
+  assert.equal(validate('compliance-plan.schema.json', { ...plan, routing: { appsec: { scannerOnly: 'yes' } } }).valid, false);
+  const scope = compliance.computeScope({ plan: PLAN(), profile: readFix('compliance-profile.json') });
+  const text = compliance.renderAgent({ domain: 'appsec', scope, plan: PLAN(), profile: readFix('compliance-profile.json'), config, runDir: '/r' });
+  assert.match(text, /- Imports \(added `import … from` or `require\(\)` of these packages\): child_process,/);
+  assert.match(text, /- Scanner only \(no compliance agent when every changed file matches\): `\*\*\/package-lock.json`/);
+  assert.match(compliance.renderAgent({ domain: 'logging', scope, plan: PLAN(), profile: readFix('compliance-profile.json'), config, runDir: '/r' }), /- Globs: none\n- Imports .*: logger4node, winston/);
+});
+
+/** A run dir with a current scope, for the gate checks. */
+function runDir(t) {
+  const dir = tmpProject(t);
+  write(path.join(dir, 'artifacts', 'compliance-profile.json'), JSON.stringify(readFix('compliance-profile.json')));
+  write(path.join(dir, 'artifacts', 'compliance-plan.json'), JSON.stringify(PLAN()));
+  const run = compliance.loadRun(dir, { config: orgOf('ISO27001', 'DPDP') });
+  assert.deepEqual(run.errors, []);
+  write(path.join(dir, 'artifacts', 'compliance-scope.json'), JSON.stringify(run.scope));
+  return { dir, scope: run.scope, P: path.join(dir, 'artifacts', 'phase-P1') };
+}
+const findings = (agent) => JSON.stringify({ phase: 'P1', reviewer: agent, findings: [] });
+
+test('G3: skipped domains need no findings; a routed domain without its findings file fails; dropped tasks do not count', (t) => {
+  const { dir, scope, P } = runDir(t);
+  const config = orgOf('ISO27001', 'DPDP');
+  const g3 = (opts = {}) => compliance.gateErrors(dir, 'G3', { config, phase: 'P1', ...opts });
+  // PR mode: T1 changed only the lockfile (every agent skipped); T2 imports logger4node (logging routed).
+  const t1 = compliance.route(scope, PLAN(), ['package-lock.json'], {});
+  assert.match(compliance.writeRoute(dir, { phase: 'P1', task: 'T1', ...t1 }), /phase-P1\/compliance-route-T1.json$/);
+  assert.deepEqual(g3(), []);
+  compliance.writeRoute(dir, { phase: 'P1', task: 'T2', ...compliance.route(scope, PLAN(), ['src/jobs/a.ts'], { 'src/jobs/a.ts': "import 'logger4node'" }) });
+  assert.deepEqual(g3(), ['compliance-logging findings missing for task T2 (compliance-route-T2.json routes its PR to it)']);
+  assert.deepEqual(g3({ dropped: (task) => task === 'T2' }), []);
+  write(path.join(P, 'review-findings-compliance-logging-T2.json'), findings('compliance-logging'));
+  assert.deepEqual(g3(), []);
+  // Phase round: the phase route skips every domain but privacy.
+  write(path.join(P, 'review-scope.json'), '{}');
+  compliance.writeRoute(dir, { phase: 'P1', ...compliance.route(scope, PLAN(), ['src/teams/a.ts'], {}) });
+  assert.deepEqual(g3(), ['compliance-privacy findings missing for P1 (re-run parallel-review with complianceAgents)']);
+  write(path.join(P, 'review-findings-compliance-privacy.json'), findings('compliance-privacy'));
+  assert.deepEqual(g3(), []);
+  // Without a phase route file every domain agent's phase file is needed, as before.
+  fs.rmSync(path.join(P, 'compliance-route.json'));
+  assert.equal(g3().length, scope.agents.length - 1);
+});
+
+test('CLI: compliance route --phase --task writes the route file; skipped domains with reasons; usage errors', (t) => {
+  const { root, runId, R, b2a } = start(t, 'schemaVersion: 1\ncompliance: { frameworks: [ISO27001, DPDP] }\n');
+  for (const n of ['compliance-profile.json', 'compliance-plan.json']) write(art(R, n), JSON.stringify(readFix(n)));
+  assert.equal(b2a('compliance', 'agents', runId).code, 0);
+  const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-q', '-b', 'main'); git('config', 'user.email', 't@example.com'); git('config', 'user.name', 't');
+  write(path.join(root, 'README.md'), 'x'); git('add', 'README.md'); git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'lock');
+  write(path.join(root, 'package-lock.json'), '{ "token": 1 }\n'); git('add', 'package-lock.json'); git('commit', '-qm', 'lock');
+  git('checkout', '-qb', 'log');
+  write(path.join(root, 'src/jobs/sync.ts'), "import { Logger } from 'logger4node';\n"); git('add', 'src'); git('commit', '-qm', 'log');
+  const lock = b2a('compliance', 'route', runId, '--base', 'main', '--branch', 'lock', '--phase', 'P1', '--task', 'T1');
+  assert.equal(lock.code, 0, lock.stderr);
+  assert.deepEqual([lock.json.agents, lock.json.scanner, lock.json.changedFiles], [[], ['trivy'], ['package-lock.json']]);
+  const file = JSON.parse(fs.readFileSync(art(R, 'phase-P1/compliance-route-T1.json'), 'utf8'));
+  assert.deepEqual([file.phase, file.task, file.base, file.branch, file.skipped.length], ['P1', 'T1', 'main', 'lock', lock.json.skipped.length]);
+  const log = b2a('compliance', 'route', runId, '--base', 'lock', '--branch', 'log');
+  assert.deepEqual([log.json.agents, log.json.reasons['compliance-logging'], log.json.file], [['compliance-logging'], ['import logger4node'], undefined]);
+  assert.equal(b2a('compliance', 'route', runId, '--base', 'main', '--branch', 'log', '--phase', 'P1').code, 64);
+  assert.equal(b2a('compliance', 'route', runId, '--base', 'main', '--branch', 'log', '--phase', 'P1', '--task', '../x').code, 64);
 });

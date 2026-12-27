@@ -8,7 +8,7 @@ export const meta = {
 const { runDir, phase: ph, base, branch, changedFiles, stage, complianceAgents = [] } = args || {}
 if (!runDir || !ph || !branch) throw new Error('parallel-review needs args.runDir, args.phase, args.branch')
 if (stage !== undefined && stage !== 'qa' && stage !== 'review') throw new Error('parallel-review args.stage is qa or review')
-// The compliance-<domain> agents of compliance-scope.json (`B2A review-scope` lists them as complianceAgents); each reviews every phase round.
+// The routed compliance-<domain> agents of this round (`B2A review-scope` lists them as complianceAgents; domains without a matching change are skipped).
 if (!Array.isArray(complianceAgents) || complianceAgents.some((n) => !/^compliance-[a-z0-9]+$/.test(n))) throw new Error('parallel-review args.complianceAgents is a list of compliance-<domain> agent names')
 const RESULT = {
   type: 'object',

@@ -640,10 +640,18 @@ commands['review-scope'] = async ([runId, ...rest]) => {
   const ux = artifactPath(dir, `phase-${values.phase}/review-findings-ux-reviewer.json`);
   if (uiChanged) fs.rmSync(ux, { force: true });
   else writeJson(ux, { phase: values.phase, reviewer: 'ux-reviewer', findings: [] });
-  // Every compliance domain agent reviews each phase round: clear their phase files so stale findings never count.
-  const complianceAgents = readJsonIfExists(artifactPath(dir, 'compliance-scope.json'))?.agents ?? [];
-  for (const a of complianceAgents) fs.rmSync(artifactPath(dir, `phase-${values.phase}/review-findings-${a}.json`), { force: true });
-  out({ phase: values.phase, uiChanged, uiFiles, changedFiles, uxFindings: uiChanged ? 'cleared: ux-reviewer writes them this round' : 'empty: no UI files changed', complianceAgents, ...(drift ? { outsideImpact: drift.outside } : {}) });
+  // Compliance domain agents: clear every phase file so stale findings never count, then route the phase diff. Only
+  // routed domains review this round; skipped ones (no matching change) run no agent and G3 needs no file from them.
+  const complianceScope = readJsonIfExists(artifactPath(dir, 'compliance-scope.json'));
+  for (const a of complianceScope?.agents ?? []) fs.rmSync(artifactPath(dir, `phase-${values.phase}/review-findings-${a}.json`), { force: true });
+  let complianceRoute = { agents: [], skipped: [] };
+  if (complianceScope?.agents?.length) {
+    const diff = execFileSync('git', ['-C', repo, 'diff', '--no-renames', '--unified=0', `${values.base}...${values.branch}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    complianceRoute = compliance.route(complianceScope, readJsonIfExists(artifactPath(dir, 'compliance-plan.json')), changedFiles, compliance.addedLinesByFile(diff));
+    compliance.writeRoute(dir, { phase: values.phase, base: values.base, branch: values.branch, ...complianceRoute });
+  }
+  out({ phase: values.phase, uiChanged, uiFiles, changedFiles, uxFindings: uiChanged ? 'cleared: ux-reviewer writes them this round' : 'empty: no UI files changed',
+    complianceAgents: complianceRoute.agents, complianceSkipped: complianceRoute.skipped, ...(drift ? { outsideImpact: drift.outside } : {}) });
 };
 
 // ---- existing projects: request size, change impact, human PRs
@@ -1085,7 +1093,7 @@ commands.adr = async ([action, ...rest]) => {
 // ---- compliance
 
 commands.compliance = async ([action, runId, ...rest]) => {
-  const usage = 'compliance applicability|check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]';
+  const usage = 'compliance applicability|check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>]';
   if (!['applicability', 'check', 'scope', 'agents', 'evidence', 'route'].includes(action)) throw new UsageError(usage);
   const { dir, state } = runCtx(runId);
   const eff = effectiveOf(dir);
@@ -1150,13 +1158,18 @@ commands.compliance = async ([action, runId, ...rest]) => {
     out({ written: Object.keys(files).map((n) => artifactPath(dir, n)), errors });
     if (errors.length) process.exitCode = 1;
   } else {
-    const { values } = parseArgs({ args: rest, options: { base: { type: 'string' }, branch: { type: 'string' }, repo: { type: 'string' } } });
+    const { values } = parseArgs({ args: rest, options: { base: { type: 'string' }, branch: { type: 'string' }, repo: { type: 'string' }, phase: { type: 'string' }, task: { type: 'string' } } });
     if (!values.base || !values.branch || [values.base, values.branch].some((r) => r.startsWith('-'))) throw new UsageError(usage);
+    const id = /^[A-Za-z0-9_.-]+$/;
+    if (Boolean(values.phase) !== Boolean(values.task) || [values.phase, values.task].some((v) => v && (!id.test(v) || v.includes('..')))) throw new UsageError(usage);
     const repo = path.resolve(values.repo || projectRoot());
     const git = (args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     const changedFiles = git(['diff', '--name-only', '--no-renames', '-z', `${values.base}...${values.branch}`]).split('\0').filter(Boolean);
-    const added = git(['diff', '--no-renames', '--unified=0', `${values.base}...${values.branch}`]).split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
-    out({ ...compliance.route(scope, plan, changedFiles, added), changedFiles });
+    const added = compliance.addedLinesByFile(git(['diff', '--no-renames', '--unified=0', `${values.base}...${values.branch}`]));
+    const result = { ...compliance.route(scope, plan, changedFiles, added), changedFiles };
+    // With --phase and --task: the route file G3 reads (each routed agent's PR-mode findings are then required).
+    const file = values.task ? compliance.writeRoute(dir, { phase: values.phase, task: values.task, base: values.base, branch: values.branch, ...result }) : undefined;
+    out({ ...result, ...(file ? { file } : {}) });
   }
 };
 
@@ -1598,7 +1611,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux and compliance findings)
   compliance applicability <runId>   (which frameworks apply, from the profile's facts and defaults/compliance/applicability.yaml; writes compliance-applicability.json)
   compliance check|scope|agents|evidence <runId>   (plan checks and excluded controls | re-evaluate compliance-scope.json from the profile | also write the compliance-<domain> agents | render compliance-evidence-<framework>.md from the results)
-  compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]   (which compliance domain agents review a PR, by the plan's routing rule)
+  compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>]   (which compliance domain agents review a PR and which are skipped, by path, glob, import, keyword and scanner-only rules; with --phase/--task writes phase-<P>/compliance-route-<task>.json for G3)
   port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)
