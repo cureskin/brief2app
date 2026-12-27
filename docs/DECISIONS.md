@@ -91,3 +91,7 @@ Live-run lessons, 2026-12-08.
 - Developers lint and format every changed file (tests and docs included), and add a failed CI job's full command to their local set.
 - Briefs cite config values by file.
 - Mid-flight scope changes reach the running agent at once.
+
+### ADR-022: Developer-rule fixes from the live run
+Live run, 2026-12-27. Each fix is its own commit:
+- **No pattern kills.** Developers and integrators ran `pkill -f`, `killall`, `kill $(pgrep …)` and `fuser -k`, which stopped other developers' servers, test runs and Nx daemons on the shared machine. `policy-guard` now denies them for those roles; the predicate `isPatternKill` lives in `lib/agent-health.mjs` so another runtime can reuse it. Quoted text is not a kill, and `kill <pid>`, `npx nx daemon --stop` and `NX_DAEMON=false` stay allowed. Servers are stopped through the runner that started them, or by the PID that runner reported. The orchestrator's cleanup of a stale task (by PID, inside the run's worktrees) is unchanged, and the delivery manager still only reminds.
