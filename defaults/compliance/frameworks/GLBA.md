@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The GLBA rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the org is a financial institution under GLBA (including non-banks such as lenders, brokers and tax preparers) and the app handles customer information.
 
 ## Common controls

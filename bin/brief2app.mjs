@@ -504,7 +504,7 @@ commands.gate = async ([runId, gate, ...rest]) => {
   // G1 and G2 show the human the controls excluded for this app (officer exclusions first, to confirm) and the inferred facts.
   if (['G1', 'G2'].includes(gate)) {
     const run = compliance.loadRun(dir, { config: effectiveOf(dir)?.config });
-    if (run.scope) Object.assign(result, { complianceExcluded: compliance.excludedList(run.scope), complianceInferred: run.scope.inferred });
+    if (run.scope) Object.assign(result, { complianceExcluded: compliance.excludedList(run.scope), complianceInferred: run.scope.inferred, complianceUndetermined: run.review.undetermined, complianceOverrides: run.review.overrides });
     // Existing projects: the flows at risk as one short list, the request size (the human may override it here)
     // and open human PRs that touch the same files as a planned task.
     if (state.mode === 'existing') {
@@ -1085,14 +1085,28 @@ commands.adr = async ([action, ...rest]) => {
 // ---- compliance
 
 commands.compliance = async ([action, runId, ...rest]) => {
-  const usage = 'compliance check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]';
-  if (!['check', 'scope', 'agents', 'evidence', 'route'].includes(action)) throw new UsageError(usage);
-  const { dir } = runCtx(runId);
+  const usage = 'compliance applicability|check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]';
+  if (!['applicability', 'check', 'scope', 'agents', 'evidence', 'route'].includes(action)) throw new UsageError(usage);
+  const { dir, state } = runCtx(runId);
   const eff = effectiveOf(dir);
   const config = eff?.config;
-  const run = compliance.loadRun(dir, { config });
   const profileFile = artifactPath(dir, 'compliance-profile.json');
   const planFile = artifactPath(dir, 'compliance-plan.json');
+  if (action === 'applicability') {
+    // Before the plan exists: the table's decision per framework from the profile's facts, for the officer to copy.
+    const brief = readJsonIfExists(artifactPath(dir, 'brief.json'));
+    const profile = readJsonIfExists(profileFile);
+    const fw = compliance.frameworksFor({ config, brief, profile });
+    if (!fw.all.length) { out({ frameworks: [], note: 'no compliance frameworks in the effective config or the brief' }); return; }
+    if (!profile) { out({ frameworks: fw.all, errors: ['compliance-profile.json missing: run the questionnaire first'] }); process.exitCode = 1; return; }
+    const results = compliance.applicability({ config, brief, profile, orgDefault: state.mode === 'existing' });
+    const file = artifactPath(dir, 'compliance-applicability.json');
+    writeJson(file, { version: 1, frameworks: results });
+    out({ file, frameworks: results, undetermined: results.filter((r) => r.applies === 'undetermined').map((r) => r.framework),
+      profileErrors: validate('compliance-profile.schema.json', profile).errors });
+    return;
+  }
+  const run = compliance.loadRun(dir, { config });
   if (!run.frameworks.all.length && !fs.existsSync(profileFile) && !fs.existsSync(planFile)) {
     out({ valid: true, frameworks: [], agents: [], note: 'no compliance frameworks in the effective config or the brief' });
     return;
@@ -1114,7 +1128,8 @@ commands.compliance = async ([action, runId, ...rest]) => {
   };
   if (action === 'check') {
     out({ valid: true, frameworks: run.frameworks.all, applying, agents: scope.agents, controls: counts, excluded: compliance.excludedList(scope), inferred: scope.inferred,
-      scopeStale: compliance.scopeStale(dir, scope), blockOn: compliance.blockOn(config), requirements: plan.requirements.length, questions: plan.questions });
+      scopeStale: compliance.scopeStale(dir, scope), blockOn: compliance.blockOn(config), requirements: plan.requirements.length, questions: plan.questions,
+      undetermined: run.review.undetermined, overrides: run.review.overrides });
   } else if (action === 'scope') {
     const diff = writeScope();
     out({ scope: scopeFile, applying, agents: scope.agents, controls: counts, ...diff, excluded: compliance.excludedList(scope),
@@ -1581,6 +1596,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
   review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux and compliance findings)
+  compliance applicability <runId>   (which frameworks apply, from the profile's facts and defaults/compliance/applicability.yaml; writes compliance-applicability.json)
   compliance check|scope|agents|evidence <runId>   (plan checks and excluded controls | re-evaluate compliance-scope.json from the profile | also write the compliance-<domain> agents | render compliance-evidence-<framework>.md from the results)
   compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]   (which compliance domain agents review a PR, by the plan's routing rule)
   port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)

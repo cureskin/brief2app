@@ -1,0 +1,73 @@
+# Which of the org's frameworks apply to an app, decided in plain code from the compliance profile's facts
+# (brief2app compliance applicability <run-id>). The compliance officer fills the facts; it does not decide here.
+#
+# Each rule: framework (a catalogue id), and `when` and/or `manual`:
+# - when: a condition in the controls' `Applies when` grammar (facts, `field in [a, b]`, not, and, or, parentheses).
+#   True: the framework applies. False: it does not, with the reason in words.
+# - manual: what only the human can confirm (an org fact the profile does not hold). With `when` false the framework
+#   does not apply; otherwise it is `undetermined` and the human decides at G1.
+# A fact the profile does not give makes the result `undetermined`, never a guess.
+# On an existing project the org's frameworks apply by default, whatever the table says.
+# An org lists a framework in compliance.frameworks only when its org-level condition holds (for example a HIPAA
+# covered entity), so most rules test app facts only; `manual` names an org fact that varies per app.
+#
+# Not legal advice: the rules follow each framework file's Applicability section, which a lawyer should confirm.
+
+# Values of `dataSubjectLocations in [...]`: a listed key also matches these profile values (case-insensitive).
+groups:
+  IN: [India]
+  EU: [EEA, Europe, European Union, AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO, SK, SI, ES, SE, IS, LI, NO]
+  UK: [GB, United Kingdom]
+  US-CA: [California]
+  BR: [Brazil]
+  CA: [Canada]
+  SG: [Singapore]
+  AU: [Australia]
+  ZA: [South Africa]
+  CN: [China]
+  JP: [Japan]
+
+# Profile values of dataSubjectLocations that cover every place (an app open to the whole world).
+anywhere: [global, worldwide, world, all, any]
+
+rules:
+  # Security frameworks the org adopted for the software it builds: they cover every app in its scope.
+  - { framework: ISO27001, when: always }
+  - { framework: ISO27017, when: always }
+  - { framework: ISO27018, when: personal }
+  - { framework: SOC2, when: always }
+  - { framework: NIST-CSF, when: always }
+  - { framework: NIST-800-53, when: always }
+  - { framework: CIS-Controls, when: always }
+  - { framework: OWASP-ASVS, when: always }
+  - { framework: CSA-CCM, when: always }
+  - { framework: Essential-Eight, when: always }
+  - { framework: FedRAMP, manual: "the app is, or will be, offered to US federal agencies under a FedRAMP authorisation" }
+  - { framework: CMMC, manual: "the app stores or processes Controlled Unclassified Information for the US Department of Defense supply chain" }
+  - { framework: NIS2, manual: "the org is an essential or important entity under NIS2 in an EU member state" }
+  - { framework: DORA, manual: "the org is an EU financial entity, or an ICT third-party provider to one, and the app supports its services" }
+  - { framework: SOX-ITGC, manual: "the app feeds or computes figures in the financial statements of a company subject to SOX" }
+  - { framework: SAMA-CSF, manual: "the org is regulated by the Saudi Central Bank (SAMA) and the app supports its services" }
+  - { framework: MAS-TRM, manual: "the org is a financial institution regulated by MAS and the app supports its services" }
+  # Privacy laws: personal data of people in the places they cover.
+  - { framework: DPDP, when: "personal and dataSubjectLocations in [IN]" }
+  - { framework: GDPR, when: "personal and dataSubjectLocations in [EU]" }
+  - { framework: UK-GDPR, when: "personal and dataSubjectLocations in [UK]" }
+  - { framework: CCPA-CPRA, when: "personal and dataSubjectLocations in [US-CA]", manual: "the org is a for-profit business that meets a CCPA threshold (annual revenue, volume of consumers' data, or share of revenue from selling or sharing it)" }
+  - { framework: LGPD, when: "personal and dataSubjectLocations in [BR]" }
+  - { framework: PIPEDA, when: "personal and dataSubjectLocations in [CA]" }
+  - { framework: PDPA-SG, when: "personal and dataSubjectLocations in [SG]" }
+  - { framework: APP-AU, when: "personal and dataSubjectLocations in [AU]", manual: "the org is an Australian government agency, has annual turnover over AUD 3 million, or is a smaller organisation the Privacy Act covers (for example a health service provider)" }
+  - { framework: POPIA, when: "personal and dataSubjectLocations in [ZA]" }
+  - { framework: PIPL, when: "personal and dataSubjectLocations in [CN]" }
+  - { framework: APPI, when: "personal and dataSubjectLocations in [JP]" }
+  - { framework: ISO27701, when: personal }
+  # Sector frameworks: the data or feature they regulate.
+  - { framework: HIPAA, when: "sensitiveCategories in [health]" }
+  - { framework: HITRUST, manual: "the org holds or pursues a HITRUST assessment whose scope covers this app" }
+  - { framework: PCI-DSS, when: features.cardData }
+  - { framework: GLBA, when: personal, manual: "the org is a financial institution under GLBA and the app handles its customer information" }
+  - { framework: FERPA, when: personal, manual: "the app holds education records for a school or university that receives US Department of Education funds" }
+  - { framework: COPPA, when: childrenData }
+  - { framework: EU-AI-Act, when: "features.ai and dataSubjectLocations in [EU]" }
+  - { framework: ISO42001, when: features.ai }

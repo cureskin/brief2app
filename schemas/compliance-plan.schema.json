@@ -24,8 +24,14 @@
       "properties": {
         "id": { "$ref": "org-config.schema.json#/$defs/complianceFramework" },
         "applies": { "type": "boolean" },
-        "reason": { "type": "string", "minLength": 1, "description": "From the framework file's applicability rules and the profile" },
+        "reason": { "type": "string", "minLength": 1, "description": "The applicability table's reason (brief2app compliance applicability), or the officer's for a framework the table leaves undetermined" },
         "source": { "enum": ["org", "extra"], "description": "org config or extraFrameworks in the brief or the compliance profile" } } } },
+    "overrides": { "type": "array", "items": {
+      "type": "object", "required": ["framework", "reason"], "additionalProperties": false,
+      "properties": {
+        "framework": { "$ref": "org-config.schema.json#/$defs/complianceFramework" },
+        "reason": { "type": "string", "minLength": 10, "description": "Why this app's decision differs from the applicability table; the human confirms it at G1" } } },
+      "description": "Framework decisions that contradict defaults/compliance/applicability.yaml. compliance check refuses a contradiction without one, and an override of a decision that agrees with the table or that the table leaves undetermined." },
     "exclusions": { "type": "array", "items": {
       "type": "object", "required": ["control", "reason"], "additionalProperties": false,
       "properties": {

@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The NIS2 rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the org is an essential or important entity under NIS2 (by sector and size) in an EU member state.
 - The national transposition may add detail: check the member state's law.
 

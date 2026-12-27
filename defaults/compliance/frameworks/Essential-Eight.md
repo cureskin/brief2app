@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The Essential-Eight rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the org follows the Essential Eight (Australian government and many Australian organisations).
 - Most strategies target endpoints; the agents check the ones a software team owns.
 
