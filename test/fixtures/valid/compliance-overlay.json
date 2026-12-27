@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "select": ["IAC-06", "MON-03", "CRY-05", "PRI-14"],
+  "exclude": [{ "id": "MON-03", "reason": "Central SIEM monitoring is run by the group security team, not per app." }],
+  "notes": { "IAC-06": "Roles come from the org SSO groups; evidence in the access-review sheet." }
+}

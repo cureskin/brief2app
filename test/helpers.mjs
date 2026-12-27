@@ -16,6 +16,8 @@ export function tmpProject(t) {
     B2A_CACHE_TTL_MINUTES: undefined, // resolver uses the defaults-file TTL, not the developer's
     B2A_MANAGED_DIR: path.join(dir, '.managed'),
     B2A_NO_BACKOFF: '1',
+    B2A_SCF_DIR: path.join(dir, '.scf'), // never the developer's downloaded SCF release
+    B2A_SCF_MANIFEST: undefined,
     B2A_SESSION: 'test-session',
     BRIEF2APP_ORG_CONFIG: undefined,
     BRIEF2APP_ORG_CONFIG_AUTH: undefined,

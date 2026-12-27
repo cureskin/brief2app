@@ -1092,8 +1092,27 @@ commands.adr = async ([action, ...rest]) => {
 
 // ---- compliance
 
+/** compliance scf fetch|lookup: the pinned SCF release in the plugin data dir, used unmodified (docs/compliance/SCF.md). */
+async function complianceScf(sub, args) {
+  const usage = 'compliance scf fetch [--run <runId>] [--release <r>] | compliance scf lookup <framework|control|SCF id> [--run <runId>] [--release <r>] [--all]';
+  if (!['fetch', 'lookup'].includes(sub)) throw new UsageError(usage);
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { run: { type: 'string' }, release: { type: 'string' }, all: { type: 'boolean', default: false } } });
+  if (positionals.length !== (sub === 'lookup' ? 1 : 0)) throw new UsageError(usage);
+  const dir = values.run ? runCtx(values.run).dir : null;
+  const release = values.release ?? compliance.scfRelease(dir ? effectiveOf(dir)?.config : undefined);
+  if (release === compliance.scf.OFF) { out({ release, disabled: true, note: 'SCF disabled (compliance.scf.release: off)' }); return; }
+  if (sub === 'fetch') { out(await compliance.scf.fetchRelease({ release })); return; }
+  const loaded = compliance.scf.loadIfPresent({ release });
+  if (!loaded.scf) { out({ release, errors: [loaded.error ?? `SCF ${release} is not downloaded: run "brief2app compliance scf fetch"`] }); process.exitCode = 1; return; }
+  const overlay = dir ? readJsonIfExists(artifactPath(dir, compliance.OVERLAY_FILE))?.overlay : null;
+  const r = compliance.scfLookup(loaded.scf, positionals[0], { overlay, all: values.all });
+  out({ release, ...r, attribution: loaded.scf.attribution });
+  if (r.errors) process.exitCode = 1;
+}
+
 commands.compliance = async ([action, runId, ...rest]) => {
-  const usage = 'compliance applicability|check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>]';
+  if (action === 'scf') return complianceScf(runId, rest);
+  const usage = 'compliance applicability|check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>] | compliance scf fetch|lookup';
   if (!['applicability', 'check', 'scope', 'agents', 'evidence', 'route'].includes(action)) throw new UsageError(usage);
   const { dir, state } = runCtx(runId);
   const eff = effectiveOf(dir);
@@ -1113,6 +1132,11 @@ commands.compliance = async ([action, runId, ...rest]) => {
     out({ file, frameworks: results, undetermined: results.filter((r) => r.applies === 'undetermined').map((r) => r.framework),
       profileErrors: validate('compliance-profile.schema.json', profile).errors });
     return;
+  }
+  // The org's SCF overlay, read once here (it may be remote) into the run's snapshot that the scope and gates read.
+  if (['check', 'scope', 'agents'].includes(action)) {
+    const o = await compliance.refreshOverlay(dir, config, { projectRoot: projectRoot() });
+    if (o.error) { out({ valid: false, errors: [o.error] }); process.exitCode = 1; return; }
   }
   const run = compliance.loadRun(dir, { config });
   if (!run.frameworks.all.length && !fs.existsSync(profileFile) && !fs.existsSync(planFile)) {
@@ -1137,7 +1161,7 @@ commands.compliance = async ([action, runId, ...rest]) => {
   if (action === 'check') {
     out({ valid: true, frameworks: run.frameworks.all, applying, agents: scope.agents, controls: counts, excluded: compliance.excludedList(scope), inferred: scope.inferred,
       scopeStale: compliance.scopeStale(dir, scope), blockOn: compliance.blockOn(config), requirements: plan.requirements.length, questions: plan.questions,
-      undetermined: run.review.undetermined, overrides: run.review.overrides });
+      undetermined: run.review.undetermined, overrides: run.review.overrides, scf: run.scf });
   } else if (action === 'scope') {
     const diff = writeScope();
     out({ scope: scopeFile, applying, agents: scope.agents, controls: counts, ...diff, excluded: compliance.excludedList(scope),
@@ -1609,6 +1633,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
   review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux and compliance findings)
+  compliance scf fetch [--run <runId>] [--release <r>]   (download the pinned Secure Controls Framework release into the plugin data dir; checks its sha256)
+  compliance scf lookup <framework|control|SCF id> [--run <runId>] [--release <r>] [--all]   (SCF ids, titles and mapping references, unmodified and attributed; --run applies the org overlay)
   compliance applicability <runId>   (which frameworks apply, from the profile's facts and defaults/compliance/applicability.yaml; writes compliance-applicability.json)
   compliance check|scope|agents|evidence <runId>   (plan checks and excluded controls | re-evaluate compliance-scope.json from the profile | also write the compliance-<domain> agents | render compliance-evidence-<framework>.md from the results)
   compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>]   (which compliance domain agents review a PR and which are skipped, by path, glob, import, keyword and scanner-only rules; with --phase/--task writes phase-<P>/compliance-route-<task>.json for G3)

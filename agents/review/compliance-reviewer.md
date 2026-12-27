@@ -45,7 +45,7 @@ Use `review-findings.schema.json` with `reviewer: "<agent>"`. Each finding has:
 
 - `id` (`<DOMAIN>-F-001`, ...) and a one-line `summary`;
 - `control`: the control id, for example `PRIV-CONSENT-01`;
-- `clauses`: every clause listed with that control, for example `["SOC2 CC7.2", "GDPR Art.32"]`;
+- `clauses`: every clause listed with that control, for example `["SOC2 CC7.2", "GDPR Art.32"]`, then the control's SCF ids when your section lists them (`"SCF MON-03"`). SCF ids are references to the Secure Controls Framework (CC BY-ND 4.0): cite the id only, never quote or paraphrase SCF text;
 - `file` and, for code, `line`: the file:line, or the artifact (`artifacts/architecture.json`) for a design gap;
 - `missingEvidence`: the evidence the control needs that is missing;
 - `fix`: what would meet the control;

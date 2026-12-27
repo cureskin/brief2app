@@ -37,6 +37,8 @@ compliance:
   frameworks: [ISO27001, DPDP]   # an example choice: pick ids from the plugin's catalogue in defaults/compliance/frameworks/ (SOC2, GDPR, HIPAA, PCI-DSS, ...); an unknown id is a config error
   lock: true                     # a project or brief cannot drop a framework or loosen blockOn
   blockOn: [blocking]            # finding severities that block a gate or a merge
+  # overlay: github:your-org/knowledge/compliance/scf-overlay.yaml@main   # optional SCF overlay: select or exclude SCF ids, org notes (docs/ORG-SETUP.md)
+  # scf: { release: off }        # SCF control lookups use the plugin's pinned release; off disables them
 accessibility: { standard: "WCAG 2.2 AA" }
 observability: { tracing: opentelemetry, metrics: opentelemetry, logs: structured-json, logger: { node: logger4node } }
 agents:

@@ -235,7 +235,7 @@ test('review-findings: compliance-<domain> reviewers with control, clauses and m
 test('org config: compliance defaults, unknown ids and blockOn values are config errors', async (t) => {
   const dir = tmpProject(t);
   const eff = await resolveConfig({ projectRoot: dir });
-  assert.deepEqual(eff.config.compliance, { frameworks: [], blockOn: ['blocking'] });
+  assert.deepEqual(eff.config.compliance, { frameworks: [], blockOn: ['blocking'], scf: { release: '2026.4' } });
   write(path.join(dir, 'bad.yaml'), 'schemaVersion: 1\ncompliance: { frameworks: [ISO27001, SOC3] }\n');
   await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'bad.yaml') }), (err) => err instanceof ConfigError && /compliance\/frameworks/.test(err.message));
   write(path.join(dir, 'block.yaml'), 'schemaVersion: 1\ncompliance: { blockOn: [critical] }\n');
@@ -249,7 +249,7 @@ test('effective config: compliance.lock stops a project or brief from dropping a
   write(path.join(dir, 'org.yaml'), ORG);
   write(path.join(dir, '.brief2app', 'project-config.yaml'), 'compliance: { frameworks: [ISO27001], blockOn: [blocking, major] }\n');
   const locked = await resolveConfig({ projectRoot: dir, flag: path.join(dir, 'org.yaml'), briefPreferences: { compliance: { lock: false } } });
-  assert.deepEqual(locked.config.compliance, { frameworks: ['ISO27001', 'DPDP'], blockOn: ['blocking'], lock: true });
+  assert.deepEqual(locked.config.compliance, { frameworks: ['ISO27001', 'DPDP'], blockOn: ['blocking'], scf: { release: '2026.4' }, lock: true });
   assert.ok(locked.config.locked.includes('compliance'));
   assert.deepEqual(locked.conflicts.map((c) => `${c.key}<-${c.attemptedBy}:${c.lockedBy}`).sort(),
     ['compliance.blockOn<-project:org:flag', 'compliance.frameworks<-project:org:flag', 'compliance.lock<-brief:org:flag']);

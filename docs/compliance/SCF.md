@@ -1,6 +1,6 @@
 # Secure Controls Framework (SCF) in brief2app
 
-brief2app looks up Secure Controls Framework controls for the frameworks that apply to an app. The SCF is a reference catalogue used unmodified and attributed under CC BY-ND 4.0. It is the one approved exception to the plugin's adoption bar (human decision, 2026-12-27). Org tailoring lives in a separate overlay file (see [ORG-SETUP.md](../ORG-SETUP.md#scf-overlay)), never in the catalogue.
+brief2app looks up Secure Controls Framework controls for the frameworks that apply to an app. The SCF is a reference catalogue used unmodified and attributed under CC BY-ND 4.0. It is the one approved exception to the plugin's adoption bar (human decision, 2026-12-27). Org tailoring lives in a separate overlay file (see [ORG-SETUP.md](../ORG-SETUP.md#9-compliance-scf-lookups-and-overlay-optional)), never in the catalogue.
 
 > brief2app includes the Secure Controls Framework® (SCF) content, © Secure Controls Framework Council, LLC, used under the Creative Commons Attribution-NoDerivatives 4.0 International Public License (https://creativecommons.org/licenses/by-nd/4.0/legalcode.en). Source: https://securecontrolsframework.com. No changes were made to the SCF content. The SCF is provided as-is, without warranties (see the licence's disclaimer).
 
@@ -42,7 +42,7 @@ The question was whether SCF's framework mappings are machine-readable or exist 
 
 ### Vendor or fetch
 
-The JSON export is 38.6 MB, above the roadmap's 10 MB vendoring limit, so brief2app **does not vendor it**. `brief2app compliance scf fetch` (and the first `compliance scf lookup`) downloads the pinned file into the plugin data dir and checks its SHA-256 before it is used:
+The JSON export is 38.6 MB, above the roadmap's 10 MB vendoring limit, so brief2app **does not vendor it**. `brief2app compliance scf fetch` downloads the pinned file into the plugin data dir at first use (the build's compliance step runs it) and checks its SHA-256 before saving it. Lookups, scope and gates never download: without the file they skip the SCF ids and say so.
 
 - data dir: `$B2A_SCF_DIR`, else `$CLAUDE_PLUGIN_DATA/scf`, else `~/.brief2app/scf`, then `<release>/scf-full-<release>.json`;
 - `vendor/scf/2026.4/` holds only `ATTRIBUTION.md` (licence name and URL, source URL, release, commit) and `SHA256SUMS` (`72a3395a85ed6cada9a979a89cee82b769219f7b6e3b64ea9174865653ec2b11  scf-full-2026.4.json`). No code path writes there.
@@ -52,7 +52,7 @@ The 4.8 MB spreadsheet would fit the limit, but reading it needs a zip and XML p
 ## How brief2app uses the SCF
 
 - **Unmodified.** The file is loaded as published and checked against the pinned SHA-256. A mismatch refuses to load. brief2app never edits, trims, translates or rewrites SCF content, and never ships a cleaned copy.
-- **Ids, titles and references only.** `lib/scf.mjs` exposes SCF ids, control titles, domain names and the mapping references (focal document and requirement ids). It does not read or pass on control descriptions, questions, maturity criteria or assessment objectives, and no agent gets SCF text.
+- **Ids, titles and references only.** `lib/scf.mjs` exposes SCF ids, control titles, domain names and the mapping references (focal document and requirement ids). Its index keeps none of the control descriptions, questions, maturity criteria or assessment objectives, and no agent gets SCF text: generated agent profiles carry SCF ids only.
 - **Attribution.** Every `compliance scf lookup` result and the SCF block of `compliance-scope.json` carry the attribution above.
 - **Org overlay, kept separate.** An org selects or excludes SCF ids and adds notes in its own overlay file (`compliance.overlay` in the org config, `compliance-overlay.schema.json`). The overlay is a filter applied after loading. It cannot hold catalogue text: the schema allows only `select`, `exclude` (`{ id, reason }`) and `notes`.
 - **Per-control SCF ids.** When the catalogue is loaded, `compliance-scope.json` lists, for each applicable brief2app control, the SCF controls that SCF itself maps to that control's clauses for the applying frameworks (a lookup join on SCF's published mappings, computed locally), plus the ids of the control's optional `SCF:` field. The overlay then filters them. No brief2app file currently has an `SCF:` field: writing one would be a brief2app-authored crosswalk to SCF ids, which needs the human's yes.
