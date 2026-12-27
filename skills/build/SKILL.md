@@ -15,6 +15,7 @@ Arguments: `$ARGUMENTS`
 
 1. **The CLI is the source of truth.** All state, gates, budgets and approvals go through it. Never edit `run-state.json`, `approvals.jsonl` or `ledger.jsonl` by hand. Define this once and use it for every call:
    `B2A` = `B2A_DEPS_DIR="${CLAUDE_PLUGIN_DATA}" node "${CLAUDE_PLUGIN_ROOT}/bin/brief2app.mjs"`
+   `B2A` exists only in your session. Subagents call the CLI and the run scripts through the run's wrapper `R/bin/b2a` (the `bin` path that `init-run` and `resume` print; `resume` rewrites it after a plugin update): give its absolute path in every prompt of a role with Bash (delivery manager, developers, integrators, QA, DevOps), and run the scripts under `R/scripts/` with `R/bin/b2a script <name>` yourself too.
 2. **Artifacts, not conversation.** Every handoff is a schema-valid file under `.brief2app/runs/<run-id>/`. Give subagents **paths**, never contents. Keep only their short summaries in your context.
 3. **No code before G2.** Do not run a developer, write outside `.brief2app/`, or install anything until `B2A next <run-id>` reports `g2Approved: true`. Hooks enforce this; do not work around them.
 4. **Real verification.** A phase is done when QA's commands pass and reviewers report no blocking findings, not when an agent says so.

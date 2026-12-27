@@ -25,11 +25,13 @@ import * as prWatch from '../lib/pr-watch.mjs';
 import * as agentHealth from '../lib/agent-health.mjs';
 import { isUiFile } from '../lib/ui-files.mjs';
 import * as compliance from '../lib/compliance.mjs';
+import { writeRunBin } from '../lib/run-bin.mjs';
 
 class UsageError extends Error {}
 
 const out = (obj) => process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`);
-const projectRoot = () => path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+// B2A_PROJECT_DIR is set by the run's R/bin/b2a wrapper, so the CLI finds the run from any working directory.
+const projectRoot = () => path.resolve(process.env.B2A_PROJECT_DIR || process.env.CLAUDE_PROJECT_DIR || process.cwd());
 
 function runCtx(runId) {
   if (!runId) throw new UsageError('run id required');
@@ -120,6 +122,7 @@ commands['init-run'] = async (argv) => {
       st.recordArtifact(run.dir, 'brief', 'artifacts/brief.json');
       st.recordArtifact(run.dir, 'effective-config', 'effective-config.json');
       st.acquireLock(run.dir, { session: st.sessionId(values.session) });
+      writeRunBin(run.dir, { projectRoot: root });
       st.updateStep(run.dir, 'intake', 'done');
     } catch (err) {
       fs.rmSync(run.dir, { recursive: true, force: true });
@@ -129,7 +132,7 @@ commands['init-run'] = async (argv) => {
     return run;
   });
   logEvent(path.join(dir, 'logs'), { runId, stage: 'intake', role: 'orchestrator', event: 'run-created', sources: effective.sources.map((s) => s.layer) });
-  out({ runId, runDir: dir, conflicts: effective.conflicts, warnings: effective.warnings, next: st.nextStep(st.loadState(dir), order(dir)) });
+  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: effective.warnings, next: st.nextStep(st.loadState(dir), order(dir)) });
 };
 
 commands.resume = async (argv) => {
@@ -138,6 +141,7 @@ commands.resume = async (argv) => {
   const { runId, dir } = runCtx(positionals[0]);
   st.acquireLock(dir, { session: st.sessionId(values.session), forceUnlock: values['force-unlock'] });
   st.setActiveRun(root, runId);
+  const bin = writeRunBin(dir, { projectRoot: root });
   const state = st.loadState(dir);
   const changed = st.changedArtifacts(dir, state);
   const reset = [];
@@ -167,7 +171,7 @@ commands.resume = async (argv) => {
   }
   if (state.status === 'rejected') state.status = 'running';
   st.saveState(dir, state);
-  out({ runId, status: state.status, changedArtifacts: changed, resetSteps: reset, next: st.nextStep(st.loadState(dir), order(dir)) });
+  out({ runId, bin, status: state.status, changedArtifacts: changed, resetSteps: reset, next: st.nextStep(st.loadState(dir), order(dir)) });
 };
 
 commands.next = async ([runId]) => {
