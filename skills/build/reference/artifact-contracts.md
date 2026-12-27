@@ -12,7 +12,9 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | compliance agents | <project>/.claude/agents/compliance-<domain>.md, one per domain with applicable controls | agent-profile.schema.json (x-brief2app) | CLI (compliance agents) | compliance-scope |
 | project-profile | artifacts/project-profile.json (existing projects: copy of the approved profile manifest; the profile itself is in `profileDir`) | project-profile.schema.json | CLI (init-run --project) | – |
 | triage | artifacts/triage.md (existing projects) | – | technical-program-manager (triage mode); size recorded with `request-size` | brief, project-profile |
-| impact-report | artifacts/impact-report.json (existing projects; replaces discovery) | impact-report.schema.json | impact-analyst, CLI (impact check) | brief, project-profile |
+| impact-seed | artifacts/impact-seed.json: where the request lands before code exists | impact-seed.schema.json | impact-analyst (seed pass) | brief, project-profile |
+| impact-report | artifacts/impact-report.json (existing projects; replaces discovery) | impact-report.schema.json | CLI (impact analyze), then impact-analyst (judgement), CLI (impact check) | impact-seed or a diff, project-profile |
+| impact-analysis | artifacts/impact-analysis.json: the script's report, kept to check the analyst dropped nothing | impact-report.schema.json | CLI (impact analyze) | – |
 | impact-drift | artifacts/impact-drift.json: every PR or phase diff checked against the report, with the files outside it | – (CLI-owned) | CLI (impact diff, review-scope) | impact-report |
 | human-prs | artifacts/human-prs.json: open human PRs in the report's repos and their overlaps with plan tasks | – (CLI-owned) | CLI (human-prs) | plan |
 | persona-feedback | artifacts/persona-feedback-<smb\|midmarket\|enterprise>.json | persona-feedback.schema.json | client-* | brief |
@@ -21,7 +23,7 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | ux-spec | artifacts/ux-spec.md (only when the brief has a UI) | – | designer-ux | requirements |
 | ux-review | artifacts/ux-review.md (design mode: ux-spec and prototype), artifacts/ux-review-<T>.md (task mode: a UI task brief) | – | ux-reviewer | ux-spec |
 | architecture | artifacts/architecture.json | architecture.schema.json | architect | requirements, effective-config |
-| adr | artifacts/adr-NNN.json | adr.schema.json | architect | architecture |
+| adr | artifacts/adr-NNN.json (optional `paths`: the units it governs) | adr.schema.json | architect | architecture |
 | threat-model | artifacts/threat-model.md | – | security-reviewer | architecture |
 | observability-spec | artifacts/observability-spec.md | – | observability | architecture |
 | plan | artifacts/plan.json + plan.md | plan.schema.json | tech-lead, CLI (render) | requirements, architecture |
@@ -50,9 +52,12 @@ Paths relative to the profile folder (`projects.<name>.profileDir` in the org co
 
 | Artifact | File | Schema | Writer |
 |---|---|---|---|
-| repo map | repo-map-<repo>.json (`recorded`: commit and watched digests) | repo-map.schema.json | repo-reader, CLI (onboard record-repo) |
-| system map | system-map.json | system-map.schema.json | system-mapper |
-| recorded ADRs | adr-NNN.json (`source: recorded-from-code`) | adr.schema.json | architect (recorded-decisions mode) |
+| repo facts | `.brief2app/onboarding/<name>/facts/<repo>.json` in the workspace (regenerable, not in the profile) | repo-facts.schema.json | CLI (onboard facts) |
+| repo map | repo-map-<repo>.json (`recorded`: commit and watched digests) | repo-map.schema.json | repo-reader from the facts' seed, CLI (onboard record-repo) |
+| repo rules | rules/<repo>/AGENTS.md (summary, at most 200 lines) and rules/<repo>/<name>.md with `paths` frontmatter (one per folder convention) | – (checked by onboard check) | repo-reader |
+| system index | system-index.json: tools run, OpenAPI specs, operationId to client method map, the script-owned map parts | system-index.schema.json | CLI (onboard system-index) |
+| system map | system-map.json (calls, contracts, data stores, queues, deployments, jobs and the dependency index are script-owned) | system-map.schema.json | CLI (onboard system-index), system-mapper (roles, flows, entry points) |
+| recorded ADRs | adr/NNNN-<title>.md (MADR 4.0, frontmatter with `paths`, `source: recorded-from-code`) and adr/index.md | adr-frontmatter.schema.json | architect (recorded-decisions mode), CLI (adr index) |
 | compliance profile | compliance-profile.json (when the org sets frameworks) | compliance-profile.schema.json | compliance-officer (onboarding mode) |
 | compliance controls | compliance-controls.json: applicable controls of the org's frameworks, to schedule once | – (CLI-owned) | CLI (onboard compliance) |
 | project config | project-config.yaml (optional) | project-config.schema.json | human |

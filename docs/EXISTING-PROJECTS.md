@@ -29,14 +29,29 @@ Onboarding records the conventions the project actually uses, per repo and, wher
 
 Developers follow the code nearest to their change: folder convention, then repo, then org. Where a repo mixes formats, the profile names the preferred one for new files. Moving old code to the org structure is never a side effect of a request; onboarding lists the gaps so the human can schedule refactor tasks.
 
+## Scripts first, agents for judgement
+
+Every fact a script can collect is collected by a script, deterministically and without an LLM; agents read the script's JSON and add only what needs judgement. This keeps onboarding and impact analysis cheap, repeatable and checkable.
+
+| Producer | Script (`brief2app ...`) | Agent adds |
+| --- | --- | --- |
+| Repo reader | `onboard facts`: package.json scripts and dependencies, lockfile type, nx.json and project.json, tsconfig, jest/vitest/playwright configs, `.github/workflows` job and check names, AGENTS.md/CLAUDE.md files, ports, OpenAPI operations, folders, and a repo-map seed | Purpose, conventions per folder (sampled source files) with the format preferred for new files, org-config gaps, test baseline |
+| System mapper | `onboard system-index`: `nx graph`, dependency-cruiser, OpenAPI contracts, operationId to generated client method map; the calls, contracts, data stores, queues, deployments, jobs and dependency index of `system-map.json` | Repo roles, the main user flows with entry points, paths and covering tests |
+| Impact analyst | `impact analyze --base/--head` or from a seed: git diff, spec diff and `oasdiff breaking`, client methods and call sites across the workspace repos, the dependency index, `nx show projects --affected`, related tests (`jest --listTests --findRelatedTests`, else a static import scan), flow lookup | The seed (where the request lands) from the profile only; then why, risk, `mayChange`, predicted files, data/queue/config/job dependents and gaps; never explores files, never drops what the script found |
+| Decisions | `adr index`, `adr check`, `adr for-files` | The recorded decisions themselves (MADR 4.0) |
+
+**External tools are optional, free and open source.** Nx, dependency-cruiser, oasdiff and the repo's own jest/vitest are used only when the repo (`node_modules/.bin`) or PATH already has them; a missing tool is recorded as `unavailable` with the reason and the script goes on with its own fallback (a spec diff, a static import scan). Nothing is installed globally. The only network use is `npx` at a pinned version (dependency-cruiser), and only with the opt-in `--npx` flag. ts-morph and scip-typescript are free too and may replace the regex-based client method scan later; no paid tool or service is used (GitNexus and similar hosted code graphs are out).
+
+**Agent-neutral by design.** The plugin may later run with other coding agents (for example opencode), so the scripts are plain CLIs with JSON output, the profile is JSON, YAML and Markdown, and repo conventions are written as `rules/<repo>/AGENTS.md` plus path-scoped Markdown rules (`paths:` frontmatter, the format of Claude Code's `.claude/rules`, readable by any agent). A repo's `CLAUDE.md` may simply point to its `AGENTS.md`. No step depends on a Claude-only feature where a neutral option exists.
+
 ## The onboarding stage (`/brief2app:onboard`)
 
 Seven steps, once per project, ending at one human gate, G0.
 
 1. **Point at repos:** the human names the project and its repos (cloned side by side in one workspace folder); the org config is loaded. Missing repos are reported, not cloned.
-2. **Read each repo**, in parallel: stack, conventions (per folder where a repo mixes formats, with the preferred one for new files), gaps from the org config, commands (lint, typecheck, unit, integration, e2e), affected-test selectors, CI check names, ports, existing `CLAUDE.md` files, test baseline (known local failures, flaky tests).
-3. **Map the system and its flows:** which repo calls which, contracts (OpenAPI, generated clients and their release flow), data stores, queues, deployments; a dependency index; a flow map (main user flows and the code paths they pass through).
-4. **Record decisions:** ADRs only for load-bearing decisions (auth, data ownership, contract and release flow), marked "recorded from existing code".
+2. **Read each repo**, in parallel, from a pinned snapshot (`onboard snapshot`): the facts script first (stack, commands, affected-test selectors, CI check names, ports, existing `AGENTS.md`/`CLAUDE.md` files), then a reader per repo for the conventions (per folder where a repo mixes formats, with the preferred one for new files, written as path-scoped rules), gaps from the org config and the test baseline (known local failures, flaky tests).
+3. **Map the system and its flows:** the system-index script writes which repo calls which, contracts (OpenAPI, generated clients and their methods), data stores, queues, deployments and a dependency index; the mapper adds a flow map (main user flows, their entry points and the code paths they pass through).
+4. **Record decisions:** ADRs only for load-bearing decisions (auth, data ownership, contract and release flow), marked "recorded from existing code", as MADR 4.0 Markdown with a `paths` frontmatter key and an `index.md` per ADR folder, so `brief2app adr for-files` can list the decisions that govern the files a task touches.
 5. **Compliance facts:** the org's compliance frameworks apply by default. The compliance officer only reads app facts from the code (personal data, payments, auth) so the right controls and `compliance-<domain>` agents are generated. Only new changes are checked; a one-time list of applicable controls goes to the human to schedule.
 6. **Agents and scripts:** generate `<repo>-developer` agents, plus project-specific scripts. `compliance-<domain>` agents are generated per run from the stored compliance profile, and the impact analyst is a plugin agent.
 7. **Smoke task per repo:** a no-op branch proves worktree, install, affected tests and push work (push is optional / dry-run if the org forbids it), so permission and tool gaps show before real work.
@@ -48,9 +63,11 @@ G0: one gate on the whole profile diff, approved by the approvers the org config
 | Output | Scope | Content | Home |
 | --- | --- | --- | --- |
 | Project config | Project | Repos, default branches, stacks, environments, deployments (existing `project-config` schema) | Org knowledge repo, next to the org config |
+| Repo facts | Per repo | What the facts script read (regenerable) | Workspace `.brief2app/onboarding/<name>/facts/`, not committed |
 | Repo map | Per repo | Purpose, stack, conventions, org-config gaps, commands, affected-test selectors, CI checks, ports, test baseline, flaky tests, recorded commit | Org knowledge repo, one file per repo |
-| System map | Project | Repo calls, contracts, data stores, queues; dependency index; flow map | Org knowledge repo |
-| Recorded ADRs | Project | Load-bearing decisions found in code | Org knowledge repo, or the repo's ADR folder |
+| Repo rules | Per repo | `rules/<repo>/AGENTS.md` (at most 200 lines) and one path-scoped rule per folder convention | Org knowledge repo |
+| System index and map | Project | `system-index.json` (tools run, specs, client methods); `system-map.json`: repo calls, contracts, data stores, queues, dependency index (script-owned), flow map with entry points | Org knowledge repo |
+| Recorded ADRs | Project | Load-bearing decisions found in code, `adr/NNNN-<title>.md` (MADR 4.0, `paths`) and `adr/index.md` | Org knowledge repo, or the repo's ADR folder |
 | Developer agents | Per repo | `<repo>-developer` built from the repo map and org coding standard | Workspace `.claude/agents`, regenerated, not committed |
 | Compliance profile and agents | Project | App facts, org frameworks, `compliance-<domain>` agents | Profile in org knowledge repo; agents regenerated |
 | Project scripts | Project | Only project-specific recurring steps; generic ones (PR check, merge-and-cleanup, ports) live in the plugin | Org knowledge repo |
@@ -63,13 +80,14 @@ A project is a named set of repos; a repo can belong to several projects and its
 
 For existing projects the discovery personas are dropped and replaced by an **impact analyst**. On a running project the bigger risk is a change that is correct for its own requirement and breaks a different flow.
 
-- **Reads:** the request, system map, dependency index, flow map, repo maps.
-- **Traces**, from each place the change will touch: code callers across repos; contracts (endpoints and consumers, generated clients, events and queue messages with producers and consumers); data (tables, collections, cache keys with readers and writers); user flows through the touched code; config and jobs (feature flags, cron jobs, workers).
-- **Writes:** `impact-report.json`: touched units, direct and indirect dependents, flows at risk, repos touched, tests already covering each, gaps.
+- **Seed:** the analyst places the request in the profile (`impact-seed.json`: units and OpenAPI operations), reading only the profile.
+- **Script** (`brief2app impact analyze`), from the seed or a real diff, traces from each place the change will touch: code callers across repos; contracts (endpoints and consumers, generated clients, events and queue messages with producers and consumers); data (tables, collections, cache keys with readers and writers); user flows through the touched code; config and jobs (feature flags, cron jobs, workers).
+  The script follows code, contracts, client methods, the dependency index, Nx and test relations; the analyst then adds the data, queue, config and job dependents the map shows, and the judgement (risk, may change, predicted files).
+- **Writes:** `impact-report.json`: touched units, direct and indirect dependents, flows at risk, repos touched, tests already covering each, gaps, and an `analysis` block (refs, changed files, operations, which tools ran or were unavailable).
 - **Used by the run:**
   1. Requirements get a regression check per flow at risk.
   2. The plan includes every repo the report names and a regression-test task per gap.
-  3. On each PR the actual diff is compared with the report; a file outside the predicted impact is flagged for review and recorded next to the report (`impact-drift.json`); the impact analyst updates the report when the change there is right.
+  3. On each PR the actual diff is compared with the report; a file outside the predicted impact is flagged for review and recorded next to the report (`impact-drift.json`); `impact analyze --base --head` and the analyst's judgement pass update the report when the change there is right.
   4. The human sees the flows at risk at the plan gate as one short list.
 - Runs for every request size; only depth changes.
 
@@ -86,7 +104,7 @@ The TPM decides the size at intake from the brief and the profile; the human can
 
 ## Keeping the profile current
 
-- The profile records the commit it was read from per repo. At intake each run compares each repo's default branch with it; changed package scripts, CI workflows, `CLAUDE.md` files, or a new repo mark it stale.
+- The profile records the commit it was read from per repo. At intake each run compares each repo's default branch with it; changed package scripts, CI workflows, `CLAUDE.md` or `AGENTS.md` files, or a new repo mark it stale.
 - Stale: re-read only changed repos, regenerate their agents and scripts, show the diff at the first gate (the refresh's G0, before the run starts). No full re-onboarding.
 - Learned rules: a human decision during a run becomes a learned rule through the retro or a small PR to the profile.
 - Full re-onboarding only on request, when a repo is added, or when the stack changes.
@@ -111,9 +129,10 @@ The TPM decides the size at intake from the brief and the profile; the human can
 ## First version: how it is built
 
 - `/brief2app:onboard` (`skills/onboard`) runs the seven steps from the main thread; `brief2app onboard ...` keeps the step state in `.brief2app/onboarding/<name>/` and the profile in the profile folder (`projects.<name>.profileDir`, default `.brief2app/projects/<name>`). brief2app does not commit or push the profile; the human commits it to the org knowledge repo.
-- Agents: `repo-reader` (step 2), `system-mapper` (step 3), the architect in recorded-decisions mode (step 4), the compliance officer in onboarding mode (step 5), `impact-analyst` per request. `brief2app onboard agents` writes the `<repo>-developer` profiles from the repo maps.
+- Scripts: `onboard snapshot` (pinned default-branch commit, a clean checkout or a detached worktree), `onboard facts`, `onboard system-index [--npx]`, `impact analyze`, `adr index|check|for-files`. `onboard check` refuses a system map whose script-owned parts differ from `system-index.json`, rules that miss a folder convention, and recorded ADRs that are not MADR files; `impact check` refuses a report that drops what the script found.
+- Agents: `repo-reader` (step 2), `system-mapper` (step 3), the architect in recorded-decisions mode (step 4), the compliance officer in onboarding mode (step 5), `impact-analyst` per request (seed and judgement passes, tools Read and Write only). `brief2app onboard agents` writes the `<repo>-developer` profiles from the repo maps and rules.
 - G0 binds to `project-profile.json`, a manifest of every profile file's SHA-256 and every repo's recorded commit and watched-file digests, with the existing approval log (`approvals.jsonl` in the profile folder). Editing any file invalidates it; "approve with changes" does not count as approved.
-- `init-run --project <name>` refuses unless G0 is approved and the profile is current (no stale, missing or new repo). Watched files: `package.json` scripts, `.github/workflows/*.yml`, `CLAUDE.md` files. A commit that changes none of them leaves the profile current.
+- `init-run --project <name>` refuses unless G0 is approved and the profile is current (no stale, missing or new repo). Watched files: `package.json` scripts, `.github/workflows/*.yml`, `CLAUDE.md` and `AGENTS.md` files. A commit that changes none of them leaves the profile current.
 - Request sizes: the TPM proposes one at a `triage` step, recorded with `brief2app request-size` (changeable until the first G1 or G2 decision). For `bug`, `small` and `refactor` the scope is approved with the plan at G2; the CLI runs G1's checks there and records G1 with the same decision.
 - Checks in code: one requirement with `origin: impact:<FLOW-ID>` per flow at risk; a plan task in every repo of the report (owner `<repo>-developer` or a `<repo>:` title) and a task naming each gap id (for a refactor also each flow id); every org compliance framework applies; `brief2app human-prs` matches open human PRs against the plan's files; `impact diff` and `review-scope` list changed files outside the prediction.
 
