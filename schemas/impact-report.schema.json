@@ -27,7 +27,8 @@
       "level": { "enum": ["direct", "indirect"] },
       "risk": { "$ref": "#/$defs/risk" },
       "mayChange": { "type": "boolean", "description": "The change is expected to edit this unit too (counts as predicted in the PR diff check)" },
-      "tests": { "$ref": "#/$defs/tests" } } } },
+      "tests": { "$ref": "#/$defs/tests" },
+      "source": { "$ref": "engine-result.schema.json#/$defs/source" }, "engine": { "$ref": "engine-result.schema.json#/$defs/engine" } } } },
     "flowsAtRisk": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "name", "why", "risk"], "properties": {
       "id": { "$ref": "system-map.schema.json#/$defs/flowId" },
       "name": { "type": "string", "minLength": 1 },
@@ -56,6 +57,9 @@
         "tools": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["tool", "status"], "properties": {
           "tool": { "type": "string" }, "repo": { "type": "string" },
           "status": { "enum": ["ran", "failed", "unavailable"] }, "via": { "type": "string" }, "reason": { "type": "string" } } } },
+        "engines": { "type": "array", "items": { "$ref": "engine-result.schema.json#/$defs/entry" }, "description": "Optional impact engine (codegraph) this analysis used or could not use (ADR-029); [] when none was installed" },
+        "engineConflicts": { "type": "array", "items": { "$ref": "engine-result.schema.json#/$defs/conflict" }, "description": "Where the engine disagreed with the script; the script's result was kept" },
+        "engineTests": { "type": "array", "items": { "$ref": "engine-result.schema.json#/$defs/test" }, "description": "Tests the engine selects for the change (engine only, or both when the script's related tests have them)" },
         "changedFiles": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } },
         "operations": { "type": "object", "additionalProperties": false, "properties": {
           "changed": { "type": "array", "items": { "type": "string" } }, "breaking": { "type": "array", "items": { "type": "string" } } } },

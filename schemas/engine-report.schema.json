@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "engine-report.schema.json",
+  "title": "Per-engine report of a run (R/artifacts/engine-report.json) or an onboarding (ADR-029)",
+  "description": "What each optional code-graph engine added to the scripts, per call site: items added (engine only), confirmed (both found them) and contradicted (the engine disagreed; the script won), up to 20 examples each, time, index size and the downstream agent cost. The human reads it on the trial run; the retro reads it on every run. There are no thresholds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "scope", "generatedAt", "engines"],
+  "$defs": {
+    "example": { "type": "object", "additionalProperties": false, "required": ["kind", "path"], "properties": {
+      "kind": { "enum": ["link", "route", "symbol", "file", "test", "flow"] },
+      "repo": { "type": "string" }, "path": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }, "target": { "type": "string" } } },
+    "bucket": { "type": "object", "additionalProperties": false, "required": ["count", "examples"], "properties": {
+      "count": { "type": "integer", "minimum": 0 },
+      "examples": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/example" } } } },
+    "cost": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["method", "share", "tokens", "usd", "entries", "byTask"], "properties": {
+      "method": { "type": "string" },
+      "share": { "type": "number", "minimum": 0, "maximum": 1, "description": "Engine-only items / all items of the merged output" },
+      "tokens": { "type": "integer", "minimum": 0 }, "usd": { "type": "number", "minimum": 0 },
+      "entries": { "type": "integer", "minimum": 0, "description": "Ledger entries of the reading role" },
+      "byTask": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["role", "taskId", "tokens", "usd"], "properties": {
+        "role": { "type": "string" }, "taskId": { "type": ["string", "null"] }, "tokens": { "type": "integer", "minimum": 0 }, "usd": { "type": "number", "minimum": 0 } } } } } }] },
+    "section": { "type": "object", "additionalProperties": false, "required": ["status", "at", "added", "confirmed", "contradicted", "scriptOnly", "time", "cost"], "properties": {
+      "status": { "$ref": "engine-result.schema.json#/$defs/status" },
+      "reason": { "type": "string" },
+      "at": { "type": "string", "format": "date-time" },
+      "added": { "$ref": "#/$defs/bucket" }, "confirmed": { "$ref": "#/$defs/bucket" }, "contradicted": { "$ref": "#/$defs/bucket" },
+      "scriptOnly": { "type": "integer", "minimum": 0, "description": "Script items the engine did not find (known gaps included; never contradictions)" },
+      "time": { "type": "object", "additionalProperties": false, "required": ["indexMs", "queryMs", "indexBytes"], "properties": {
+        "indexMs": { "type": "integer", "minimum": 0 }, "queryMs": { "type": "integer", "minimum": 0 }, "indexBytes": { "type": "integer", "minimum": 0 } } },
+      "cost": { "$ref": "#/$defs/cost" },
+      "costReason": { "type": "string", "description": "Why cost is null" },
+      "base": { "type": "string" }, "head": { "type": "string" },
+      "repos": { "type": "array", "items": { "type": "string" } },
+      "crossRepoEdges": { "enum": ["ran", "unavailable"] }, "crossRepoReason": { "type": "string" },
+      "notes": { "type": "array", "items": { "type": "string" } } } }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "scope": { "type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": {
+      "kind": { "enum": ["run", "onboarding", "standalone"] }, "id": { "type": "string", "minLength": 1 } } },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "engines": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "version", "status", "callSites"], "properties": {
+      "id": { "enum": ["codebase-memory-mcp", "codegraph"] },
+      "version": { "type": "string", "description": "The pinned version" },
+      "found": { "type": "string", "description": "The installed version, when it is not the pinned one" },
+      "status": { "$ref": "engine-result.schema.json#/$defs/status" },
+      "reason": { "type": "string" },
+      "callSites": { "type": "object", "additionalProperties": false, "properties": {
+        "systemMap": { "$ref": "#/$defs/section" }, "flows": { "$ref": "#/$defs/section" }, "impact": { "$ref": "#/$defs/section" } } } } } }
+  }
+}

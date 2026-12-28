@@ -302,7 +302,7 @@ test('tools: PATH and local lookup, resolution order, nothing fetched, failures 
   assert.match(tools.resolveTool('nx', { repoDir: root, allowPath: false }).unavailable, /nx: not in .*node_modules.*\.bin$/);
   assert.match(tools.resolveTool('missing-tool', { repoDir: root }).unavailable, /missing-tool: not in .*, not on PATH$/);
   assert.equal(tools.resolveTool('missing-tool').unavailable, 'missing-tool: not on PATH');
-  assert.equal('PINNED' in tools, false);
+  assert.deepEqual(Object.keys(tools.PINNED), ['codebase-memory-mcp', 'codegraph']); // only the optional engines are pinned (ADR-029)
   const real = tools.runTool(tools.resolveTool('sometool'), [], {});
   assert.deepEqual([real.status, real.data], ['ran', 'ok']);
   assert.equal(tools.runTool({ unavailable: 'gone' }, []).status, 'unavailable');

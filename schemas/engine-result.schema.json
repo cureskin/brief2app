@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "engine-result.schema.json",
+  "title": "One item an optional code-graph engine added to, or confirmed in, a script output (ADR-029)",
+  "description": "Engines (codebase-memory-mcp for the system map, codegraph for impact and router flows) only add to what the scripts found. Each merged item carries `source` (script, engine or both) and, when an engine found it, `engine` (`<id>@<version>`). On a disagreement the script's item stays and the conflict is listed under `engineConflicts`. The $defs are shared by system-map, system-index, impact-report and engine-report.",
+  "type": "object",
+  "$defs": {
+    "source": { "enum": ["script", "engine", "both"], "description": "Who found the item: the script only, the engine only, or both" },
+    "engine": { "type": "string", "pattern": "^[a-z0-9-]+@[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$", "description": "The engine and the pinned version that found the item" },
+    "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+    "status": { "enum": ["ran", "failed", "unavailable", "skipped", "off"], "description": "ran; failed (it ran and broke); unavailable (named in the config but missing, or not the pinned version); skipped (auto, not installed, or nothing to run on); off (engines.<key>: off)" },
+    "entry": { "type": "object", "additionalProperties": false, "required": ["id", "version", "status"],
+      "description": "An engine an output used or could not use (skipped and off engines are in the engine report only)",
+      "properties": {
+        "id": { "enum": ["codebase-memory-mcp", "codegraph"] },
+        "version": { "type": "string", "description": "The pinned version" },
+        "status": { "enum": ["ran", "failed", "unavailable"] },
+        "reason": { "type": "string" } } },
+    "conflict": { "type": "object", "additionalProperties": false, "required": ["kind", "kept", "reason"],
+      "description": "The engine disagreed with the script on a target; the script's item was kept",
+      "properties": {
+        "kind": { "enum": ["link", "route", "test"] },
+        "repo": { "$ref": "#/$defs/repo" }, "from": { "$ref": "#/$defs/repo" },
+        "method": { "type": "string" }, "path": { "type": "string" }, "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 },
+        "unit": { "type": "string" },
+        "script": { "type": "string", "description": "What the script says (owner repo, file, or test selection)" },
+        "engine": { "type": "string", "description": "What the engine said" },
+        "kept": { "const": "script" },
+        "reason": { "type": "string", "minLength": 1 },
+        "by": { "$ref": "#/$defs/engine" } } },
+    "location": { "type": "object", "additionalProperties": false, "required": ["name", "file"], "properties": {
+      "name": { "type": "string", "minLength": 1 }, "file": { "type": "string", "minLength": 1 }, "line": { "type": "integer", "minimum": 1 } } },
+    "link": { "type": "object", "additionalProperties": false, "required": ["from", "to", "via", "source", "engine"],
+      "description": "A system-map call an engine found (cross-repo HTTP calls, codebase-memory-mcp)",
+      "properties": {
+        "from": { "$ref": "#/$defs/repo" }, "to": { "$ref": "#/$defs/repo" },
+        "via": { "enum": ["http", "grpc", "graphql", "queue", "event", "database", "package", "other"] },
+        "contract": { "type": "string" }, "description": { "type": "string" },
+        "source": { "enum": ["engine", "both"] }, "engine": { "$ref": "#/$defs/engine" } } },
+    "route": { "type": "object", "additionalProperties": false, "required": ["repo", "method", "path", "file", "source", "engine"],
+      "description": "A route-to-handler edge an engine found (codebase-memory-mcp)",
+      "properties": {
+        "repo": { "$ref": "#/$defs/repo" }, "method": { "type": "string", "minLength": 1 }, "path": { "type": "string", "minLength": 1 },
+        "file": { "type": "string", "minLength": 1 }, "line": { "type": "integer", "minimum": 1 }, "handler": { "type": "string" },
+        "source": { "enum": ["engine", "both"] }, "engine": { "$ref": "#/$defs/engine" } } },
+    "dependent": { "type": "object", "additionalProperties": false, "required": ["unit", "of", "via", "level", "source", "engine"],
+      "description": "An impact-report dependent an engine found (codegraph impact)",
+      "properties": {
+        "unit": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+:[^#\\s][^#]*(#.+)?$" }, "of": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+:[^#\\s][^#]*(#.+)?$" },
+        "via": { "enum": ["code", "contract", "data", "queue", "config", "job"] }, "level": { "enum": ["direct", "indirect"] },
+        "risk": { "enum": ["high", "medium", "low"] }, "mayChange": { "type": "boolean" },
+        "tests": { "type": "array", "items": { "type": "string" } },
+        "source": { "enum": ["engine", "both"] }, "engine": { "$ref": "#/$defs/engine" } } },
+    "test": { "type": "object", "additionalProperties": false, "required": ["unit", "source", "engine"],
+      "description": "A test an engine selects for the change (codegraph affected); `both` when the script's related tests have it too",
+      "properties": {
+        "unit": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+:[^#\\s][^#]*$" },
+        "source": { "enum": ["engine", "both"] }, "engine": { "$ref": "#/$defs/engine" } } },
+    "flow": { "type": "object", "additionalProperties": false, "required": ["repo", "route", "file", "screen", "navigatedFrom", "calls", "source", "engine"],
+      "description": "A router flow of a UI repo (codegraph): the route, its screen, where users navigate from, and the generated-client calls the script found in the screen file",
+      "properties": {
+        "repo": { "$ref": "#/$defs/repo" }, "route": { "type": "string", "minLength": 1 }, "file": { "type": "string", "minLength": 1 }, "line": { "type": "integer", "minimum": 1 },
+        "screen": { "anyOf": [{ "$ref": "#/$defs/location" }, { "type": "null" }] },
+        "navigatedFrom": { "type": "array", "items": { "$ref": "#/$defs/location" } },
+        "calls": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["operationId", "method", "file", "source"], "properties": {
+          "operationId": { "type": "string" }, "method": { "type": "string" }, "file": { "type": "string" },
+          "lines": { "type": "array", "items": { "type": "integer", "minimum": 1 } }, "source": { "const": "script" } } } },
+        "flows": { "type": "array", "items": { "type": "string", "pattern": "^FLOW-[0-9]{3}$" }, "description": "Flows of the system map whose entry points or paths hold the screen (then source is both)" },
+        "source": { "enum": ["engine", "both"] }, "engine": { "$ref": "#/$defs/engine" } } }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/link" },
+    { "$ref": "#/$defs/route" },
+    { "$ref": "#/$defs/dependent" },
+    { "$ref": "#/$defs/test" },
+    { "$ref": "#/$defs/flow" }
+  ]
+}

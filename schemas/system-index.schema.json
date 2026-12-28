@@ -12,6 +12,10 @@
     "repos": { "type": "array", "items": { "type": "object", "required": ["name", "commit"], "properties": { "name": { "type": "string" }, "commit": { "type": ["string", "null"] } } } },
     "tools": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["tool", "status"], "properties": {
       "tool": { "type": "string" }, "repo": { "type": "string" }, "status": { "enum": ["ran", "failed", "unavailable"] }, "via": { "type": "string" }, "reason": { "type": "string" } } } },
+    "engines": { "type": "array", "items": { "$ref": "engine-result.schema.json#/$defs/entry" }, "description": "Optional code-graph engines this index used or could not use (ADR-029); [] when none was installed" },
+    "crossRepoEdges": { "enum": ["ran", "unavailable"], "description": "Whether codebase-memory-mcp's combined index of all repos gave cross-repo links" },
+    "engineConflicts": { "type": "array", "items": { "$ref": "engine-result.schema.json#/$defs/conflict" }, "description": "Where an engine disagreed with the script; the script's item was kept" },
+    "uiFlows": { "type": "array", "items": { "$ref": "engine-result.schema.json#/$defs/flow" }, "description": "Router flows of the UI repos from codegraph: candidates for the mapper's entry points" },
     "nx": { "type": "object", "description": "Per repo: projects and project dependencies from nx graph" },
     "imports": { "type": "object", "description": "Per repo: how the module import graph was built (typescript compiler API or static import scan) and its module count" },
     "astGrep": { "type": "object", "description": "Per repo, when ast-grep ran: Express routes, Mongo collection names and Redis key prefixes" },

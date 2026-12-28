@@ -26,6 +26,7 @@ cicd:
     skipLabels: [claude-pr-steward-watching]   # PRs with these labels are WAIT "external fixer"
     intervalSec: 120
     minRateRemaining: 100
+engines: { systemMap: auto, impact: auto }   # optional code-graph engines (codebase-memory-mcp, codegraph): auto = used when the pinned version is installed, never required; off = never; the scripts win on any disagreement
 merge: { requireApprovalOnHead: false }   # true: merge only with a human approval of the head commit; false: reviewDecision APPROVED is enough (an approval before later fix commits counts)
 selfImprove:
   mode: on

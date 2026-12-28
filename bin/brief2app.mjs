@@ -31,6 +31,8 @@ import * as impact from '../lib/impact.mjs';
 import { repoFacts } from '../lib/repo-facts.mjs';
 import { buildSystemIndex } from '../lib/system-index.mjs';
 import { analyzeImpact } from '../lib/impact-analyze.mjs';
+import * as engines from '../lib/engines/index.mjs';
+import { ENGINE_ENV } from '../lib/tools.mjs';
 import * as adr from '../lib/adr.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
 import { writeRunBin } from '../lib/run-bin.mjs';
@@ -688,6 +690,17 @@ function impactDrift(dir, { repo, repoName, changedFiles, where }) {
   return { repo: name, outside };
 }
 
+/** Engine plan of a command (ADR-029): the config's engines keys; indexes go to the plugin data dir, never a repo. */
+const enginePlan = (config) => engines.planEngines({ config, dataDir: runtime().dataDir() });
+
+/** Merge a command's engine sections into a scope's engine-report.json, join the cost ledger, validate and write it. */
+function writeEngineReport(file, scope, plan, ledgerFile) {
+  if (!file || !plan.updates.length) return null;
+  const report = engines.joinCost(engines.mergeReport(readJsonIfExists(file), { scope, updates: plan.updates }), engines.readLedger(ledgerFile));
+  writeJson(file, assertValid('engine-report.schema.json', report, engines.REPORT_FILE));
+  return file;
+}
+
 const gitChanged = (repo, base, branch) => execFileSync('git', ['-C', repo, 'diff', '--name-only', '--no-renames', '-z', `${base}...${branch}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   .split('\0').filter(Boolean);
 
@@ -708,7 +721,7 @@ commands['request-size'] = async ([runId, size, ...rest]) => {
 };
 
 commands.impact = async ([action, ...args]) => {
-  const usage = 'impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--repos a,b] [--depth <size>] [--request "..."] [--out <file>] | impact check <runId> | impact diff <runId> --base <ref> --branch <ref> [--repo <dir>] [--repo-name <name>] [--task <id>]';
+  const usage = 'impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--repos a,b] [--depth <size>] [--request "..."] [--out <file>] [--engine-report <file>] | impact check <runId> | impact diff <runId> --base <ref> --branch <ref> [--repo <dir>] [--repo-name <name>] [--task <id>]';
   if (!['check', 'diff', 'analyze'].includes(action)) throw new UsageError(usage);
   if (action === 'analyze') { impactAnalyze(args, usage); return; }
   const [runId, ...rest] = args;
@@ -737,11 +750,13 @@ commands.impact = async ([action, ...args]) => {
  * size as depth, the brief's title as request, artifacts/impact-seed.json when present; writes
  * artifacts/impact-report.json and the untouched copy artifacts/impact-analysis.json (the analyst may add to the
  * report, never drop what the script found). Without a run: --profile-dir, output to --out or stdout.
+ * The optional impact engine (engines.impact, ADR-029) adds its items tagged by source; its use or skip is
+ * measured in the run's artifacts/engine-report.json (without a run: --engine-report, else next to --out).
  */
 function impactAnalyze(args, usage) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     base: { type: 'string' }, head: { type: 'string' }, seed: { type: 'string' }, 'profile-dir': { type: 'string' }, repos: { type: 'string' },
-    depth: { type: 'string' }, request: { type: 'string' }, out: { type: 'string' },
+    depth: { type: 'string' }, request: { type: 'string' }, out: { type: 'string' }, 'engine-report': { type: 'string' },
   } });
   if (!!values.base !== !!values.head || [values.base, values.head].some((r) => r?.startsWith('-'))) throw new UsageError(`--base and --head go together; ${usage}`);
   if (values.depth && !st.REQUEST_SIZES.includes(values.depth)) throw new UsageError(`--depth ${st.REQUEST_SIZES.join('|')}`);
@@ -760,13 +775,17 @@ function impactAnalyze(args, usage) {
   const seed = seedFile ? assertValid('impact-seed.schema.json', readJson(seedFile), path.basename(seedFile)) : null;
   if (!seed && !values.base) throw new UsageError(`impact analyze needs --base and --head, or a seed (artifacts/impact-seed.json or --seed); ${usage}`);
   const brief = run ? readJsonIfExists(artifactPath(run.dir, 'brief.json')) : null;
+  const plan = enginePlan(run ? effectiveOf(run.dir)?.config : onboardEffective(root, manifest.project)?.config);
   const report = analyzeImpact({ repos, base: values.base, head: values.head, seed, systemMap: readJsonIfExists(path.join(profileDir, 'system-map.json')),
-    request: values.request ?? seed?.request ?? brief?.title, depth: values.depth ?? run?.state.requestSize ?? 'small' });
+    request: values.request ?? seed?.request ?? brief?.title, depth: values.depth ?? run?.state.requestSize ?? 'small', engines: plan });
   assertValid('impact-report.schema.json', report, 'impact-report.json');
   const outFile = values.out ? path.resolve(root, values.out) : run ? artifactPath(run.dir, 'impact-report.json') : null;
   if (outFile) writeJson(outFile, report);
   if (run) writeJson(artifactPath(run.dir, 'impact-analysis.json'), report);
-  const summary = { touched: report.touched.length, dependents: report.dependents.length, flowsAtRisk: report.flowsAtRisk.map((f) => f.id), repos: report.repos.map((r) => r.name), gaps: report.gaps.map((g) => g.id), tools: report.analysis.tools };
+  const reportFile = run ? artifactPath(run.dir, engines.REPORT_FILE) : values['engine-report'] ? path.resolve(root, values['engine-report']) : outFile ? path.join(path.dirname(outFile), engines.REPORT_FILE) : null;
+  const engineReport = writeEngineReport(reportFile, run ? { kind: 'run', id: run.runId } : { kind: 'standalone', id: manifest.project }, plan, run ? budget.ledgerPath(run.dir) : null);
+  const summary = { touched: report.touched.length, dependents: report.dependents.length, flowsAtRisk: report.flowsAtRisk.map((f) => f.id), repos: report.repos.map((r) => r.name), gaps: report.gaps.map((g) => g.id), tools: report.analysis.tools,
+    engines: report.analysis.engines, ...(engineReport ? { engineReport } : {}) };
   out(outFile ? { file: outFile, ...summary, next: run ? 'impact-analyst adds judgement to the report (no file exploration), then "impact check"' : undefined } : report);
 }
 
@@ -982,11 +1001,13 @@ commands.onboard = async ([action, ...rest]) => {
       return { name: r, dir: snap.path, facts };
     });
     const mapFile = path.join(dir, 'system-map.json');
-    const { index, systemMap } = buildSystemIndex({ project, repos, existing: readJsonIfExists(mapFile) });
+    const plan = enginePlan(config);
+    const { index, systemMap } = buildSystemIndex({ project, repos, existing: readJsonIfExists(mapFile), engines: plan });
     writeJson(path.join(dir, 'system-index.json'), assertValid('system-index.schema.json', index, 'system-index.json'));
     writeJson(mapFile, assertValid('system-map.schema.json', systemMap, 'system-map.json'));
-    out({ project, systemIndex: path.join(dir, 'system-index.json'), systemMap: mapFile, tools: index.tools,
-      counts: { contracts: systemMap.contracts.length, calls: systemMap.calls.length, dependencyIndex: systemMap.dependencyIndex.length, clientMethods: index.clientMethods.length, routes: (systemMap.routes ?? []).length, flows: systemMap.flows.length },
+    const engineReport = writeEngineReport(path.join(pp.onboardingDir(root, project), engines.REPORT_FILE), { kind: 'onboarding', id: project }, plan, null);
+    out({ project, systemIndex: path.join(dir, 'system-index.json'), systemMap: mapFile, tools: index.tools, engines: index.engines, ...(engineReport ? { engineReport } : {}),
+      counts: { contracts: systemMap.contracts.length, calls: systemMap.calls.length, dependencyIndex: systemMap.dependencyIndex.length, clientMethods: index.clientMethods.length, routes: (systemMap.routes ?? []).length, flows: systemMap.flows.length, uiFlows: (index.uiFlows ?? []).length, engineConflicts: (index.engineConflicts ?? []).length },
       next: 'system-mapper adds the user flows and their entry points' });
   } else if (action === 'record-repo') {
     const repo = positionals[1];
@@ -1661,6 +1682,44 @@ commands.ci = async ([action, ...rest]) => {
   } else throw new UsageError('ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check|pr-text');
 };
 
+// ---- optional code-graph engines (ADR-029): status and the per-engine report
+
+commands.engines = async ([action, ...args]) => {
+  const usage = 'engines status [--repo <path>] [--org-config <ref>] | engines report <runId> | engines report --project <name> | engines report --file <engine-report.json> [--ledger <ledger.jsonl>]';
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+    repo: { type: 'string' }, 'org-config': { type: 'string' }, project: { type: 'string' }, file: { type: 'string' }, ledger: { type: 'string' },
+  } });
+  const root = projectRoot();
+  if (action === 'status') {
+    const effective = await resolveConfig({ projectRoot: root, flag: values['org-config'] });
+    const plan = enginePlan(effective.config);
+    const repo = path.resolve(root, values.repo ?? '.');
+    const list = Object.keys(engines.ENGINE_KEYS).map((key) => {
+      const { engine, entry } = engines.resolveEngine(plan, key, { repo });
+      return { key: `engines.${key}`, setting: engines.settingOf(effective.config, key), id: entry.id, pinned: entry.version, status: engine ? 'ready' : entry.status,
+        ...(entry.found ? { found: entry.found } : {}), ...(entry.reason ? { reason: entry.reason } : {}), env: ENGINE_ENV[entry.id] ?? {} };
+    });
+    out({ repo, dataDir: plan.dir, engines: list, note: 'Engines are optional and never installed by brief2app: ready = the pinned version is installed (repo node_modules/.bin, then PATH); the scripts stay the source of truth (docs/ORG-SETUP.md).' });
+    return;
+  }
+  if (action !== 'report') throw new UsageError(usage);
+  let file;
+  let ledger = values.ledger ? path.resolve(root, values.ledger) : null;
+  if (values.file) file = path.resolve(root, values.file);
+  else if (values.project) file = path.join(pp.onboardingDir(root, pp.assertProjectName(values.project)), engines.REPORT_FILE);
+  else if (positionals[0]) {
+    const { dir } = runCtx(positionals[0]);
+    file = artifactPath(dir, engines.REPORT_FILE);
+    ledger ??= budget.ledgerPath(dir);
+  } else throw new UsageError(usage);
+  const report = readJsonIfExists(file);
+  if (!report) throw new Error(`no engine report at ${file}: "onboard system-index" and "impact analyze" write it`);
+  // Cost is joined again on every read: the agent that reads the merged output records its ledger entries later.
+  engines.joinCost(report, engines.readLedger(ledger));
+  writeJson(file, assertValid('engine-report.schema.json', report, engines.REPORT_FILE));
+  out({ file, ...report });
+};
+
 commands.version = async () => out({ version: pluginVersion(), node: process.version });
 
 commands.help = async () => {
@@ -1672,7 +1731,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   onboard snapshot <project> [<repo>...] [--fetch|--remove]   onboard facts <project> [<repo>...] | --dir <repo folder>   onboard system-index <project>   (script-first onboarding: pinned snapshots, repo facts, dependency index)
   onboard approve <project> [--decision approve|approve_with_changes|reject] [--steps read-repos,system-map] [--comment ...]   onboard convention <project> <repo> <file> [--new]
   request-size <runId> bug|small|large|refactor [--reason ...]   impact check <runId>   impact diff <runId> --base <ref> --branch <ref> [--repo <dir>]   human-prs <runId>
-  impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--out <file>]   (deterministic impact chain: diff, breaking spec diff, client methods, call sites, nx affected, related tests, flows)
+  impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--out <file>] [--engine-report <file>]   (deterministic impact chain: diff, breaking spec diff, client methods, call sites, nx affected, related tests, flows)
+  engines status [--repo <path>]   engines report <runId> | --project <name> | --file <f>   (optional code-graph engines: pinned version installed or not; per-engine report of added, confirmed and contradicted items, time and cost)
   adr index|check <dir>   adr for-files --dir <dir> [--repo <name>] <file or glob>...   (MADR 4.0 ADRs with paths; which decisions govern these files)
   resume <runId> [--force-unlock]      next <runId>      status [runId]      finish <runId>
   step <runId> <step> <pending|running|done|failed|skipped> [--error msg]

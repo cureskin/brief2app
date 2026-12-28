@@ -23,7 +23,8 @@
       "from": { "$ref": "#/$defs/repo" }, "to": { "$ref": "#/$defs/repo" },
       "via": { "enum": ["http", "grpc", "graphql", "queue", "event", "database", "package", "other"] },
       "contract": { "type": "string", "description": "Contract id" },
-      "description": { "type": "string" } } } },
+      "description": { "type": "string" },
+      "source": { "$ref": "engine-result.schema.json#/$defs/source" }, "engine": { "$ref": "engine-result.schema.json#/$defs/engine" } } } },
     "contracts": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "kind", "owner", "consumers"], "properties": {
       "id": { "type": "string", "pattern": "^CON-[A-Za-z0-9-]+$" },
       "kind": { "enum": ["openapi", "graphql", "grpc", "event", "queue-message", "package", "other"] },
@@ -54,10 +55,12 @@
       "kind": { "enum": ["cron", "worker", "feature-flag", "config", "migration"] },
       "schedule": { "type": "string" },
       "touches": { "type": "array", "items": { "type": "string" } } } } },
-    "routes": { "type": "array", "description": "HTTP routes found in the code (Express-style calls through ast-grep, when installed); written by the script",
+    "routes": { "type": "array", "description": "HTTP routes found in the code (Express-style calls through ast-grep, when installed; route-to-handler edges of codebase-memory-mcp, when installed, tagged by source); written by the script",
       "items": { "type": "object", "additionalProperties": false, "required": ["repo", "method", "path", "file"], "properties": {
         "repo": { "$ref": "#/$defs/repo" }, "method": { "type": "string", "minLength": 1 }, "path": { "type": "string", "minLength": 1 },
-        "file": { "type": "string", "minLength": 1 }, "line": { "type": "integer", "minimum": 1 } } } },
+        "file": { "type": "string", "minLength": 1 }, "line": { "type": "integer", "minimum": 1 },
+        "handler": { "type": "string", "description": "Handler function (from an engine's route-to-handler edge)" },
+        "source": { "$ref": "engine-result.schema.json#/$defs/source" }, "engine": { "$ref": "engine-result.schema.json#/$defs/engine" } } } },
     "dependencyIndex": { "type": "array", "description": "Shared units and who depends on them (callers across repos, contract consumers, data readers and writers)",
       "items": { "type": "object", "additionalProperties": false, "required": ["unit", "dependents"], "properties": {
         "unit": { "$ref": "#/$defs/unit" },
