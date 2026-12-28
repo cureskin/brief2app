@@ -54,6 +54,8 @@ const pr = (name, mutate) => {
   if (mutate) mutate(res.data.repository.pullRequest);
   return res;
 };
+/** open-green without an approval: a WAIT entry, so a watcher started on it keeps waiting. */
+const unapproved = () => pr('open-green.json', (n) => { n.reviewDecision = 'REVIEW_REQUIRED'; });
 const graphqlCalls = (gh) => gh.calls.filter((a) => a[0] === 'api' && a[1] === 'graphql').length;
 
 test('watchedPrs takes open or unreported entries, nested or flat, and skips bad keys', () => {
@@ -110,24 +112,28 @@ test('one poll of N PRs makes N GraphQL calls; an unchanged second poll writes n
 
 test('watch exits when a PR gains a ROUTE line, with the digest path and NEXT_MERGE', async (t) => {
   const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' }, 'example-org/ui#2': { state: 'open' } } });
-  const world = { prs: { 'example-org/api#1': gql('open-green.json'), 'example-org/ui#2': gql('sonar-pending.json') } };
+  const world = { prs: { 'example-org/api#1': unapproved(), 'example-org/ui#2': gql('sonar-pending.json') } };
   const clock = fakeClock();
   let polls = 0;
   const sleep = async (ms) => {
     polls += 1;
-    if (polls === 2) world.prs['example-org/ui#2'] = gql('sonar-annotation.json');
+    if (polls === 2) Object.assign(world.prs, { 'example-org/api#1': gql('open-green.json'), 'example-org/ui#2': gql('sonar-annotation.json') });
     await clock.sleep(ms);
   };
   const r = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep, config, intervalSec: 60 });
   assert.deepEqual(r, { code: 0, result: {
-    changed: [{ pr: 'example-org/ui#2', verdict: 'ROUTE', reasons: ['sonar: 1 new issues'] }],
+    changed: [
+      { pr: 'example-org/api#1', verdict: 'MERGE', reasons: ['approved', 'checks: 2/2 green', 'sonar: quality gate passed, 0 new issues', 'deps merged: none'] },
+      { pr: 'example-org/ui#2', verdict: 'ROUTE', reasons: ['sonar: 1 new issues'] },
+    ],
     digest: artifact(dir, 'pr-digest.json'),
     nextMerge: ['example-org/api#1'],
   } });
   assert.equal(polls, 2);
-  // A restart compares with the saved state: nothing changed, so it times out.
-  const again = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep: clock.sleep, config, intervalSec: 60, maxMinutes: 3 });
-  assert.deepEqual(again, { code: EXIT_TIMEOUT, result: { timeout: true } });
+  // A restart with nothing changed still exits at once: both PRs need action, so the saved state is no quiet baseline.
+  const again = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep: () => assert.fail('no sleep'), config, intervalSec: 60, maxMinutes: 3 });
+  assert.equal(again.result.reason, 'actionable-at-start');
+  assert.deepEqual(again.result.changed.map((c) => `${c.pr} ${c.verdict}`), ['example-org/api#1 MERGE', 'example-org/ui#2 ROUTE']);
 });
 
 test('moving into WAIT never wakes; coming back to ROUTE does', async (t) => {
@@ -181,19 +187,15 @@ test('a new head the tracker already records does not wake by itself; a new reas
   assert.equal(isActionableChange(route, route), false);
 
   const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open', headSha: '3333333' } } });
-  const route1 = gql('threads.json');
-  const world = { prs: { 'example-org/api#1': route1 } };
-  const clock = fakeClock();
-  let polls = 0;
-  const sleep = async (ms) => {
-    polls += 1;
-    if (polls === 1) world.prs['example-org/api#1'] = pr('threads.json', (n) => { n.headRefOid = '3333333333333333333333333333333333333333'; });
-    if (polls === 3) world.prs['example-org/api#1'] = pr('threads.json', (n) => { n.headRefOid = '3333333333333333333333333333333333333333'; n.reviewThreads.nodes[0].isResolved = false; n.comments.nodes.splice(1, 1); });
-    await clock.sleep(ms);
-  };
-  const r = await watch({ runDir: dir, gh: fakeGh(world), now: clock.now, sleep, config, intervalSec: 60 });
-  assert.deepEqual(r.result.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 3 open', 'bot findings: 1 open'] }]);
-  assert.equal(polls, 3, 'the recorded push alone did not wake it');
+  const world = { prs: { 'example-org/api#1': gql('threads.json') } };
+  const gh = fakeGh(world);
+  const poll = async () => (await pollOnce({ runDir: dir, gh, config })).changed;
+  assert.deepEqual(await poll(), [], 'baseline');
+  world.prs['example-org/api#1'] = pr('threads.json', (n) => { n.headRefOid = '3333333333333333333333333333333333333333'; });
+  assert.deepEqual(await poll(), [], 'the recorded push alone does not wake it');
+  assert.deepEqual(await poll(), []);
+  world.prs['example-org/api#1'] = pr('threads.json', (n) => { n.headRefOid = '3333333333333333333333333333333333333333'; n.reviewThreads.nodes[0].isResolved = false; n.comments.nodes.splice(1, 1); });
+  assert.deepEqual(await poll(), [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 3 open', 'bot findings: 1 open'] }]);
 });
 
 test('watch wakes when CI never starts on an open head', async (t) => {
@@ -235,7 +237,7 @@ test('nextSleepMs waits for the rate-limit reset when few points are left', () =
 
 test('watch backs off until the rate limit resets, within its time limit', async (t) => {
   const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' } } });
-  const low = pr('open-green.json');
+  const low = unapproved();
   low.data.rateLimit = { cost: 4, remaining: 10, resetAt: '2026-12-06T00:30:00Z' };
   const clock = fakeClock();
   const sleeps = [];
@@ -270,6 +272,86 @@ test('watch retries transient gh failures and gives up after maxFailures in a ro
   await assert.rejects(watch({ runDir: dir, gh: fakeGh(down), now: clock.now, sleep: clock.sleep, maxFailures: 2 }), /gh failed 2 times in a row; last error: HTTP 502/);
 });
 
+/** Start a watcher on one tracked PR whose GraphQL answer is `res`; a sleep fails the test unless `waits` allows it. */
+async function watchAtStart(t, res, { waits = false, tracker = { state: 'open' }, baseline = false } = {}) {
+  const dir = tmpRun(t, { prs: { 'example-org/api#1': tracker } });
+  const gh = fakeGh({ prs: { 'example-org/api#1': res } });
+  if (baseline) await pollOnce({ runDir: dir, gh, config });
+  const clock = fakeClock();
+  let sleeps = 0;
+  const sleep = async (ms) => { sleeps += 1; if (!waits) assert.fail('slept before reporting an actionable start'); await clock.sleep(ms); };
+  const r = await watch({ runDir: dir, gh, now: clock.now, sleep, config, intervalSec: 60, maxMinutes: 3 });
+  return { dir, r, sleeps };
+}
+
+test('watch exits at start, before any sleep, when a PR already has a red head', async (t) => {
+  const { dir, r } = await watchAtStart(t, gql('test-failure.json'));
+  assert.equal(r.code, 0);
+  assert.equal(r.result.reason, 'actionable-at-start');
+  assert.deepEqual(r.result.changed.map((c) => c.verdict), ['ROUTE']);
+  assert.match(r.result.changed[0].reasons.join('; '), /failed: .*\(root-cause fix\)/);
+  assert.deepEqual([r.result.digest, r.result.nextMerge], [artifact(dir, 'pr-digest.json'), []]);
+  assert.equal(stateOf(dir).exits['actionable-at-start'], 1, 'counted as its own exit reason');
+});
+
+test('watch exits at start on unanswered review threads, even when the saved state already shows them', async (t) => {
+  const { r } = await watchAtStart(t, gql('threads.json'), { baseline: true });
+  assert.deepEqual(r.result.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 2 open', 'bot findings: 1 open'] }]);
+  assert.equal(r.result.reason, 'actionable-at-start');
+});
+
+test('watch exits at start when a PR is approved and green, or merged but not yet recorded in the tracker', async (t) => {
+  const green = await watchAtStart(t, gql('open-green.json'));
+  assert.deepEqual([green.r.result.changed.map((c) => c.verdict), green.r.result.nextMerge], [['MERGE'], ['example-org/api#1']]);
+  const merged = await watchAtStart(t, gql('merged.json'));
+  assert.deepEqual(merged.r.result.changed.map((c) => c.verdict), ['MERGED']);
+});
+
+test('entries the tracker records as merged or closed are listed from the tracker, with no gh call', async (t) => {
+  const tracker = { prs: {
+    'example-org/api#1': { state: 'open' },
+    'example-org/api#2': { state: 'merged', reported: false, headSha: '2222222abc', developer: 'api-developer' },
+    'example-org/ui#3': { state: 'closed' },
+    'example-org/ui#4': { state: 'open', mergedAt: '2026-12-06T00:00:00Z' },
+  } };
+  const dir = tmpRun(t, tracker);
+  const gh = fakeGh({ prs: { 'example-org/api#1': unapproved() } });
+  const poll = await pollOnce({ runDir: dir, gh, config });
+  assert.deepEqual(gh.calls.map((a) => a.find((x) => x.startsWith('number='))), ['number=1'], 'only the open PR is queried');
+  assert.deepEqual(poll.recorded, ['example-org/api#2', 'example-org/ui#3', 'example-org/ui#4']);
+  assert.deepEqual(poll.changed, []);
+  assert.deepEqual(poll.digest.prs.map((p) => `${p.key} ${p.verdict} ${p.head} ${p.reasons.join('; ')}`), [
+    'example-org/api#1 WAIT 1111111 no approval',
+    'example-org/ui#3 CLOSED null closed without merge (recorded in the tracker)',
+    'example-org/api#2 MERGED 2222222 merged (recorded in the tracker)',
+    'example-org/ui#4 MERGED null merged (recorded in the tracker)',
+  ]);
+  assert.equal(poll.digest.prs.find((p) => p.key === 'example-org/api#2').agent, 'api-developer');
+  assert.deepEqual(Object.keys(stateOf(dir).prs), ['example-org/api#1']);
+  // The watcher neither queries nor wakes on recorded entries: it waits on the open PR.
+  const clock = fakeClock();
+  const r = await watch({ runDir: dir, gh, now: clock.now, sleep: clock.sleep, config, intervalSec: 60, maxMinutes: 2 });
+  assert.equal(r.code, EXIT_TIMEOUT);
+  // With only recorded entries left, there is nothing to query: idle, and no gh call.
+  const done = tmpRun(t, { prs: { 'example-org/api#2': tracker.prs['example-org/api#2'] } });
+  const none = () => assert.fail('no gh call for a recorded merge');
+  assert.deepEqual((await watch({ runDir: done, gh: none, sleep: none, config })).result, { changed: [], idle: true });
+  const listed = await pollOnce({ runDir: done, gh: none, config });
+  assert.deepEqual(listed.digest.prs.map((p) => p.verdict), ['MERGED']);
+});
+
+test('watch keeps waiting at start when CI is only pending, or a fix round is running', async (t) => {
+  const pending = pr('open-green.json', (n) => {
+    for (const c of n.commits.nodes[0].commit.statusCheckRollup.contexts.nodes) if (c.__typename === 'CheckRun') Object.assign(c, { status: 'IN_PROGRESS', conclusion: null });
+  });
+  const running = await watchAtStart(t, pending, { waits: true });
+  assert.deepEqual([running.r.code, running.sleeps], [EXIT_TIMEOUT, 3]);
+  const fixing = await watchAtStart(t, gql('threads.json'), { waits: true, tracker: { state: 'open', fixing: { since: 'now', items: [302] } } });
+  assert.equal(fixing.r.code, EXIT_TIMEOUT);
+  const none = await watchAtStart(t, gql('open-green.json'), { tracker: { state: 'merged', reported: true } });
+  assert.deepEqual(none.r.result, { changed: [], idle: true }, 'no open PRs: idle as before');
+});
+
 test('watch-prs and pr-digest CLI: idle with an empty tracker, usage errors for bad options', (t) => {
   const dir = tmpProject(t);
   const run = cli(dir, ['init-run', '--brief', path.join(FIX, 'brief.md')]);
@@ -291,7 +373,7 @@ test('watch-prs and pr-digest CLI: idle with an empty tracker, usage errors for 
 
 test('watch exits once with a stall from the health check, then not again for the same stall', async (t) => {
   const dir = tmpRun(t, { prs: { 'example-org/api#1': { state: 'open' } } });
-  const gh = fakeGh({ prs: { 'example-org/api#1': gql('open-green.json') } });
+  const gh = fakeGh({ prs: { 'example-org/api#1': unapproved() } });
   const clock = fakeClock();
   let flagged = [];
   const health = () => ({ flagged });

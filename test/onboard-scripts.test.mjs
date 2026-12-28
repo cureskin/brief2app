@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { tmpProject, write, cli, FIX } from './helpers.mjs';
-import { git, commit, json, put, identityIn } from './onboard-helpers.mjs';
+import { git, commit, json, put, identityIn, ENGINES_OFF } from './onboard-helpers.mjs';
 import { scriptWorkspace, fakeBin, SPEC } from './script-fixtures.mjs';
 import { repoFacts, parseJsonc, listFiles, parseSpec, specOperations } from '../lib/repo-facts.mjs';
 import { methodNames, clientMethods, methodReferences, importsPackage, buildSystemIndex, scriptOwnedErrors, nxGraph } from '../lib/system-index.mjs';
@@ -496,7 +496,7 @@ test('CLI: snapshot, facts, system-index, then a run analyses its impact with th
   const root = scriptWorkspace(tmpProject(t));
   featureBranch(root);
   const b2a = (...a) => cli(root, a);
-  write(path.join(root, '.brief2app', 'org-config.yaml'), `schemaVersion: 1\nprojects:\n  shop:\n    repos: [api, client, web]\n    approvers: [${JSON.stringify(identityIn(root))}]\n`);
+  write(path.join(root, '.brief2app', 'org-config.yaml'), `schemaVersion: 1\n${ENGINES_OFF}projects:\n  shop:\n    repos: [api, client, web]\n    approvers: [${JSON.stringify(identityIn(root))}]\n`);
   const P = path.join(root, '.brief2app', 'projects', 'shop');
   assert.equal(b2a('onboard', 'init', '--project', 'shop').code, 0);
   assert.match(b2a('onboard', 'facts', 'shop').stderr, /no snapshot of api: run "onboard snapshot shop" first/);

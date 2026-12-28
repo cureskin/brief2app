@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "engine-report.schema.json",
   "title": "Per-engine report of a run (R/artifacts/engine-report.json) or an onboarding (ADR-029)",
-  "description": "What each optional code-graph engine added to the scripts, per call site: items added (engine only), confirmed (both found them) and contradicted (the engine disagreed; the script won), up to 20 examples each, time, index size and the downstream agent cost. The human reads it on the trial run; the retro reads it on every run. There are no thresholds.",
+  "description": "What each code-graph engine added to the scripts, per call site: items added (engine only), confirmed (both found them) and contradicted (the engine disagreed; the script won), up to 20 examples each, time, index size and the downstream agent cost. The human reads it on the trial run; the retro reads it on every run. There are no thresholds.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "scope", "generatedAt", "engines"],

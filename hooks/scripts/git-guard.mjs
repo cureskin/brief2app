@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
-import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL } from './shell-parse.mjs';
+import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL, LOOP_WORDS } from './shell-parse.mjs';
 import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
 
 const SHARED_STORE = 'another developer\'s in-flight work lives in the shared .git';
@@ -422,6 +422,85 @@ export function checkBranchCreate(seg, projectRepos) {
   return null;
 }
 
+/** gh commands the guard allows that only read; every other allowed gh command writes to GitHub. */
+const GH_READS = new Set(['auth status', 'repo view', 'pr view', 'pr list', 'pr checks', 'run view', 'run list']);
+/** A word the shell expands: a variable, a command substitution (SUBST marker) or a backquote. */
+const SHELL_EXPANSION = /[$`]/;
+
+/** A `gh api` field or input flag in any form (-f k=v, -fk=v, -if k=v, --field=k=v, --input f): gh then sends a POST. */
+const GH_API_FIELD = /^(--field|--raw-field|--input)(=|$)|^-[a-zA-Z]*[fF]/;
+
+/** Explicit HTTP method of a `gh api` call in any form (-X POST, -XPOST, -iXPOST, --method POST, --method=POST), uppercase, else undefined. */
+export function ghApiMethod(seg) {
+  const args = seg.slice(seg.indexOf('api') + 1);
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--method') return String(args[i + 1] ?? '').toUpperCase();
+    if (a.startsWith('--method=')) return a.slice('--method='.length).toUpperCase();
+    const m = /^-[a-zA-Z]*X(.*)$/.exec(a);
+    if (m) return String(m[1] ? m[1].replace(/^=/, '') : args[i + 1] ?? '').toUpperCase();
+  }
+  return undefined;
+}
+
+/** True when a `gh api` call writes: a method other than GET, or any field/input flag. */
+const ghApiWrites = (seg) => (ghApiMethod(seg) ?? 'GET') !== 'GET' || seg.slice(seg.indexOf('api') + 1).some((a) => GH_API_FIELD.test(a));
+
+const LABEL_VALUE_FLAGS = {
+  create: { '--color': 'color', '-c': 'color', '--description': 'description', '-d': 'description', '--repo': 'repo', '-R': 'repo' },
+  edit: { '--color': 'color', '-c': 'color', '--description': 'description', '-d': 'description', '--name': 'name', '-n': 'name', '--repo': 'repo', '-R': 'repo' },
+};
+
+/**
+ * `gh label create|edit` on one of the run's repos (human decision 2026-12-28: a run task created the labels of the
+ * human's label guide). The repo is `--repo`/`-R`, else the cwd's: every GitHub remote of the cwd (and of each earlier
+ * `cd` target) must be a run repo, and GH_REPO/GH_HOST must not be set; when it cannot be determined, it is refused.
+ * Allowed: one literal label name, --color <hex>, --description, --repo, and for edit --name; never `create --force`
+ * (it overwrites an existing label's colour and description; `gh label edit` is the way to change one), and never
+ * `gh label delete` or `clone` (refused as any other gh command). Literal arguments only: the caller refuses shell
+ * expansions in gh writes before this runs.
+ * opts: {projectRepos: Set<lowercase owner/repo>, cwdRepos: () => string[]|null, ghEnv: string|null (why GH_REPO/GH_HOST
+ * cannot be trusted)}. Returns null when allowed, else the reason.
+ */
+export function checkLabelWrite(seg, action, { projectRepos, cwdRepos, ghEnv }) {
+  const at = seg.indexOf(action, seg.indexOf('label') + 1);
+  if (seg.slice(1, at).some((a) => a.startsWith('-'))) return `gh label ${action}: put options after the subcommand`;
+  const flags = LABEL_VALUE_FLAGS[action];
+  const values = {};
+  const positional = [];
+  const rest = seg.slice(at + 1);
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (action === 'create' && (a === '--force' || a === '-f' || a.startsWith('--force='))) {
+      return 'gh label create --force is not allowed: it overwrites an existing label\'s colour and description; change an existing label with gh label edit';
+    }
+    const [flag, inline] = a.startsWith('--') && a.includes('=') ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a, undefined];
+    if (Object.hasOwn(flags, flag)) {
+      const v = inline !== undefined ? inline : rest[++i];
+      if (v === undefined || (inline === undefined && v.startsWith('-') && flags[flag] !== 'description')) return `gh label ${action} ${flag} takes a value`;
+      values[flags[flag]] = v;
+      continue;
+    }
+    if (a === '--') { positional.push(...rest.slice(i + 1)); break; }
+    if (a.startsWith('-')) return `gh label ${action} option ${a} is not allowed (only ${Object.keys(flags).filter((f) => f.startsWith('--')).join(', ')})`;
+    positional.push(a);
+  }
+  if (positional.length !== 1 || !positional[0]) return `gh label ${action} takes exactly one label name`;
+  if (values.color !== undefined && !/^#?[0-9a-fA-F]{6}$/.test(values.color)) return `gh label ${action}: --color must be a 6-digit hex colour, not ${values.color}`;
+  const runRepos = [...projectRepos].join(', ') || 'none resolved';
+  if (values.repo !== undefined) {
+    const repo = parseRepo(values.repo)?.toLowerCase();
+    if (!repo || !projectRepos.has(repo)) return `gh label ${action} against ${values.repo} is not allowed (the run's repos only: ${runRepos})`;
+    return null;
+  }
+  if (ghEnv) return `gh label ${action} without --repo is not allowed when ${ghEnv}; pass --repo <owner/name> of one of the run's repos`;
+  const repos = cwdRepos();
+  if (!repos?.length) return `gh label ${action}: the target repo cannot be determined from the working directory; pass --repo <owner/name> of one of the run's repos`;
+  const other = repos.find((r) => !projectRepos.has(r));
+  if (other) return `gh label ${action} in a repo whose remotes include ${other} is not allowed (the run's repos only: ${runRepos}); pass --repo <owner/name>`;
+  return null;
+}
+
 /**
  * Decide on one Bash command. ctx: {cwd, projectRoot (where `git -c` is refused), projectRepo, projectRepos?:Set<lowercase owner/repo>,
  * improveRepos:Set<lowercase owner/repo>, improveTarget?:lowercase owner/repo, exec}. projectRepos (multi-repo
@@ -451,7 +530,33 @@ export function checkCommand(command, ctx) {
   // so a later git may run in ctx.cwd or in any cd target: check every candidate. An unreadable cd target taints them.
   const cdTargets = [];
   let cdUnknown = false;
-  for (const raw of segments(command)) {
+  const segs = segments(command);
+  // A loop runs its commands many times with changing variables, so a gh write in it cannot be checked once.
+  const inLoop = segs.some((s) => LOOP_WORDS.has(s[0]));
+  // GH_REPO / GH_HOST choose the repo or host of a gh command that has no --repo.
+  const ghEnvWord = segs.flat().find((a) => /^GH_(REPO|HOST)=/.test(a));
+  const env = ctx.env || {};
+  const ghEnv = ghEnvWord ? `the command sets ${ghEnvWord.split('=')[0]}`
+    : env.GH_REPO ? 'GH_REPO is set in the environment'
+      : env.GH_HOST && env.GH_HOST !== 'github.com' ? 'GH_HOST is set in the environment' : null;
+  /** Lowercase owner/repo of every remote where a cwd-relative gh command may run; null when unknown. */
+  const cwdRepos = () => {
+    if (cdUnknown) return null;
+    const repos = new Set();
+    for (const dir of new Set([ctx.cwd, ...cdTargets])) {
+      let out;
+      try { out = String(exec('git', ['-C', dir, 'remote', '-v'])); } catch { return null; }
+      const urls = out.split('\n').map((l) => l.trim().split(/\s+/)[1]).filter(Boolean);
+      if (!urls.length) return null;
+      for (const u of urls) {
+        const r = githubRepo(u);
+        if (!r) return null;
+        repos.add(r);
+      }
+    }
+    return [...repos];
+  };
+  for (const raw of segs) {
     // GIT_CONFIG_*, GIT_DIR, ... in the environment can redirect a push after we inspect it
     // (export/env/prefix forms alike; fail closed on any GIT_*= word)
     if (raw.some((a) => /^GIT_\w*=/.test(a))) {
@@ -481,6 +586,9 @@ export function checkCommand(command, ctx) {
       else for (const base of [ctx.cwd, ...cdTargets]) cdTargets.push(path.resolve(base, target));
     }
     if (cmd === 'hub') return 'hub is not allowed during a brief2app run; use gh';
+    if (['find', 'parallel', 'watch'].includes(cmd) && seg.slice(1).some((a) => /^(git|gh)$/.test(path.basename(a.replace(/[\\'"]/g, ''))))) {
+      return `running git/gh through "${cmd}" is not allowed during a brief2app run; run it as its own command`;
+    }
     if (cmd === 'curl' && seg.some((a) => /api\.github\.com/.test(a))) return 'direct GitHub API calls with curl are not allowed; use the allowed gh commands';
 
     if (cmd === 'git') {
@@ -561,6 +669,14 @@ export function checkCommand(command, ctx) {
       const sub = seg.slice(1).filter((a) => !a.startsWith('-'));
       const [group, action] = sub;
       const repoFlag = flagValue(seg, ['--repo', '-R']);
+      // A gh write is checked once, on its literal words: a shell-expanded argument (a variable, $(...), a backquote)
+      // or a loop around it hides what it does (22 label creates ran from a `while read` loop, 2026-12-28).
+      const ghWrite = group === 'api' ? ghApiWrites(seg) : !GH_READS.has(`${group} ${action}`);
+      const literalReason = !ghWrite ? null
+        : seg.slice(1).some((a) => SHELL_EXPANSION.test(a))
+          ? `gh ${[group, action].filter(Boolean).join(' ')} with a shell-expanded argument ($VAR, $(...) or a backquote) cannot be checked; write every argument literally (text from a file: --body-file <path>), as one command`
+          : inLoop ? `gh ${[group, action].filter(Boolean).join(' ')} inside a shell loop cannot be checked; run each command literally, one per call` : null;
+      if (literalReason && group !== 'api') return literalReason;
       if (group === 'auth' && action === 'status') continue;
       if (group === 'auth' && action === 'token') return 'gh auth token would print the credential; not allowed';
       if (group === 'repo' && action === 'fork') {
@@ -687,16 +803,21 @@ export function checkCommand(command, ctx) {
         if (rest.filter((a, i) => !a.startsWith('-') && !/^(--repo|-R|--comment|-c)$/.test(rest[i - 1] || '')).length !== 1) return 'gh pr close takes exactly one PR number, URL or branch';
         continue;
       }
+      if (group === 'label' && (action === 'create' || action === 'edit')) {
+        const reason = checkLabelWrite(seg, action, { projectRepos: projectSet(), cwdRepos, ghEnv });
+        if (reason) return reason;
+        continue;
+      }
       if (group === 'api') {
         const comment = checkCommentPost(seg, projectSet());
-        if (comment === null) continue;
         if (comment) return comment;
+        if (comment === null) { if (literalReason) return literalReason; continue; }
         const branch = checkBranchCreate(seg, projectSet());
-        if (branch === null) continue;
         if (branch) return branch;
-        const method = (flagValue(seg, ['-X', '--method']) || 'GET').toUpperCase();
+        if (branch === null) { if (literalReason) return literalReason; continue; }
+        const method = ghApiMethod(seg) ?? 'GET';
         if (method !== 'GET') return `gh api with method ${method} is not allowed`;
-        if (seg.some((a) => /^(-f|-F|--field|--raw-field|--input)(=|$)/.test(a))) return 'gh api with fields/input (implicit POST) is not allowed';
+        if (seg.slice(seg.indexOf('api') + 1).some((a) => GH_API_FIELD.test(a))) return 'gh api with fields/input (implicit POST) is not allowed';
         if (seg.some((a) => /^(graphql)$/.test(a))) return 'gh api graphql is not allowed';
         continue;
       }
@@ -730,6 +851,7 @@ export function decide(input, { env = process.env, exec = defaultExec } = {}) {
     // Before the G5 flow writes improve.json, selfImprove.mode on still lets improve/* go to the target or a fork of it.
     get improveTarget() { return improveTargetOf(run.dir); },
     exec,
+    env,
     get projectRepos() { // resolved only when a push or gh pr needs it: the root's origin, or each child repo's in a multi-repo workspace
       if (projectRepos === undefined) projectRepos = resolveProjectRepos(projectRoot, exec);
       return projectRepos;

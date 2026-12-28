@@ -92,12 +92,16 @@ export function identityIn(cwd) {
 }
 
 /** Workspace with repos api and web and an org config naming project shop. */
+/** Org-config line that turns both code-graph engines off (tests that do not exercise the engines). */
+export const ENGINES_OFF = 'engines: { systemMap: off, impact: off }\n';
+
 export function workspace(t, { approvers } = {}) {
   const root = tmpProject(t);
   mkRepo(root, 'api', { 'package.json': pkg({ test: 'jest' }), 'src/lib/money.ts': 'export const round = 1;\n', 'CLAUDE.md': '# api\n' });
   mkRepo(root, 'web', { 'package.json': pkg({ build: 'vite' }) });
   const who = approvers ?? [identityIn(root)];
-  write(path.join(root, '.brief2app', 'org-config.yaml'), `schemaVersion: 1\nprojects:\n  shop:\n    repos: [api, web]\n    approvers: ${JSON.stringify(who)}\n`);
+  // The engines are required (ADR-030); these tests are about the profile, so they turn both off explicitly.
+  write(path.join(root, '.brief2app', 'org-config.yaml'), `schemaVersion: 1\n${ENGINES_OFF}projects:\n  shop:\n    repos: [api, web]\n    approvers: ${JSON.stringify(who)}\n`);
   return { root, b2a: (...a) => cli(root, a), P: path.join(root, '.brief2app', 'projects', 'shop') };
 }
 

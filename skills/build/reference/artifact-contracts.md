@@ -17,7 +17,7 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | impact-seed | artifacts/impact-seed.json: where the request lands before code exists | impact-seed.schema.json | impact-analyst (seed pass) | brief, project-profile |
 | impact-report | artifacts/impact-report.json (existing projects; replaces discovery) | impact-report.schema.json | CLI (impact analyze), then impact-analyst (judgement), CLI (impact check) | impact-seed or a diff, project-profile |
 | impact-analysis | artifacts/impact-analysis.json: the script's report, kept to check the analyst dropped nothing | impact-report.schema.json | CLI (impact analyze) | – |
-| engine-report | artifacts/engine-report.json: what the optional code-graph engines added, confirmed and contradicted, time and cost (ADR-029); read by the retro | engine-report.schema.json | CLI (impact analyze; engines report joins the ledger) | – |
+| engine-report | artifacts/engine-report.json: what the code-graph engines added, confirmed and contradicted, time and cost (ADR-029); read by the retro | engine-report.schema.json | CLI (impact analyze; engines report joins the ledger) | – |
 | impact-drift | artifacts/impact-drift.json: every PR or phase diff checked against the report, with the files outside it | – (CLI-owned) | CLI (impact diff, review-scope) | impact-report |
 | human-prs | artifacts/human-prs.json: open human PRs in the report's repos and their overlaps with plan tasks | – (CLI-owned) | CLI (human-prs) | plan |
 | persona-feedback | artifacts/persona-feedback-<smb\|midmarket\|enterprise>.json | persona-feedback.schema.json | client-* | brief |

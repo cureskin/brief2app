@@ -1,0 +1,10 @@
+{
+  "name": "b2a-engine-codegraph",
+  "version": "1.6.7",
+  "private": true,
+  "description": "brief2app pin for codegraph (installed by brief2app engines install)",
+  "license": "MIT",
+  "dependencies": {
+    "@colbymchenry/codegraph": "1.6.7"
+  }
+}
