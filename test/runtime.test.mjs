@@ -62,7 +62,7 @@ test('neutral adapter: B2A_* env, .brief2app/agents, no capabilities, unsupporte
 });
 
 test('claude adapter: Claude Code env first (B2A_PROJECT_DIR of the run wrapper wins), then the neutral aliases; .claude/agents; its capabilities', () => {
-  const rt = claude.create({ CLAUDE_PROJECT_DIR: '/proj', B2A_PROJECT_DIR: '/other', CLAUDE_PLUGIN_DATA: '/pd', B2A_DATA_DIR: '/bd', B2A_SESSION: 's2' });
+  const rt = claude.create({ CLAUDE_PROJECT_DIR: '/proj', B2A_PROJECT_DIR: '/other', CLAUDE_PLUGIN_DATA: '/pd', B2A_DATA_DIR: '/bd', B2A_SESSION: 's2', CLAUDE_CONFIG_DIR: '/nonexistent-b2a-config' });
   assert.equal(rt.id, 'claude-code');
   assert.deepEqual([...rt.capabilities].sort(), ['hooks', 'otel', 'subagentTranscripts', 'workflows', 'worktreeIsolation']);
   assert.equal(rt.projectRoot('/cwd'), path.resolve('/other'), 'the run wrapper sets B2A_PROJECT_DIR');
