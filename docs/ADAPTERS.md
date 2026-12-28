@@ -12,19 +12,19 @@ brief2app's core is plain Node CLIs, JSON files and AGENTS.md-style Markdown, so
 | Adapter method | Claude Code (`lib/runtime/claude.mjs`) | Neutral (`lib/runtime/neutral.mjs`) |
 |---|---|---|
 | `capabilities` | `hooks`, `subagentTranscripts`, `workflows`, `worktreeIsolation`, `otel` | none |
-| `projectRoot(cwd)` | `CLAUDE_PROJECT_DIR`, else `B2A_PROJECT_DIR`, else the working directory | `B2A_PROJECT_DIR`, else the working directory |
+| `projectRoot(cwd)` | `B2A_PROJECT_DIR` (set by the run's `R/bin/b2a` wrapper, ADR-022), else `CLAUDE_PROJECT_DIR`, else the working directory | `B2A_PROJECT_DIR`, else the working directory |
 | `dataDir()` | `CLAUDE_PLUGIN_DATA`, else `B2A_DATA_DIR` | `B2A_DATA_DIR` |
 | `sessionId(explicit)` | `--session`, else `B2A_SESSION`. The skills pass `--session "${CLAUDE_SESSION_ID}"` (a skill text substitution, not an env var) | `--session`, else `B2A_SESSION` |
 | `agentProfilesDir(root)` | `<root>/.claude/agents` | `<root>/.brief2app/agents` |
 | `transcripts({ root, session })` | `[{ agentId, file }]` of the session's subagent transcripts | `null` (unsupported) |
 | `usage({ transcript, seen })` | token usage deltas from a transcript | `null`: ledger entries come from `budget record` |
-| `agentsHealth(opts)` | stalled-subagent check from the transcripts | `{ supported: false, reason }` |
+| `agentsHealth(opts)` | stalled-subagent check from the transcripts, plus the running-agents registry | registry only: registered agents with no activity for the stale period, as `unknown-liveness` |
 | `telemetryEnv(tags)` | `{}` for now (PR-03 sets the OTel resource attributes) | `{}` |
 | `modelFor(role)` | `agents.models`, else the profile's `model`, else `sonnet` | same |
 
 Profiles are written only to the active runtime's `agentProfilesDir`. They are read from every runtime's directory, the active runtime's first, so a profile written under Claude Code is still found when the CLI runs in a plain terminal (for example a headless gate check).
 
-A command whose feature needs a capability the runtime lacks answers `{ supported: false, reason }` with exit 0 instead of failing. Today that is `agents-health`, the agents-health part of `watch-prs` (skipped), and transcript usage for the budget (the ledger still works through `budget record` and `budget status`).
+A command whose feature needs a capability the runtime lacks answers `{ supported: false, reason }` with exit 0 instead of failing. Today that is transcript usage for the budget (the ledger still works through `budget record` and `budget status`). `agents-health`, and the agents-health part of `watch-prs`, run everywhere: without transcripts they check only the run's registry of running agents (`R/artifacts/agents-running.json`, ADR-022), which is runtime-neutral.
 
 ## Claude-only pieces and their neutral fallback
 
@@ -34,7 +34,7 @@ A command whose feature needs a capability the runtime lacks answers `{ supporte
 | `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_DATA`, `CLAUDECODE` | `lib/runtime/claude.mjs` | `B2A_PROJECT_DIR`, `B2A_DATA_DIR`, `B2A_RUNTIME` |
 | `${CLAUDE_SESSION_ID}` in skill text | `skills/*/SKILL.md` | `--session <id>` or `B2A_SESSION` |
 | `${CLAUDE_PLUGIN_ROOT}` and `${user_config.*}` in skills and hooks; `CLAUDE_PLUGIN_OPTION_*` env | `skills/`, `hooks/hooks.json`, `lib/resolve-config.mjs` (allowlisted) | Call `bin/brief2app.mjs` by path; pass `--user-org-config` and `--user-self-improve`, or use `BRIEF2APP_ORG_CONFIG` |
-| Subagent transcripts (`<config>/projects/<project>/<session>/subagents/agent-*.jsonl`) | `lib/runtime/claude-transcripts.mjs` | Not available: `agents-health` returns unsupported, the budget comes from the ledger only |
+| Subagent transcripts (`<config>/projects/<project>/<session>/subagents/agent-*.jsonl`) | `lib/runtime/claude-transcripts.mjs` | Not available: `agents-health` checks only the running-agents registry, the budget comes from the ledger only |
 | Workflows (`workflows/parallel-review.js`, `workflows/gap-discovery.js`, run by the build skill) | `workflows/` | Not available: the orchestrator runs the same agents itself, as `skills/build/reference/phases.md` describes for a session without workflows |
 | `isolation: worktree` in profile frontmatter | `lib/profiles.mjs` (validated only) | brief2app's own worktrees (one per task branch); native isolation is a later optional adapter |
 | OTel env (`OTEL_*`, `OTEL_RESOURCE_ATTRIBUTES`) | [SECURITY.md](SECURITY.md) | Not available; cost comes from the ledger. PR-03 adds `telemetryEnv` |

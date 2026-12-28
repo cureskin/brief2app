@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isPollingLoop, isBlindSleep, isForegroundRole, stallKeys } from '../lib/agent-health.mjs';
+import { isPollingLoop, isBlindSleep, isPatternKill, isForegroundRole, stallKeys } from '../lib/agent-health.mjs';
 import { analyzeTranscript, endedAgents, checkAgents, checkSession, projectTranscriptDir } from '../lib/runtime/claude-transcripts.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
@@ -34,6 +34,21 @@ test('isPollingLoop: until/while with sleep, and timeout N bash -c until; plain 
 test('isBlindSleep: sleep of 5 s or more in command position; short sleeps and text are fine', () => {
   for (const c of ['sleep 150; tail -c 400 /tmp/x/tasks/b1.output', 'cd wt && sleep 5 && cat log', 'sleep 2m', 'npx jest a.test.ts; sleep 30', 'sleep 7.5']) assert.equal(isBlindSleep(c), true, c);
   for (const c of ['sleep 2', 'sleep 1; curl -sf localhost:4961', 'echo "sleep 60"', 'grep -n sleep src/a.ts', 'npx jest --testNamePattern=sleep', '', undefined]) assert.equal(isBlindSleep(c), false, String(c));
+});
+
+test('isPatternKill: kills by name or port; PID kills, Nx stop commands and quoted text are fine', () => {
+  for (const c of [
+    'pkill -f node', 'killall node', 'kill $(pgrep -f jest)', 'kill -9 $(pidof node)', 'fuser -k 4300/tcp', 'fuser -km 4300/tcp',
+    'fuser --kill -n tcp 4300', 'cd wt && pkill -f "nx daemon"', 'sudo killall -9 node', 'FOO=1 timeout 5 pkill jest', '/usr/bin/pkill node',
+    'kill `pgrep jest`', 'kill -TERM $(lsof -t -i :4300)', 'pgrep -f jest | xargs kill', 'pgrep -f jest | xargs -r kill -9',
+    "bash -c 'pkill -f node'", 'sh -c "killall node"', 'eval pkill node', 'npx kill-port 4300', 'npm exec kill-port 4300', 'killall5 -9',
+    'echo "unbalanced; pkill node',
+  ]) assert.equal(isPatternKill(c), true, c);
+  for (const c of [
+    'kill 12345', 'kill -TERM 12345', 'kill $(cat .server.pid)', 'npx nx daemon --stop', 'NX_DAEMON=false npx nx test x', 'echo "pkill"',
+    "git commit -m 'never pkill -f node'", 'grep -rn killall docs', 'pgrep -f jest', 'fuser 4300/tcp', 'ps -eo pid,args | grep jest',
+    'kill $(cat app.pid); ps -p 12', 'cat pids | xargs echo', 'npx jest kill.test.ts', 'bash -c "npm test"', '', undefined,
+  ]) assert.equal(isPatternKill(c), false, String(c));
 });
 
 test('isForegroundRole: developers, per-repo developers and integrators', () => {

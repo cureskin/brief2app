@@ -37,7 +37,7 @@ test('detect: B2A_RUNTIME wins, else claude-code when Claude Code env is present
   assert.deepEqual(Object.keys(RUNTIMES), ['claude-code', 'neutral']);
 });
 
-test('neutral adapter: B2A_* env, .brief2app/agents, no capabilities, unsupported results', () => {
+test('neutral adapter: B2A_* env, .brief2app/agents, no capabilities, unsupported results, registry-only agents-health', () => {
   const rt = runtime({ B2A_PROJECT_DIR: '/work/app', B2A_DATA_DIR: '/data', B2A_SESSION: 's1', CLAUDE_PROJECT_DIR: '/ignored', CLAUDE_PLUGIN_DATA: '/ignored', B2A_RUNTIME: 'neutral' });
   assert.equal(rt.id, 'neutral');
   assert.deepEqual([...rt.capabilities], []);
@@ -49,9 +49,10 @@ test('neutral adapter: B2A_* env, .brief2app/agents, no capabilities, unsupporte
   assert.equal(rt.transcripts({ root: '/r', session: 's1' }), null);
   assert.equal(rt.usage({ transcript: '/t.jsonl', seen: {} }), null);
   assert.deepEqual(rt.agentsHealth({ session: 's1' }), {
-    supported: false,
-    reason: 'agents-health needs the "subagentTranscripts" capability, which the neutral runtime does not have (see docs/ADAPTERS.md)',
+    flagged: [],
+    warning: 'no agent transcripts in the neutral runtime: only the running-agents registry is checked',
   });
+  assert.equal(neutral.unsupported('neutral', 'subagentTranscripts', 'x').supported, false);
   assert.deepEqual(rt.telemetryEnv({ run: 'r' }), {});
   const bare = neutral.create({});
   assert.equal(bare.projectRoot('/cwd'), path.resolve('/cwd'));
@@ -60,11 +61,12 @@ test('neutral adapter: B2A_* env, .brief2app/agents, no capabilities, unsupporte
   assert.equal(bare.sessionId(), undefined);
 });
 
-test('claude adapter: Claude Code env first, then the neutral aliases; .claude/agents; its capabilities', () => {
+test('claude adapter: Claude Code env first (B2A_PROJECT_DIR of the run wrapper wins), then the neutral aliases; .claude/agents; its capabilities', () => {
   const rt = claude.create({ CLAUDE_PROJECT_DIR: '/proj', B2A_PROJECT_DIR: '/other', CLAUDE_PLUGIN_DATA: '/pd', B2A_DATA_DIR: '/bd', B2A_SESSION: 's2' });
   assert.equal(rt.id, 'claude-code');
   assert.deepEqual([...rt.capabilities].sort(), ['hooks', 'otel', 'subagentTranscripts', 'workflows', 'worktreeIsolation']);
-  assert.equal(rt.projectRoot('/cwd'), path.resolve('/proj'));
+  assert.equal(rt.projectRoot('/cwd'), path.resolve('/other'), 'the run wrapper sets B2A_PROJECT_DIR');
+  assert.equal(claude.create({ CLAUDE_PROJECT_DIR: '/proj' }).projectRoot('/cwd'), path.resolve('/proj'));
   assert.equal(rt.dataDir(), '/pd');
   assert.equal(rt.sessionId(), 's2');
   assert.equal(rt.agentProfilesDir('/r'), path.join('/r', '.claude', 'agents'));
@@ -179,7 +181,7 @@ for (const id of ['claude-code', 'neutral']) {
       assert.equal(par.code, 0, par.stderr);
       const health = b2a('agents-health', runId);
       assert.equal(health.code, 0, health.stderr);
-      if (id === 'neutral') assert.deepEqual(Object.keys(health.json), ['supported', 'reason']);
+      if (id === 'neutral') assert.deepEqual(Object.keys(health.json), ['flagged', 'warning']);
       else assert.deepEqual([health.json.session, health.json.flagged], ['test-session', []]);
       assert.equal(b2a('budget', 'record', runId, '--role', 'developer', '--model', 'opus', '--in', '1000', '--out', '500').code, 0);
       const status = b2a('budget', 'status', runId);

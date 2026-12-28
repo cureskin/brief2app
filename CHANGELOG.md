@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.28.0...brief2app--v0.29.0) (2026-12-27)
+
+
+### Features
+
+* **onboard:** onboarding and change impact for existing projects ([#96](https://github.com/flashsprintsolutions/brief2app/issues/96)) ([3494c4c](https://github.com/flashsprintsolutions/brief2app/commit/3494c4c543aba161b208af4dca480b54bba86327))
+
 ## [0.28.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.27.2...brief2app--v0.28.0) (2026-12-26)
 
 
