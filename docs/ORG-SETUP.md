@@ -145,3 +145,46 @@ compliance:
 `compliance check`, `scope` and `agents` read the overlay into the run (`artifacts/compliance-overlay.json`), so the gates use the same copy without fetching. An excluded id stays visible in the scope with your reason. `brief2app compliance scf lookup <framework|control|SCF id> --run <run-id>` shows the SCF ids with the overlay applied.
 
 Which frameworks apply to an app is decided by the rules table `defaults/compliance/applicability.yaml` from the app's facts; the compliance officer only fills the facts and decides frameworks the table leaves `undetermined` (an org fact only the human knows), and the human confirms those and any override at G1.
+
+## 10. Code-graph engines (optional)
+
+Two code-graph engines can add to what the onboarding and impact scripts find (ADR-029). Both are free and MIT-licensed, used only at their pinned version, and never required: with neither installed every command gives the scripts' output alone, plus `engines: []`. brief2app never installs, fetches or `npx`-runs them and never adds them to a repo.
+
+| Engine | Pinned | Adds | Config key |
+| --- | --- | --- | --- |
+| [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) | 0.13.0 | cross-repo HTTP links and route-to-handler edges to the system map (one combined index of all onboarded repos) | `engines.systemMap` |
+| [codegraph](https://github.com/colbymchenry/codegraph) | 1.6.7 | the impact set and affected tests of a diff (`impact analyze`), and the router flow map of UI repos (`system-index.json` `uiFlows`) | `engines.impact` |
+
+**Install.** Put the binary on PATH at the pinned version, for example `npm install -g codebase-memory-mcp@0.13.0` and `npm install -g @colbymchenry/codegraph@1.6.7` (a repo's own `node_modules/.bin` is also used, but do not add either as a dependency of a target repo). Do not run the engines' agent installers (`codegraph install`, `codebase-memory-mcp install`): they register MCP servers and hooks in agent configs, and brief2app calls the CLIs itself. Check with:
+
+```bash
+node bin/brief2app.mjs engines status [--repo <repo folder>]   # per engine: ready, skipped (not installed), unavailable (version mismatch), or off
+```
+
+**Pin.** The versions live in `PINNED` in `lib/tools.mjs`. Any other installed version is `unavailable: version mismatch: found X, pinned Y` and the run continues without that engine. A new pin is a plugin PR (a retro may propose one).
+
+**Turn off.** In the org config (or a project layer):
+
+```yaml
+engines:
+  systemMap: auto   # auto (default): used when the pinned version is installed | off | codebase-memory-mcp (missing = unavailable, recorded)
+  impact: off       # never run codegraph, even when installed
+```
+
+**What they may do.** Each engine runs as a foreground CLI with a timeout, without a shell. codegraph always runs with `CODEGRAPH_TELEMETRY=0`, `DO_NOT_TRACK=1` and no daemon or watcher. Indexes go to the plugin data dir (`<data dir>/engines/`, else `~/.brief2app/engines/`): codebase-memory-mcp through `CBM_CACHE_DIR`, codegraph on a `git archive` export of the commit being analysed (one export per repo, reused while the commit is unchanged). A repo's tree and `git status` are never touched. Agents read only the merged JSON; they never call an engine.
+
+**What they change.** Engine items carry `source: engine` (or `both`) and `engine: <id>@<version>`; where an engine disagrees with the script (another repo owns the route in the OpenAPI spec, the script found the route in another file, jest does not list the test), the script wins and the conflict is listed under `engineConflicts`. Calls through the generated client, Express mount prefixes, Mongo collections and Redis keys always come from the scripts.
+
+**Measured per run.** Every command that used or skipped an engine writes `engine-report.json`: items added, confirmed and contradicted (with up to 20 examples each), script-only items, index and query time, index size, and the downstream agent cost from the cost ledger (`null` with a reason when there is none). `node bin/brief2app.mjs engines report <run-id>` (or `--project <name>`, or `--file <path>`) prints it and joins the ledger again. There are no pass thresholds: the human judges the trial run, and the retro proposes `engines.<key>: off` when an engine only adds contradictions or costs more than it adds.
+
+**Trial onboarding run.** With both engines installed at their pinned versions:
+
+```bash
+/brief2app:onboard releasebook          # repos: releasebook, releasebook-ui, releasebook-client-js
+node bin/brief2app.mjs engines report --project releasebook
+#   -> .brief2app/onboarding/releasebook/engine-report.json (systemMap: codebase-memory-mcp; flows: codegraph on releasebook-ui)
+#   -> the profile's system-index.json: uiFlows (router flow map of releasebook-ui), engineConflicts, crossRepoEdges
+node bin/brief2app.mjs impact analyze --profile-dir <profile folder> --repos releasebook,releasebook-ui,releasebook-client-js \
+  --base <PR 468 base commit> --head <PR 468 head commit> --out .brief2app/trial/impact-468.json
+#   -> .brief2app/trial/engine-report.json (impact: codegraph, with base and head), to compare with what PR 468 really changed
+```

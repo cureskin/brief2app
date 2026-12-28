@@ -51,7 +51,14 @@ Every fact a script can collect is collected by a script, deterministically and 
 
 Breaking OpenAPI changes come from the plugin's own spec diff, not a tool: a removed or renamed operation, an operation moved to another path or method, a removed or newly required parameter or request field, a newly required request body, a removed success response or response field, and a changed type are breaking; new optional fields, descriptions and deprecation are not. The plugin adds no npm dependency for any of this, installs nothing and fetches nothing: a tool is used only when the repo (`node_modules/.bin`, `node_modules/typescript`) or PATH already has it, and a missing one is recorded as `unavailable` with the reason.
 
-Being trialled on the first onboarding run, not dependencies yet: codebase-memory-mcp (for the system mapper) and codegraph (for the impact analyst, with telemetry off and the version pinned). The scripts' outputs stay plain JSON and Markdown whatever the trial decides.
+**Optional code-graph engines (ADR-029).** codebase-memory-mcp (for the system map) and codegraph (for impact and the router flow map) are used when their pinned version is installed and never required; they are not dependencies and the plugin never installs them. They only add to the scripts' results:
+
+| Engine | Adds | When missing, off or another version |
+| --- | --- | --- |
+| codebase-memory-mcp 0.13.0 (`engines.systemMap`) | cross-repo HTTP links to `calls` and route-to-handler edges to `routes`, from one combined index of all onboarded repos (`crossRepoEdges: unavailable` when it cannot be built) | skipped, or `unavailable` with the reason; the system map is the scripts' alone |
+| codegraph 1.6.7 (`engines.impact`, telemetry always off) | dependents of the changed declarations and affected tests to `impact analyze`; the router flow map of UI repos to `system-index.json` `uiFlows` | the same |
+
+Engine items carry `source: engine` (or `both` when the script found them too) and `engine: <id>@<version>`; where an engine disagrees with the script, the script's item stays and the conflict is listed under `engineConflicts`. Calls through the generated client, Express mount prefixes, Mongo collections and Redis keys stay with the scripts. Each use or skip is measured in `engine-report.json` (items added, confirmed and contradicted with examples, time, index size and downstream cost) for the human's trial and the retro. Setup and the trial command: [ORG-SETUP.md](ORG-SETUP.md#10-code-graph-engines-optional).
 
 **Agent-neutral by design.** The plugin may later run with other coding agents (for example opencode), so the scripts are plain CLIs with JSON output, the profile is JSON, YAML and Markdown, and repo conventions are written as `rules/<repo>/AGENTS.md` plus path-scoped Markdown rules (`paths:` frontmatter, the format of Claude Code's `.claude/rules`, readable by any agent). A repo's `CLAUDE.md` may simply point to its `AGENTS.md`. No step depends on a Claude-only feature where a neutral option exists.
 
