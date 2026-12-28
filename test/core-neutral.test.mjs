@@ -1,0 +1,66 @@
+// Boundary check of the runtime adapter layer (docs/ADAPTERS.md): outside lib/runtime/claude*.mjs, the core
+// (lib/ and the CLI in bin/) must not name Claude Code's env vars or config folders. Each exception is listed below
+// with its reason, matched per line, so a new reference in an allowlisted file still fails.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT } from './helpers.mjs';
+
+// CLAUDE_* env vars, CLAUDECODE, and a `.claude` path segment (.claude/, '.claude', ~/.claude, .claude-plugin).
+// The look-behind skips host names such as code.claude.com; CLAUDE.md is a repo file name, not a runtime path.
+const FORBIDDEN = /CLAUDE_|\bCLAUDECODE\b|(?<!\w)\.claude\b/;
+const ADAPTER = /^lib\/runtime\/claude[^/]*\.mjs$/;
+const SCANNED = ['lib', 'bin'];
+
+const ALLOWLIST = [
+  { file: 'lib/deps.mjs', line: /'\.claude-plugin', 'plugin\.json'/, reason: 'the plugin manifest (.claude-plugin/plugin.json) is the package format; reading its version is runtime-independent' },
+  { file: 'lib/deps.mjs', line: /npm ci --omit=dev --prefix "\$CLAUDE_PLUGIN_DATA"/, reason: 'install hint for the Claude-only SessionStart install hook; elsewhere npm ci in the plugin root provides the dependencies' },
+  { file: 'lib/improve-target.mjs', line: /\.claude-plugin/, reason: 'self-improvement targets the plugin repo, whose manifest lives in .claude-plugin/' },
+  { file: 'bin/brief2app.mjs', line: /'\.claude-plugin', 'marketplace\.json'/, reason: 'ci release-check reads the plugin marketplace manifest of this repo' },
+  { file: 'lib/repo-facts.mjs', line: /\\\.claude\\\/rules/, reason: 'a fact about an onboarded repo (its existing .claude/rules files), recorded the same under any runtime' },
+  { file: 'lib/project-profile.mjs', line: /^ \* \.claude\/rules, plain Markdown for any agent\)/, reason: 'doc comment: generated rules use the paths: frontmatter of .claude/rules, as plain Markdown for any agent' },
+  { file: 'lib/resolve-config.mjs', line: /env\.CLAUDE_PLUGIN_OPTION_(ORGCONFIGPATH|SELFIMPROVE)\b/, reason: 'fallback for Claude plugin userConfig options; the skills pass the same values as --user-org-config and --user-self-improve, the neutral path' },
+];
+
+function files(dir) {
+  return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) return files(rel);
+    return /\.(mjs|js)$/.test(e.name) ? [rel] : [];
+  });
+}
+
+/** Every line outside the Claude adapter that names a Claude Code specific: [{ file, lineNo, text, allowed }]. */
+function findings() {
+  const out = [];
+  for (const file of SCANNED.flatMap(files).filter((f) => !ADAPTER.test(f))) {
+    fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').forEach((text, i) => {
+      if (!FORBIDDEN.test(text)) return;
+      const allowed = ALLOWLIST.find((a) => a.file === file && a.line.test(text));
+      out.push({ file, lineNo: i + 1, text: text.trim(), allowed });
+    });
+  }
+  return out;
+}
+
+test('the forbidden pattern catches Claude Code specifics and nothing else', () => {
+  for (const s of ['env.CLAUDE_PROJECT_DIR', "path.join(root, '.claude', 'agents')", '~/.claude/projects', '<root>/.claude/agents', "'.claude-plugin'", 'env.CLAUDECODE']) {
+    assert.ok(FORBIDDEN.test(s), s);
+  }
+  for (const s of ['code.claude.com/docs', 'CLAUDE.md', 'claudeRules', "'./runtime/claude-transcripts.mjs'", 'Claude Code']) {
+    assert.ok(!FORBIDDEN.test(s), s);
+  }
+  assert.ok(ADAPTER.test('lib/runtime/claude.mjs') && ADAPTER.test('lib/runtime/claude-transcripts.mjs'));
+  assert.ok(!ADAPTER.test('lib/runtime/neutral.mjs') && !ADAPTER.test('lib/runtime/claude/x.mjs'));
+});
+
+test('core files name no Claude Code env var or folder outside the adapter (allowlist printed)', (t) => {
+  const found = findings();
+  for (const a of ALLOWLIST) t.diagnostic(`allowed: ${a.file}: ${a.reason}`);
+  const violations = found.filter((f) => !f.allowed);
+  assert.deepEqual(violations.map((v) => `${v.file}:${v.lineNo}: ${v.text}`), [],
+    'move the Claude Code specific into lib/runtime/claude.mjs (or add an allowlist entry with its reason)');
+  const stale = ALLOWLIST.filter((a) => !found.some((f) => f.allowed === a));
+  assert.deepEqual(stale.map((a) => `${a.file}: ${a.line}`), [], 'allowlist entries that no longer match anything');
+});

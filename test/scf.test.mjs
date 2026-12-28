@@ -60,12 +60,13 @@ test('pins: the spike release with its sha256, attribution file and framework so
   assert.throws(() => scf.releaseInfo('1999.1', {}), /SCF release 1999.1 is not pinned \(pinned: 2026.4; use one of them or off\)/);
 });
 
-test('pins: a release without its checksum line is refused; the data dir follows B2A_SCF_DIR, then CLAUDE_PLUGIN_DATA', (t) => {
+test('pins: a release without its checksum line is refused; the data dir follows B2A_SCF_DIR, then the runtime data dir', (t) => {
   const { pins } = pinned(t, { download: false });
   fs.writeFileSync(path.join(pins, 'vendor', RELEASE, 'SHA256SUMS'), 'abc  other.json\n');
   assert.throws(() => scf.releaseInfo(RELEASE), /no sha256 for scf-full-2099.1.json/);
   assert.equal(scf.dataDir({ B2A_SCF_DIR: '/x', CLAUDE_PLUGIN_DATA: '/p' }), '/x');
-  assert.equal(scf.dataDir({ CLAUDE_PLUGIN_DATA: '/p' }), path.join('/p', 'scf'));
+  assert.equal(scf.dataDir({ CLAUDECODE: '1', CLAUDE_PLUGIN_DATA: '/p' }), path.join('/p', 'scf'));
+  assert.equal(scf.dataDir({ B2A_RUNTIME: 'neutral', B2A_DATA_DIR: '/d' }), path.join('/d', 'scf'));
   assert.match(scf.dataDir({}), /\.brief2app[/\\]scf$/);
 });
 

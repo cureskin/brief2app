@@ -85,6 +85,7 @@ To add a framework, add `defaults/compliance/frameworks/<ID>.md` in the same for
 - [docs/EXISTING-PROJECTS.md](docs/EXISTING-PROJECTS.md): onboarding and change impact for existing projects
 - [docs/FORKING.md](docs/FORKING.md): run your own fork
 - [docs/SECURITY.md](docs/SECURITY.md): threat model, sandboxing, observability
+- [docs/ADAPTERS.md](docs/ADAPTERS.md): neutral core and the Claude Code adapter (running on other agent terminals)
 - [docs/DECISIONS.md](docs/DECISIONS.md): open-question defaults and ADRs
 - [docs/DEVIATIONS.md](docs/DEVIATIONS.md): where the implementation differs from the spec
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): milestone → files → checks

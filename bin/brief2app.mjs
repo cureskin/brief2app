@@ -32,14 +32,15 @@ import { repoFacts } from '../lib/repo-facts.mjs';
 import { buildSystemIndex } from '../lib/system-index.mjs';
 import { analyzeImpact } from '../lib/impact-analyze.mjs';
 import * as adr from '../lib/adr.mjs';
+import { runtime } from '../lib/runtime/index.mjs';
 import { writeRunBin } from '../lib/run-bin.mjs';
 import * as registry from '../lib/agents-registry.mjs';
 
 class UsageError extends Error {}
 
 const out = (obj) => process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`);
-// B2A_PROJECT_DIR is set by the run's R/bin/b2a wrapper, so the CLI finds the run from any working directory.
-const projectRoot = () => path.resolve(process.env.B2A_PROJECT_DIR || process.env.CLAUDE_PROJECT_DIR || process.cwd());
+// The runtime adapter reads B2A_PROJECT_DIR first (set by the run's R/bin/b2a wrapper), so the CLI finds the run from any working directory.
+const projectRoot = () => runtime().projectRoot();
 
 function runCtx(runId) {
   if (!runId) throw new UsageError('run id required');
@@ -99,12 +100,13 @@ async function profileCatalog(eff) {
 }
 
 function roleModels(eff, { profiles }) {
-  const models = Object.fromEntries(Object.entries(profiles).map(([n, p]) => [n, p.frontmatter.model || 'sonnet']));
-  return { ...models, ...(eff?.config?.agents?.models || {}) };
+  const models = eff?.config?.agents?.models || {};
+  const rt = runtime();
+  return Object.fromEntries([...new Set([...Object.keys(profiles), ...Object.keys(models)])].map((n) => [n, rt.modelFor(n, { profiles, models })]));
 }
 
 /** Session that identifies the caller, or undefined when it did not say (then ownership is not checked). */
-const callerSession = (explicit) => explicit ?? process.env.B2A_SESSION;
+const callerSession = (explicit) => runtime().sessionId(explicit);
 
 /** G3 needs a phase; every other gate refuses one. */
 function checkGatePhase(gate, phase) {
@@ -1221,7 +1223,7 @@ commands.port = async ([runId, taskId, ...rest]) => {
   out(values.name?.length ? await ports.reservePorts(file, taskId, values.name, { avoid }) : await ports.reservePort(file, taskId, { avoid }));
 };
 
-// ---- agents health (continuous delivery flow): stall detection from transcripts, no LLM
+// ---- agents health (continuous delivery flow): stall detection from transcripts and the agents registry, no LLM; registry only without transcripts
 
 const HEALTH_OPTIONS = {
   'stale-minutes': { type: 'string', default: String(agentHealth.HEALTH_DEFAULTS.staleMinutes) },
@@ -1243,7 +1245,7 @@ commands['agents-health'] = async ([runId, ...rest]) => {
   const { dir } = runCtx(runId);
   const usage = 'agents-health <runId> [--stale-minutes 30] [--within-hours 6] [--session <id>] [--transcripts <dir>]';
   const { values } = parseArgs({ args: rest, options: HEALTH_OPTIONS });
-  out(agentHealth.checkSession(healthOptions(dir, values, usage)));
+  out(runtime().agentsHealth(healthOptions(dir, values, usage)));
 };
 
 // ---- running-agents registry (runtime-neutral): who runs which task, for the delivery manager and agents-health
@@ -1296,7 +1298,7 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   if (!(intervalSec > 0) || !(maxMinutes > 0) || !Number.isInteger(maxFailures) || maxFailures < 1) throw new UsageError(usage);
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
   const hOpts = healthOptions(dir, values, usage);
-  const health = values['no-agents-health'] ? null : () => agentHealth.checkSession(hOpts);
+  const health = values['no-agents-health'] ? null : () => runtime().agentsHealth(hOpts);
   const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health, config });
   out(result);
   process.exitCode = code;

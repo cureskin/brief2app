@@ -6,7 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, hookLog } from './_hook.mjs';
-import { record, check, usageFromTranscript, ledgerPhase } from '../../lib/budget.mjs';
+import { record, check, ledgerPhase } from '../../lib/budget.mjs';
+import { usageFromTranscript } from '../../lib/runtime/claude-transcripts.mjs';
 import { writeJson } from '../../lib/fsutil.mjs';
 
 /** ledger-seen.json: {messageId: usage counted}. Legacy format (array of ids) migrates on read. */
