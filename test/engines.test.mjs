@@ -78,7 +78,7 @@ const NOW = new Date('2026-12-28T00:00:00Z');
 test('tools: pinned engine versions, a fixed engine env no caller can override, version parsing', () => {
   assert.deepEqual(PINNED, { 'codebase-memory-mcp': '0.13.0', codegraph: '1.6.7' });
   assert.equal(ENGINE_ENV.codegraph.CODEGRAPH_TELEMETRY, '0');
-  assert.deepEqual(engineEnv('codegraph', { CODEGRAPH_TELEMETRY: '1', X: 'y' }), { X: 'y', CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_DAEMON: '1', CODEGRAPH_NO_PROMPT_HOOK: '1' });
+  assert.deepEqual(engineEnv('codegraph', { CODEGRAPH_TELEMETRY: '1', CODEGRAPH_NO_DOWNLOAD: '0', X: 'y' }), { X: 'y', CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_UPDATE_CHECK: '1', CODEGRAPH_NO_DOWNLOAD: '1', CODEGRAPH_NO_DAEMON: '1', CODEGRAPH_NO_WATCH: '1', CODEGRAPH_NO_PROMPT_HOOK: '1' });
   assert.deepEqual(engineEnv('other', { A: '1' }), { A: '1' });
   assert.deepEqual([versionIn('v0.13.0\n'), versionIn('codegraph 1.6.7-rc.1'), versionIn('nothing'), versionIn(null)], ['0.13.0', '1.6.7-rc.1', null, null]);
 });
@@ -167,7 +167,7 @@ test('system map with a fake codebase-memory-mcp: one combined index, links and 
   assert.deepEqual(indexCalls.filter((c) => !c.payload.mode).map((c) => c.payload.name), ['b2a-shop-api', 'b2a-shop-client', 'b2a-shop-web']);
   assert.deepEqual(indexCalls.filter((c) => c.payload.mode).map((c) => [c.payload.name, c.payload.target_projects]), [
     ['b2a-shop-api', ['b2a-shop-client', 'b2a-shop-web']], ['b2a-shop-client', ['b2a-shop-api', 'b2a-shop-web']], ['b2a-shop-web', ['b2a-shop-api', 'b2a-shop-client']]]);
-  assert.ok(indexCalls.every((c) => c.payload.repo_path.startsWith(root) && c.opts.env.CBM_CACHE_DIR === path.join(data, 'engines', cbm.ID)));
+  assert.ok(indexCalls.every((c) => c.payload.repo_path.startsWith(root) && c.opts.env.CBM_CACHE_DIR === path.join(data, 'engines', cbm.ID, 'index')));
   assert.ok(cbmCalls.every((c) => c.args[0] === 'cli' && c.args[1] === '--quiet'));
   assert.equal(index.crossRepoEdges, 'ran');
   assert.deepEqual(index.engines, [{ id: 'codebase-memory-mcp', version: '0.13.0', status: 'ran' }]);
@@ -306,7 +306,7 @@ test('router flows with a fake codegraph: routes, screens, navigation and the sc
   const cgCalls = calls.filter((c) => c.name === 'codegraph');
   assert.deepEqual(cgCalls.filter((c) => c.args[0] === 'init').length, 1);
   assert.ok(cgCalls.every((c) => c.opts.env.CODEGRAPH_TELEMETRY === '0' && c.opts.env.DO_NOT_TRACK === '1'), 'telemetry off on every spawn');
-  assert.ok(cgCalls.filter((c) => c.args[0] !== 'version').every((c) => c.opts.cwd.startsWith(path.join(data, 'engines', 'codegraph'))));
+  assert.ok(cgCalls.filter((c) => c.args[0] !== 'version').every((c) => c.opts.cwd.startsWith(path.join(data, 'engines', 'codegraph', 'index'))));
   assert.equal(git(path.join(root, 'web'), 'status', '--porcelain'), '');
   const report = engines.mergeReport(null, { scope: { kind: 'onboarding', id: 'shop' }, updates: plan.updates, now: NOW });
   const fl = report.engines.find((e) => e.id === 'codegraph').callSites.flows;
@@ -367,9 +367,9 @@ test('impact with a fake codegraph: dependents and tests tagged by source, jest 
   assert.deepEqual(cgCalls.filter((c) => c.args[0] === 'impact').map((c) => c.args.slice(1, 4)), [['total', '--file', 'src/orders/service.ts']]);
   assert.equal(git(api, 'status', '--porcelain'), '');
   assert.ok(!fs.existsSync(path.join(api, '.codegraph')));
-  const exportDir = fs.readdirSync(path.join(data, 'engines', 'codegraph'));
+  const exportDir = fs.readdirSync(path.join(data, 'engines', 'codegraph', 'index'));
   assert.equal(exportDir.length, 1);
-  assert.ok(fs.existsSync(path.join(data, 'engines', 'codegraph', exportDir[0], '.codegraph', 'codegraph.db')));
+  assert.ok(fs.existsSync(path.join(data, 'engines', 'codegraph', 'index', exportDir[0], '.codegraph', 'codegraph.db')));
   // The report: added 2 (checkout, new.test.ts), confirmed 2 (charge.ts, service.test.ts), base and head recorded.
   const rep = engines.mergeReport(null, { scope: { kind: 'run', id: 'r1' }, updates: plan.updates, now: NOW });
   const im = rep.engines[0].callSites.impact;
@@ -413,7 +413,7 @@ test('impact engine failures: a broken affected call and unknown symbols are not
   const r2 = analyzeImpact({ repos, base: 'main', head: 'feature', systemMap: IMPACT_MAP, run: bad.run, engines: p2, now: NOW });
   assert.deepEqual(r2.analysis.engines, [{ id: 'codegraph', version: '1.6.7', status: 'failed', reason: 'index failed: api: codegraph init: init broke' }]);
   assert.ok(r2.dependents.every((d) => !('source' in d)));
-  assert.ok(!fs.existsSync(path.join(root, '.d2', 'engines', 'codegraph')) || fs.readdirSync(path.join(root, '.d2', 'engines', 'codegraph')).length === 0);
+  assert.ok(!fs.existsSync(path.join(root, '.d2', 'engines', 'codegraph', 'index')) || fs.readdirSync(path.join(root, '.d2', 'engines', 'codegraph', 'index')).length === 0);
   const off = engineRunner({ cgImpact: fixture('codegraph-impact.json') });
   const p3 = engines.planEngines({ config: { engines: { impact: 'off' } }, dataDir: path.join(root, '.d3'), run: off.run, factories: factories({ cgTool: found('codegraph') }) });
   const r3 = analyzeImpact({ repos, base: 'main', head: 'feature', systemMap: IMPACT_MAP, run: off.run, engines: p3, now: NOW });
@@ -500,7 +500,7 @@ test('codegraph impact: a very large diff is cut to the first files, with a note
   const engine = cg.create({ run, dataDir: dir, git: gitStub, resolve: found('codegraph') });
   engine.available({});
   // A ready index for the repo (marker present): no export, no init.
-  const root = path.join(dir, 'codegraph');
+  const root = path.join(dir, 'codegraph', 'index');
   fs.mkdirSync(root, { recursive: true });
   const idx = engine.index({ repos: [{ name: 'big', dir: target }] });
   assert.deepEqual(idx.failed.map((f) => f.repo), ['big']); // the stub git cannot archive: recorded, not thrown

@@ -34,7 +34,7 @@ cicd:
     skipLabels: [claude-pr-steward-watching]   # PRs with these labels are WAIT "external fixer"
     intervalSec: 120
     minRateRemaining: 100
-engines: { systemMap: auto, impact: auto }   # optional code-graph engines (codebase-memory-mcp, codegraph): auto = used when the pinned version is installed, never required; off = never; the scripts win on any disagreement
+engines: { systemMap: auto, impact: auto }   # code-graph engines (codebase-memory-mcp, codegraph), required: auto = brief2app installs the pinned version into its data dir and uses it, and onboarding/impact stop if it cannot; off = the org's explicit opt-out; the scripts win on any disagreement
 merge: { requireApprovalOnHead: false }   # true: merge only with a human approval of the head commit; false: reviewDecision APPROVED is enough (an approval before later fix commits counts)
 selfImprove:
   mode: on

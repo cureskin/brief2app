@@ -33,6 +33,7 @@ import { repoFacts } from '../lib/repo-facts.mjs';
 import { buildSystemIndex } from '../lib/system-index.mjs';
 import { analyzeImpact } from '../lib/impact-analyze.mjs';
 import * as engines from '../lib/engines/index.mjs';
+import * as engineInstall from '../lib/engines/install.mjs';
 import { ENGINE_ENV } from '../lib/tools.mjs';
 import * as adr from '../lib/adr.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
@@ -164,6 +165,8 @@ commands['init-run'] = async (argv) => {
   assertValid('effective-config.schema.json', effective, 'effective-config');
   // Existing-project mode: only with an approved, current project profile (G0); otherwise refresh it first.
   const existing = values.project ? existingProfile(root, values, effective.config) : null;
+  // Existing projects use the engines (impact analyze needs codegraph): install them first, before the run exists.
+  const engineSetup = existing ? await ensureEnginesFor(effective.config, 'an existing-project run (init-run --project)', { required: ['impact'] }) : null;
   const { runId, dir } = st.withProjectLock(root, () => {
     assertNoActiveRun(); // recheck under the lock
     const run = st.createRun(root, { headless: values.headless, activate: false });
@@ -200,8 +203,8 @@ commands['init-run'] = async (argv) => {
     return run;
   });
   logEvent(path.join(dir, 'logs'), { runId, stage: 'intake', role: 'orchestrator', event: 'run-created', sources: effective.sources.map((s) => s.layer) });
-  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? [])], next: st.nextStep(st.loadState(dir), order(dir)),
-    ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved, complianceProfile: existing.complianceProfile } : {}) });
+  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? []), ...(engineSetup?.warnings ?? [])], next: st.nextStep(st.loadState(dir), order(dir)),
+    ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved, complianceProfile: existing.complianceProfile, engineInstall: engineSetup.engines } : {}) });
 };
 
 /** init-run --project: the approved, current profile, or an error with the reasons and how to refresh it. */
@@ -227,6 +230,8 @@ commands.resume = async (argv) => {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { 'force-unlock': { type: 'boolean', default: false }, session: { type: 'string' } } });
   const root = projectRoot();
   const { runId, dir } = runCtx(positionals[0]);
+  // Existing projects: keep the engines installed and at the plugin's pins (a plugin update may have bumped one).
+  const engineSetup = st.loadState(dir).mode === 'existing' ? await ensureEnginesFor(effectiveOf(dir)?.config, `resuming run ${runId}`, { required: ['impact'] }) : null;
   st.acquireLock(dir, { session: st.sessionId(values.session), forceUnlock: values['force-unlock'] });
   st.setActiveRun(root, runId);
   const bin = writeRunBin(dir, { projectRoot: root });
@@ -262,7 +267,8 @@ commands.resume = async (argv) => {
   }
   if (state.status === 'rejected') state.status = 'running';
   st.saveState(dir, state);
-  out({ runId, bin, status: state.status, changedArtifacts: changed, resetSteps: reset, ...(profileUpdated ? { profileUpdated: true } : {}), next: st.nextStep(st.loadState(dir), order(dir)) });
+  out({ runId, bin, status: state.status, changedArtifacts: changed, resetSteps: reset, ...(profileUpdated ? { profileUpdated: true } : {}),
+    ...(engineSetup ? { engineInstall: engineSetup.engines, ...(engineSetup.warnings.length ? { warnings: engineSetup.warnings } : {}) } : {}), next: st.nextStep(st.loadState(dir), order(dir)) });
 };
 
 /**
@@ -705,8 +711,29 @@ function impactDrift(dir, { repo, repoName, changedFiles, where }) {
   return { repo: name, outside };
 }
 
-/** Engine plan of a command (ADR-029): the config's engines keys; indexes go to the plugin data dir, never a repo. */
-const enginePlan = (config) => engines.planEngines({ config, dataDir: runtime().dataDir() });
+/**
+ * Engine plan of a command (ADR-029, ADR-030): the config's engines keys; the plugin-installed engines and their
+ * indexes are in the plugin data dir, never a repo. Required: an engine that is not off must run.
+ */
+const enginePlan = (config) => engines.planEngines({ config, dataDir: runtime().dataDir(), required: true });
+
+/**
+ * Install the engines a step uses (no-op when the pinned versions are present; a changed pin is installed and the
+ * old one pruned). Throws EngineRequiredError naming the engine, the step and the fix when a required one cannot be
+ * installed. Returns the `engineInstall` part of the command's output.
+ */
+async function ensureEnginesFor(config, step, { keys, required } = {}) {
+  const r = await engines.ensureEngines({ config, dataDir: runtime().dataDir(), step, ...(keys ? { keys } : {}), ...(required ? { required } : {}) });
+  return { engines: r.engines.map(({ id, version, status, via, pruned }) => ({ id, version, status, ...(via ? { via } : {}), ...(pruned?.length ? { pruned } : {}) })), warnings: r.warnings };
+}
+
+/** Stop a step whose required engine did not run: write the engine report first (the measurement), then throw. */
+function stopOnEngineFailure(plan, step, report) {
+  const failed = engines.requiredFailures(plan);
+  if (!failed.length) return;
+  if (report) writeEngineReport(...report);
+  throw engines.requiredError(failed, step);
+}
 
 /** Merge a command's engine sections into a scope's engine-report.json, join the cost ledger, validate and write it. */
 function writeEngineReport(file, scope, plan, ledgerFile) {
@@ -738,7 +765,7 @@ commands['request-size'] = async ([runId, size, ...rest]) => {
 commands.impact = async ([action, ...args]) => {
   const usage = 'impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--repos a,b] [--depth <size>] [--request "..."] [--out <file>] [--engine-report <file>] | impact check <runId> | impact diff <runId> --base <ref> --branch <ref> [--repo <dir>] [--repo-name <name>] [--task <id>]';
   if (!['check', 'diff', 'analyze'].includes(action)) throw new UsageError(usage);
-  if (action === 'analyze') { impactAnalyze(args, usage); return; }
+  if (action === 'analyze') { await impactAnalyze(args, usage); return; }
   const [runId, ...rest] = args;
   const { dir, state } = runCtx(runId);
   if (state.mode !== 'existing') throw new Error('impact applies to existing-project runs (init-run --project)');
@@ -765,10 +792,11 @@ commands.impact = async ([action, ...args]) => {
  * size as depth, the brief's title as request, artifacts/impact-seed.json when present; writes
  * artifacts/impact-report.json and the untouched copy artifacts/impact-analysis.json (the analyst may add to the
  * report, never drop what the script found). Without a run: --profile-dir, output to --out or stdout.
- * The optional impact engine (engines.impact, ADR-029) adds its items tagged by source; its use or skip is
- * measured in the run's artifacts/engine-report.json (without a run: --engine-report, else next to --out).
+ * The impact engine (engines.impact, ADR-029) adds its items tagged by source; its use or skip is measured in the
+ * run's artifacts/engine-report.json (without a run: --engine-report, else next to --out). With a diff, codegraph is
+ * installed first and must run (ADR-030): otherwise the command stops, unless engines.impact is off.
  */
-function impactAnalyze(args, usage) {
+async function impactAnalyze(args, usage) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     base: { type: 'string' }, head: { type: 'string' }, seed: { type: 'string' }, 'profile-dir': { type: 'string' }, repos: { type: 'string' },
     depth: { type: 'string' }, request: { type: 'string' }, out: { type: 'string' }, 'engine-report': { type: 'string' },
@@ -790,15 +818,20 @@ function impactAnalyze(args, usage) {
   const seed = seedFile ? assertValid('impact-seed.schema.json', readJson(seedFile), path.basename(seedFile)) : null;
   if (!seed && !values.base) throw new UsageError(`impact analyze needs --base and --head, or a seed (artifacts/impact-seed.json or --seed); ${usage}`);
   const brief = run ? readJsonIfExists(artifactPath(run.dir, 'brief.json')) : null;
-  const plan = enginePlan(run ? effectiveOf(run.dir)?.config : onboardEffective(root, manifest.project)?.config);
+  const config = run ? effectiveOf(run.dir)?.config : onboardEffective(root, manifest.project)?.config;
+  // The engine runs only on a diff: install it first (a no-op when the pinned version is present).
+  if (values.base) await ensureEnginesFor(config, 'impact analyze', { keys: ['impact'] });
+  const plan = enginePlan(config);
   const report = analyzeImpact({ repos, base: values.base, head: values.head, seed, systemMap: readJsonIfExists(path.join(profileDir, 'system-map.json')),
     request: values.request ?? seed?.request ?? brief?.title, depth: values.depth ?? run?.state.requestSize ?? 'small', engines: plan });
   assertValid('impact-report.schema.json', report, 'impact-report.json');
   const outFile = values.out ? path.resolve(root, values.out) : run ? artifactPath(run.dir, 'impact-report.json') : null;
+  const reportFile = run ? artifactPath(run.dir, engines.REPORT_FILE) : values['engine-report'] ? path.resolve(root, values['engine-report']) : outFile ? path.join(path.dirname(outFile), engines.REPORT_FILE) : null;
+  const reportArgs = [reportFile, run ? { kind: 'run', id: run.runId } : { kind: 'standalone', id: manifest.project }, plan, run ? budget.ledgerPath(run.dir) : null];
+  stopOnEngineFailure(plan, 'impact analyze', reportArgs);
   if (outFile) writeJson(outFile, report);
   if (run) writeJson(artifactPath(run.dir, 'impact-analysis.json'), report);
-  const reportFile = run ? artifactPath(run.dir, engines.REPORT_FILE) : values['engine-report'] ? path.resolve(root, values['engine-report']) : outFile ? path.join(path.dirname(outFile), engines.REPORT_FILE) : null;
-  const engineReport = writeEngineReport(reportFile, run ? { kind: 'run', id: run.runId } : { kind: 'standalone', id: manifest.project }, plan, run ? budget.ledgerPath(run.dir) : null);
+  const engineReport = writeEngineReport(...reportArgs);
   const summary = { touched: report.touched.length, dependents: report.dependents.length, flowsAtRisk: report.flowsAtRisk.map((f) => f.id), repos: report.repos.map((r) => r.name), gaps: report.gaps.map((g) => g.id), tools: report.analysis.tools,
     engines: report.analysis.engines, ...(engineReport ? { engineReport } : {}) };
   out(outFile ? { file: outFile, ...summary, next: run ? 'impact-analyst adds judgement to the report (no file exploration), then "impact check"' : undefined } : report);
@@ -880,6 +913,8 @@ commands.onboard = async ([action, ...rest]) => {
     const effective = await resolveConfig({ projectRoot: root, flag: sources.orgConfig, userConfigPath: sources.userOrgConfig });
     assertValid('effective-config.schema.json', effective, 'effective-config');
     const config = effective.config;
+    // Onboarding uses both engines (system-index): install them first, at the plugin's pins (ADR-030).
+    const engineSetup = await ensureEnginesFor(config, `onboarding ${project} (onboard init)`);
     const keepSources = (st0) => {
       const cs = Object.fromEntries(Object.entries(sources).filter(([, v]) => v));
       if (Object.keys(cs).length) st0.configSources = cs;
@@ -896,7 +931,7 @@ commands.onboard = async ([action, ...rest]) => {
       const manifest = readJsonIfExists(path.join(profileDir, pp.MANIFEST));
       if (!manifest) throw new Error(`no approved profile in ${profileDir} to refresh: onboard the project first`);
       const repos = [...status.stale.map((x) => x.repo), ...status.newRepos, ...split(values.repos)];
-      if (!repos.length && status.current) { out({ project, current: true, refresh: [], warnings, note: 'the profile is current: nothing to refresh' }); return; }
+      if (!repos.length && status.current) { out({ project, current: true, refresh: [], warnings, engineInstall: engineSetup.engines, note: 'the profile is current: nothing to refresh' }); return; }
       state = exists ? pp.loadOnboarding(root, project)
         : pp.createOnboarding(root, { project, repos: manifest.repos.map((r) => r.name), profileDir, force: true });
       if (repos.length) state = pp.startRefresh(root, state, repos);
@@ -908,7 +943,7 @@ commands.onboard = async ([action, ...rest]) => {
       }
       state = keepSources(state);
       writeJson(path.join(pp.onboardingDir(root, project), 'effective-config.json'), effective);
-      out({ project, profileDir, refresh: state.refresh ?? [], reasons: status.reasons, warnings, next: pp.nextStep(state) });
+      out({ project, profileDir, refresh: state.refresh ?? [], reasons: status.reasons, warnings, engineInstall: engineSetup.engines, next: pp.nextStep(state) });
       return;
     } else {
       const repos = split(values.repos);
@@ -917,7 +952,7 @@ commands.onboard = async ([action, ...rest]) => {
     }
     writeJson(path.join(pp.onboardingDir(root, project), 'effective-config.json'), effective);
     out({ project, profileDir: state.profileDir, repos: state.repos, missing: state.missing, approvers: config.projects?.[project]?.approvers ?? [],
-      complianceFrameworks: config.compliance?.frameworks ?? [], conflicts: effective.conflicts, warnings: effective.warnings, next: pp.nextStep(state) });
+      complianceFrameworks: config.compliance?.frameworks ?? [], conflicts: effective.conflicts, warnings: [...effective.warnings, ...engineSetup.warnings], engineInstall: engineSetup.engines, next: pp.nextStep(state) });
     return;
   }
 
@@ -1016,11 +1051,14 @@ commands.onboard = async ([action, ...rest]) => {
       return { name: r, dir: snap.path, facts };
     });
     const mapFile = path.join(dir, 'system-map.json');
+    await ensureEnginesFor(config, `onboard system-index ${project}`);
     const plan = enginePlan(config);
     const { index, systemMap } = buildSystemIndex({ project, repos, existing: readJsonIfExists(mapFile), engines: plan });
+    const reportArgs = [path.join(pp.onboardingDir(root, project), engines.REPORT_FILE), { kind: 'onboarding', id: project }, plan, null];
+    stopOnEngineFailure(plan, `onboard system-index ${project} (step system-map)`, reportArgs);
     writeJson(path.join(dir, 'system-index.json'), assertValid('system-index.schema.json', index, 'system-index.json'));
     writeJson(mapFile, assertValid('system-map.schema.json', systemMap, 'system-map.json'));
-    const engineReport = writeEngineReport(path.join(pp.onboardingDir(root, project), engines.REPORT_FILE), { kind: 'onboarding', id: project }, plan, null);
+    const engineReport = writeEngineReport(...reportArgs);
     out({ project, systemIndex: path.join(dir, 'system-index.json'), systemMap: mapFile, tools: index.tools, engines: index.engines, ...(engineReport ? { engineReport } : {}),
       counts: { contracts: systemMap.contracts.length, calls: systemMap.calls.length, dependencyIndex: systemMap.dependencyIndex.length, clientMethods: index.clientMethods.length, routes: (systemMap.routes ?? []).length, flows: systemMap.flows.length, uiFlows: (index.uiFlows ?? []).length, engineConflicts: (index.engineConflicts ?? []).length },
       next: 'system-mapper adds the user flows and their entry points' });
@@ -1853,24 +1891,55 @@ commands.ci = async ([action, ...rest]) => {
   } else throw new UsageError('ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check|pr-text');
 };
 
-// ---- optional code-graph engines (ADR-029): status and the per-engine report
+// ---- code-graph engines (ADR-029, ADR-030): install, status, outdated and the per-engine report
 
 commands.engines = async ([action, ...args]) => {
-  const usage = 'engines status [--repo <path>] [--org-config <ref>] | engines report <runId> | engines report --project <name> | engines report --file <engine-report.json> [--ledger <ledger.jsonl>]';
+  const usage = 'engines install [--engine <id>] [--check] [--org-config <ref>] | engines status [--repo <path>] [--org-config <ref>] | engines outdated | '
+    + 'engines report <runId> | engines report --project <name> | engines report --file <engine-report.json> [--ledger <ledger.jsonl>]';
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     repo: { type: 'string' }, 'org-config': { type: 'string' }, project: { type: 'string' }, file: { type: 'string' }, ledger: { type: 'string' },
+    engine: { type: 'string' }, check: { type: 'boolean', default: false },
   } });
   const root = projectRoot();
+  const enginesDir = engines.engineDataDir(runtime().dataDir());
+  if (action === 'install') {
+    const pins = engineInstall.enginePins();
+    if (values.engine && !pins[values.engine]) throw new UsageError(`--engine must be one of ${Object.keys(pins).join(', ')}`);
+    const effective = await resolveConfig({ projectRoot: root, flag: values['org-config'] });
+    const config = effective.config;
+    // Without --engine: the engines the config does not turn off. With --engine: that one, whatever the config says.
+    const keys = Object.keys(engines.ENGINE_KEYS).filter((k) => (values.engine ? engines.ENGINE_KEYS[k].includes(values.engine) : true));
+    const chosen = values.engine ? [values.engine] : [...new Set(keys.filter((k) => engines.settingOf(config, k) !== 'off').map((k) => engines.engineIdOf(config, k)))];
+    if (values.check) {
+      const list = Object.values(pins).map((pin) => ({ ...engineInstall.checkInstall(enginesDir, pin), wanted: chosen.includes(pin.id) }));
+      const ok = list.every((e) => !e.wanted || e.installed);
+      out({ dataDir: enginesDir, ok, engines: list, ...(ok ? {} : { next: `brief2app engines install${values.engine ? ` --engine ${values.engine}` : ''}` }) });
+      if (!ok) process.exitCode = 1;
+      return;
+    }
+    const forced = values.engine ? Object.fromEntries(keys.map((k) => [k, values.engine])) : null;
+    const r = await ensureEnginesFor(forced ? { ...config, engines: { ...(config.engines ?? {}), ...forced } } : config, 'engines install', { keys });
+    out({ dataDir: enginesDir, engines: r.engines, warnings: r.warnings });
+    return;
+  }
+  if (action === 'outdated') {
+    const list = engineInstall.outdated(engineInstall.enginePins());
+    out({ engines: list, outdated: list.filter((e) => e.status === 'outdated').map((e) => e.id),
+      note: 'Versions change only by a pin bump in a plugin release: PINNED and PINNED_INSTALL in lib/tools.mjs (sha256 or lockfile) in one PR (docs/ORG-SETUP.md section 10). unknown = the upstream check failed (offline or no gh); nothing was changed.' });
+    return;
+  }
   if (action === 'status') {
     const effective = await resolveConfig({ projectRoot: root, flag: values['org-config'] });
     const plan = enginePlan(effective.config);
     const repo = path.resolve(root, values.repo ?? '.');
+    const pins = engineInstall.enginePins();
     const list = Object.keys(engines.ENGINE_KEYS).map((key) => {
       const { engine, entry } = engines.resolveEngine(plan, key, { repo });
+      const have = pins[entry.id] ? engineInstall.installed(enginesDir, pins[entry.id]) : null;
       return { key: `engines.${key}`, setting: engines.settingOf(effective.config, key), id: entry.id, pinned: entry.version, status: engine ? 'ready' : entry.status,
-        ...(entry.found ? { found: entry.found } : {}), ...(entry.reason ? { reason: entry.reason } : {}), env: ENGINE_ENV[entry.id] ?? {} };
+        ...(entry.found ? { found: entry.found } : {}), ...(entry.reason ? { reason: entry.reason } : {}), installed: have ? have.dir : null, env: ENGINE_ENV[entry.id] ?? {} };
     });
-    out({ repo, dataDir: plan.dir, engines: list, note: 'Engines are optional and never installed by brief2app: ready = the pinned version is installed (repo node_modules/.bin, then PATH); the scripts stay the source of truth (docs/ORG-SETUP.md).' });
+    out({ repo, dataDir: plan.dir, engines: list, note: 'The engines are required and installed by brief2app at their pins into the data dir (engines install; onboarding, init-run --project, resume and impact analyze do it first). ready = the pinned version runs (the plugin copy first, then the repo node_modules/.bin, then PATH); off = turned off in the org config. The scripts stay the source of truth (docs/ORG-SETUP.md).' });
     return;
   }
   if (action !== 'report') throw new UsageError(usage);
@@ -1903,7 +1972,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   onboard approve <project> [--decision approve|approve_with_changes|reject] [--steps read-repos,system-map] [--comment ...]   onboard convention <project> <repo> <file> [--new]
   request-size <runId> bug|small|large|refactor [--reason ...]   impact check <runId>   impact diff <runId> --base <ref> --branch <ref> [--repo <dir>]   human-prs <runId>
   impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--out <file>] [--engine-report <file>]   (deterministic impact chain: diff, breaking spec diff, client methods, call sites, nx affected, related tests, flows)
-  engines status [--repo <path>]   engines report <runId> | --project <name> | --file <f>   (optional code-graph engines: pinned version installed or not; per-engine report of added, confirmed and contradicted items, time and cost)
+  engines install [--engine <id>] [--check]   engines status [--repo <path>]   engines outdated   (code-graph engines: install the pinned versions into the plugin data dir, integrity-checked; what runs; newer upstream releases for a pin bump)
+  engines report <runId> | --project <name> | --file <f>   (per-engine report of added, confirmed and contradicted items, time and cost)
   adr index|check <dir>   adr for-files --dir <dir> [--repo <name>] <file or glob>...   (MADR 4.0 ADRs with paths; which decisions govern these files)
   resume <runId> [--force-unlock]      next <runId>      status [runId]      finish <runId>
   step <runId> <step> <pending|running|done|failed|skipped> [--error msg]

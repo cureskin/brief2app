@@ -106,10 +106,10 @@
         "approvers": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Who may approve the project profile at G0 (git user.email); empty: anyone" },
         "profileDir": { "type": "string", "minLength": 1, "description": "Local folder of the project profile, relative to the workspace (usually a clone of the org knowledge repo); default .brief2app/projects/<name>" } } } },
     "engines": { "type": "object", "additionalProperties": false,
-      "description": "Optional code-graph engines behind the onboarding and impact scripts (ADR-029). auto (default): used when the pinned version is installed, skipped otherwise; a named engine that is missing is recorded as unavailable, never a failure; off: never used. The scripts stay the source of truth and win on any disagreement.",
+      "description": "Code-graph engines behind the onboarding and impact scripts (ADR-029, ADR-030). They are required: auto (default) or the engine's name means brief2app installs the pinned version into its plugin data dir and uses it, and onboarding and impact analyze stop with an error naming the engine and the fix when it cannot be installed or run; off is the org's explicit opt-out (never installed or used). The scripts stay the source of truth and win on any disagreement.",
       "properties": {
-        "systemMap": { "enum": ["auto", "off", "codebase-memory-mcp"], "description": "Engine for onboard system-index: cross-repo HTTP links and route-to-handler edges" },
-        "impact": { "enum": ["auto", "off", "codegraph"], "description": "Engine for impact analyze (impact/affected set) and for the router flow map of UI repos" } } },
+        "systemMap": { "enum": ["auto", "off", "codebase-memory-mcp"], "description": "Engine for onboard system-index: cross-repo HTTP links and route-to-handler edges (codebase-memory-mcp; auto = install and use; off = opt out)" },
+        "impact": { "enum": ["auto", "off", "codegraph"], "description": "Engine for impact analyze (impact/affected set) and for the router flow map of UI repos (codegraph; auto = install and use; off = opt out)" } } },
     "guidelines": { "type": "string", "maxLength": 4000 }
   }
 }

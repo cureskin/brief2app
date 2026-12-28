@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "engine-result.schema.json",
-  "title": "One item an optional code-graph engine added to, or confirmed in, a script output (ADR-029)",
+  "title": "One item a code-graph engine added to, or confirmed in, a script output (ADR-029)",
   "description": "Engines (codebase-memory-mcp for the system map, codegraph for impact and router flows) only add to what the scripts found. Each merged item carries `source` (script, engine or both) and, when an engine found it, `engine` (`<id>@<version>`). On a disagreement the script's item stays and the conflict is listed under `engineConflicts`. The $defs are shared by system-map, system-index, impact-report and engine-report.",
   "type": "object",
   "$defs": {

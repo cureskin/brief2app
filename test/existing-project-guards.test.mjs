@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, FIX, readFix, write } from './helpers.mjs';
-import { mkRepo, pkg, repoMap, systemMap, json, put, identityIn, workspace, onboardToGate, writeRules } from './onboard-helpers.mjs';
+import { mkRepo, pkg, repoMap, systemMap, json, put, identityIn, workspace, onboardToGate, writeRules, ENGINES_OFF } from './onboard-helpers.mjs';
 import { readJsonl } from '../lib/fsutil.mjs';
 
 /** Onboard project shop through G0 approval. */
@@ -190,8 +190,8 @@ test('--recheck and --refresh keep the org config onboarding started with unless
   const root = tmpProject(t);
   mkRepo(root, 'api', { 'package.json': pkg({ test: 'jest' }) });
   const b2a = (...a) => cli(root, a);
-  write(path.join(root, 'custom.yaml'), 'schemaVersion: 1\nprojects:\n  shop:\n    repos: [api, web]\n    approvers: ["lead@example.com"]\n');
-  write(path.join(root, 'other.yaml'), `schemaVersion: 1\nprojects:\n  shop:\n    repos: [api, web]\n    approvers: [${JSON.stringify(identityIn(root))}]\n`);
+  write(path.join(root, 'custom.yaml'), `schemaVersion: 1\n${ENGINES_OFF}projects:\n  shop:\n    repos: [api, web]\n    approvers: ["lead@example.com"]\n`);
+  write(path.join(root, 'other.yaml'), `schemaVersion: 1\n${ENGINES_OFF}projects:\n  shop:\n    repos: [api, web]\n    approvers: [${JSON.stringify(identityIn(root))}]\n`);
   const eff = () => json(path.join(root, '.brief2app', 'onboarding', 'shop', 'effective-config.json')).config.projects?.shop?.approvers;
   const init = b2a('onboard', 'init', '--project', 'shop', '--org-config', path.join(root, 'custom.yaml'));
   assert.equal(init.code, 0, init.stderr);

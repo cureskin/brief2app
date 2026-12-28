@@ -14,6 +14,9 @@ export function tmpProject(t) {
   const env = {
     B2A_CACHE_DIR: path.join(dir, '.cache'),
     B2A_CACHE_TTL_MINUTES: undefined, // resolver uses the defaults-file TTL, not the developer's
+    B2A_DATA_DIR: path.join(dir, '.plugin-data'), // engines and indexes: never the developer's plugin data dir
+    B2A_ENGINES_OFFLINE: '1', // no test downloads an engine; install tests inject fetch/spawn or use local pins
+    B2A_ENGINES_PINS: undefined,
     B2A_MANAGED_DIR: path.join(dir, '.managed'),
     B2A_NO_BACKOFF: '1',
     B2A_SCF_DIR: path.join(dir, '.scf'), // never the developer's downloaded SCF release
@@ -24,6 +27,7 @@ export function tmpProject(t) {
     BRIEF2APP_REQUIRE_ORG_CONFIG: undefined,
     CLAUDE_PLUGIN_OPTION_ORGCONFIGPATH: undefined,
     CLAUDE_PLUGIN_OPTION_SELFIMPROVE: undefined,
+    CLAUDE_PLUGIN_DATA: undefined,
     CLAUDE_PROJECT_DIR: dir,
     GH_TOKEN: undefined,
     GITHUB_TOKEN: undefined,
