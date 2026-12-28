@@ -1,0 +1,81 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "invocations": [{ "executionSuccessful": true, "toolExecutionNotifications": [] }],
+      "tool": {
+        "driver": {
+          "name": "Semgrep OSS",
+          "semanticVersion": "1.190.0",
+          "rules": [
+            {
+              "id": "pii-to-logger",
+              "name": "pii-to-logger",
+              "shortDescription": { "text": "Semgrep Finding: pii-to-logger" },
+              "fullDescription": { "text": "Personal data (email, phone) passed to a logger" },
+              "defaultConfiguration": { "level": "error" },
+              "properties": { "precision": "very-high", "tags": ["CWE-532: Insertion of Sensitive Information into Log File", "HIGH CONFIDENCE"] },
+              "help": { "text": "Personal data (email, phone) passed to a logger", "markdown": "Personal data (email, phone) passed to a logger" }
+            },
+            {
+              "id": "pii-to-http",
+              "name": "pii-to-http",
+              "shortDescription": { "text": "Semgrep Finding: pii-to-http" },
+              "fullDescription": { "text": "Personal data sent to a third-party HTTP call" },
+              "defaultConfiguration": { "level": "warning" },
+              "properties": { "precision": "very-high", "tags": [] }
+            },
+            {
+              "id": "sql-concat",
+              "name": "sql-concat",
+              "shortDescription": { "text": "Semgrep Finding: sql-concat" },
+              "fullDescription": { "text": "SQL built by string concatenation" },
+              "defaultConfiguration": { "level": "error" },
+              "properties": { "precision": "very-high", "tags": ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')", "OWASP-A03:2021 - Injection", "security"] }
+            },
+            {
+              "id": "todo-left-in-code",
+              "name": "todo-left-in-code",
+              "shortDescription": { "text": "Semgrep Finding: todo-left-in-code" },
+              "fullDescription": { "text": "A TODO with a ticket-less note" },
+              "defaultConfiguration": { "level": "note" },
+              "properties": { "precision": "very-high", "tags": [] }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "pii-to-logger",
+          "message": { "text": "Personal data (email, phone) passed to a logger" },
+          "level": "error",
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/users/service.ts", "uriBaseId": "%SRCROOT%" }, "region": { "startLine": 14, "startColumn": 5, "endLine": 14, "endColumn": 48 } } }],
+          "fingerprints": { "matchBasedId/v1": "aaaa" },
+          "properties": {}
+        },
+        {
+          "ruleId": "pii-to-http",
+          "message": { "text": "Personal data sent to a third-party HTTP call" },
+          "level": "warning",
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/users/service.ts", "uriBaseId": "%SRCROOT%" }, "region": { "startLine": 30, "endLine": 31 } } }],
+          "properties": {}
+        },
+        {
+          "ruleId": "sql-concat",
+          "message": { "text": "SQL built by string concatenation" },
+          "level": "error",
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/db/query.ts", "uriBaseId": "%SRCROOT%" }, "region": { "startLine": 5, "endLine": 5 } } }],
+          "properties": {}
+        },
+        {
+          "ruleId": "todo-left-in-code",
+          "message": { "text": "A TODO with a ticket-less note" },
+          "level": "note",
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/util/todo.ts", "uriBaseId": "%SRCROOT%" }, "region": { "startLine": 3, "endLine": 3 } } }],
+          "properties": {}
+        }
+      ]
+    }
+  ]
+}

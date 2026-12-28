@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scanner-findings.schema.json",
+  "title": "brief2app scanner findings (R/artifacts/phase-<P>/scanner-findings-<task>.json, written by sarif map)",
+  "description": "CI scanner SARIF (Gitleaks, Trivy, Semgrep CE with org rules, optional claude-security) mapped to brief2app control ids, a control domain and SCF ids. SCF ids are references to the Secure Controls Framework (CC BY-ND 4.0): ids only.",
+  "type": "object",
+  "required": ["version", "task", "phase", "head", "tools", "findings", "unmapped", "domains", "failOn", "failing", "hunks"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "task": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+    "phase": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+    "pr": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$", "description": "The PR the SARIF was fetched for, when sarif fetch wrote it." },
+    "head": { "type": ["string", "null"], "description": "Commit the scanners ran on (sarif fetch, or --head resolved in --repo); null when unknown." },
+    "base": { "type": "string", "description": "The diff base the hunks were cut from." },
+    "tools": { "type": "array", "items": {
+      "type": "object",
+      "required": ["tool", "version", "ran"],
+      "additionalProperties": false,
+      "properties": {
+        "tool": { "type": "string", "minLength": 1, "description": "gitleaks, trivy, semgrep, claude-security, or another SARIF driver." },
+        "version": { "type": ["string", "null"] },
+        "ran": { "type": "boolean", "description": "false: the tool is enabled (security.scanners.enabled) but no SARIF of it was found." }
+      } } },
+    "findings": { "type": "array", "items": {
+      "type": "object",
+      "required": ["tool", "ruleId", "cwe", "severity", "file", "startLine", "endLine", "message", "controls", "scf", "domain", "mappedBy"],
+      "additionalProperties": false,
+      "properties": {
+        "tool": { "type": "string", "minLength": 1 },
+        "ruleId": { "type": "string", "minLength": 1 },
+        "cwe": { "type": "array", "items": { "type": "string", "pattern": "^CWE-[0-9]+$" } },
+        "severity": { "enum": ["error", "warning", "note", "none"], "description": "The SARIF level, or the rule map's severity." },
+        "file": { "type": "string", "description": "Repo-relative path." },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "message": { "type": "string", "maxLength": 500 },
+        "controls": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z0-9]+(-[A-Z0-9]+)+-[0-9]{2}$" } },
+        "scf": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z]{3}-[0-9]{2}(\\.[0-9]+)*$" } },
+        "domain": { "enum": ["privacy", "appsec", "identity", "logging", "data", "ops", "thirdparty", "sector"] },
+        "mappedBy": { "type": "string", "description": "Which rule map entry decided: org rule map, ruleId, metadata, cwe, or unmapped." },
+        "inDiff": { "type": "boolean", "description": "The finding's lines are in a hunk of the diff (only with --base and --head); false: an older finding outside this change." }
+      } } },
+    "unmapped": { "type": "array", "description": "Rule ids no rule map entry matched (domain appsec, no controls), so the table can grow.", "items": {
+      "type": "object",
+      "required": ["tool", "ruleId", "count"],
+      "additionalProperties": false,
+      "properties": {
+        "tool": { "type": "string" },
+        "ruleId": { "type": "string" },
+        "count": { "type": "integer", "minimum": 1 }
+      } } },
+    "domains": { "type": "object", "description": "Finding count per control domain.", "additionalProperties": { "type": "integer", "minimum": 1 } },
+    "failOn": { "type": "array", "items": { "enum": ["error", "warning", "note", "none"] } },
+    "failing": { "type": "integer", "minimum": 0, "description": "Findings whose severity is in failOn (security.scanners.failOn)." },
+    "hunks": { "type": "string", "description": "Path of scanner-hunks-<task>.diff: only the diff hunks that hold a finding's lines; empty when none does." },
+    "errors": { "type": "array", "items": { "type": "string" }, "description": "SARIF files that could not be read." }
+  }
+}

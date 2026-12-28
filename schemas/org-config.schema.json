@@ -40,7 +40,13 @@
       "coverageMin": { "type": "number", "minimum": 0, "maximum": 100 } } },
     "merge": { "type": "object", "additionalProperties": false, "properties": {
       "requireApprovalOnHead": { "type": "boolean", "default": false, "description": "true: the orchestrator merges only with a human approval of the PR's head commit. false (default): GitHub's reviewDecision APPROVED is enough, so an approval given before later fix commits still counts." } } },
-    "security": { "type": "object" },
+    "security": { "type": "object", "description": "Security standards (sast, sca, secretsScan, containerScan, threatModel, ...) and the CI scanner template's settings.", "properties": {
+      "scanners": { "type": "object", "additionalProperties": false, "description": "The CI scanner template (templates/ci/security-scan.yml) and the SARIF mapper (sarif map).", "properties": {
+        "enabled": { "type": "array", "uniqueItems": true, "items": { "enum": ["gitleaks", "trivy", "semgrep"] }, "description": "Scanners the template runs and the mapper expects (default: all three). A tool listed here without SARIF is reported as ran: false." },
+        "rulesRef": { "type": "string", "minLength": 1, "maxLength": 500, "description": "The org's Semgrep rules: a folder in the repo (default .semgrep) or github:owner/repo/path@ref checked out by the template. Org-written rules only, never registry rules." },
+        "failOn": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "enum": ["error", "warning", "note"] }, "description": "SARIF levels that fail a scanner job and count as failing findings (default: error)." },
+        "workflow": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+\\.ya?ml$", "description": "File name of the scan workflow in the target repos, for sarif fetch (default security-scan.yml)." } } },
+      "claudeSecurity": { "enum": ["auto", "off"], "description": "Optional Claude adapter: auto (default) lets the security reviewer run claude-security's scan-changes when the runtime has the plugin; off never does. Other runtimes skip it." } } },
     "licensing": { "type": "object", "additionalProperties": false, "properties": {
       "allow": { "type": "array", "items": { "type": "string" } },
       "denylist": { "type": "array", "items": { "type": "string" } } } },
@@ -76,6 +82,7 @@
       "frameworks": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/complianceFramework" }, "description": "The catalogue frameworks every app of the org follows (none by default); the compliance officer decides per app whether each applies." },
       "lock": { "type": "boolean", "description": "true: the whole compliance section is locked from this layer on, so a project or brief cannot drop a framework or loosen blockOn." },
       "blockOn": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "enum": ["blocking", "major", "minor"] }, "description": "Compliance finding severities that block a gate or a merge (default: blocking)." },
+      "ruleMap": { "type": "string", "minLength": 1, "maxLength": 500, "description": "The org's scanner rule map (same format as defaults/compliance/rule-map.yaml): a local path, https:// URL or github:owner/repo/path@ref, optionally pinned with #sha256=<hex>. Its entries win over the plugin's." },
       "overlay": { "type": "string", "minLength": 1, "maxLength": 500, "description": "The org's SCF overlay (compliance-overlay.schema.json): a local path, https:// URL or github:owner/repo/path@ref, optionally pinned with #sha256=<hex>. Selects or excludes SCF ids and adds org notes; kept in the org's repo, never in the plugin." },
       "scf": { "type": "object", "additionalProperties": false, "properties": {
         "release": { "type": "string", "pattern": "^(off|[0-9]{4}\\.[0-9]+(\\.[0-9]+)?)$", "description": "The Secure Controls Framework release to look up (one pinned in defaults/compliance/scf.json), or off to disable the SCF lookup." } } } } },
