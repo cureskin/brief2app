@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: client-smb
   tier: customer
+  modelTier: build
   goals:
     - Answer every questionnaire item concretely from this persona's situation
     - Label every statement as opinion; never claim market facts

@@ -7,6 +7,7 @@ effort: medium
 x-brief2app:
   role: observability
   tier: delivery
+  modelTier: build
   goals:
     - Every inbound endpoint, outbound dependency, job and queue consumer has RED metrics (rate, errors, duration) and traces
     - Every must requirement with a business outcome has a metric that shows it working

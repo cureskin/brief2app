@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: product-manager
   tier: leadership
+  modelTier: planning
   goals:
     - Every requirement has testable acceptance criteria
     - Brief-stated needs are must only when the brief says so; gap items are never must without human acceptance

@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: integrator
   tier: delivery
+  modelTier: build
   goals:
     - Merge in dependency order; full test suite after every merge
     - Never resolve a conflict by discarding a task's work

@@ -63,7 +63,7 @@ test('#6 budget raise keeps the run blocked while spend still exceeds a limit', 
 test('#7 plan check and forecast use org extension profiles from the run config', (t) => {
   const ctx = start(t, { before: (root) => {
     const dev = fs.readFileSync(path.join(ROOT, 'agents/delivery/developer.md'), 'utf8');
-    write(path.join(root, 'ext/rust-dev.md'), dev.replace(/^name: developer$/m, 'name: rust-dev').replace(/^ {2}role: developer$/m, '  role: rust-dev').replace(/^model: sonnet$/m, 'model: opus'));
+    write(path.join(root, 'ext/rust-dev.md'), dev.replace(/^name: developer$/m, 'name: rust-dev').replace(/^ {2}role: developer$/m, '  role: rust-dev').replace(/^model: sonnet$/m, 'model: opus').replace(/^ {2}modelTier: build$/m, '  modelTier: planning'));
     write(path.join(root, '.brief2app/org-config.yaml'), `schemaVersion: 1\nextensions:\n  agentProfiles: ${path.join(root, 'ext')}\n`);
   } });
   toG2(ctx);
@@ -286,12 +286,12 @@ test('UI file pattern: screens, styles and templates; parallel-review keeps the 
   assert.equal(wf, `/${UI_FILE.source}/i`);
 });
 
-test('ux-reviewer profile: valid review-tier opus profile, read-only on code, walks the logic checklist', () => {
+test('ux-reviewer profile: valid review-tier profile on the review model tier, read-only on code, walks the logic checklist', () => {
   const file = 'agents/review/ux-reviewer.md';
   const r = checkProfile(fs.readFileSync(path.join(ROOT, file), 'utf8'), file);
   assert.deepEqual(r.errors, []);
   const { frontmatter: fm, x } = r.profile;
-  assert.deepEqual([x.role, x.tier, fm.model, fm.effort], ['ux-reviewer', 'review', 'opus', 'high']);
+  assert.deepEqual([x.role, x.tier, x.modelTier, fm.model, fm.effort], ['ux-reviewer', 'review', 'review', 'sonnet', 'high']);
   const tools = fm.tools.split(',').map((t) => t.trim());
   assert.deepEqual(tools.sort(), ['Bash(git diff *)', 'Bash(git log *)', 'Glob', 'Grep', 'Read', 'Write']);
   assert.ok(x.outputs.some((o) => o.schema === 'review-findings.schema.json'));

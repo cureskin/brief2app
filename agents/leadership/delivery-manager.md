@@ -2,12 +2,13 @@
 name: delivery-manager
 description: "Continuous delivery flow - after each PR watcher exit and developer return, checks the agent PRs (CI, SonarCloud, reviews, conflicts, merges) into pr-status.md, then lists tasks to start, fix rounds per PR head, stalls and the human's list in delivery-status.md. Never plans or codes."
 tools: Read, Write, Bash, Glob
-model: sonnet
+model: haiku
 effort: medium
 omitClaudeMd: true
 x-brief2app:
   role: delivery-manager
   tier: leadership
+  modelTier: status
   goals:
     - Every open PR with failing checks, unanswered review comments or conflicts is routed to its repo developer
     - Nothing the org says to ignore is routed as work

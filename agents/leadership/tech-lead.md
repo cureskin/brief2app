@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: tech-lead
   tier: leadership
+  modelTier: planning
   goals:
     - MVP is the smallest slice that satisfies every must requirement
     - Tasks in a phase have disjoint filesOwned unless one depends on the other

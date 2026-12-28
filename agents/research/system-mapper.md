@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: system-mapper
   tier: research
+  modelTier: planning
   goals:
     - Each main user flow has its entry points, the code paths it passes through and the tests that cover it
     - Repo roles match what the repos do

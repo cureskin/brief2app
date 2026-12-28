@@ -2,12 +2,13 @@
 name: pr-steward
 description: "Deprecated, kept for one release: use delivery-manager, which now includes this PR check. Continuous delivery flow - checks the agent PRs in pr-tracker.json (CI, SonarCloud annotations, reviews, conflicts, merged or closed) and writes pr-status.md. Read-only."
 tools: Bash, Read, Write
-model: sonnet
+model: haiku
 effort: medium
 omitClaudeMd: true
 x-brief2app:
   role: pr-steward
   tier: delivery
+  modelTier: status
   goals:
     - Every open PR with failing checks, unanswered review comments or conflicts is routed to its repo developer
     - Nothing the org says to ignore is routed as work

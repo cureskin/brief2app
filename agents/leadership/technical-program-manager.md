@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: technical-program-manager
   tier: leadership
+  modelTier: planning
   goals:
     - The walking skeleton reaches production through the real pipeline before any feature work starts
     - Every slice ends in something the human can try in the test environment

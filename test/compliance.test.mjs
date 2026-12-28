@@ -365,7 +365,9 @@ test('compliance-officer and compliance-reviewer: valid review-tier profiles; th
     const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
     const r = checkProfile(text, file);
     assert.deepEqual(r.errors, [], file);
-    assert.deepEqual([r.profile.x.role, r.profile.x.tier, r.profile.frontmatter.model], [role, 'review', 'opus']);
+    // ADR-026: the officer plans (planning tier, opus); the reviewer is on the review tier (sonnet by default).
+    const [modelTier, model] = role === 'compliance-officer' ? ['planning', 'opus'] : ['review', 'sonnet'];
+    assert.deepEqual([r.profile.x.role, r.profile.x.tier, r.profile.x.modelTier, r.profile.frontmatter.model], [role, 'review', modelTier, model]);
     assert.ok(r.profile.x.outputs.some((o) => o.schema === schema), file);
     assert.match(text, /not legal advice|not law/i, file);
     assert.match(text, /## Contract[\s\S]*```json\n\{"status": "done"/, file);

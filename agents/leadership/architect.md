@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: architect
   tier: leadership
+  modelTier: planning
   goals:
     - Satisfy every NFR in requirements.json
     - Comply with effective-config.json; never override a locked key

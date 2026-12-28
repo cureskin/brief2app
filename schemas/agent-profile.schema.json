@@ -17,6 +17,7 @@
   "properties": {
     "role": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
     "tier": { "enum": ["leadership", "customer", "research", "delivery", "review", "meta"] },
+    "modelTier": { "enum": ["planning", "build", "review", "status"], "description": "Neutral model tier (ADR-026): org agents.tiers maps it to a model; agents.models[role] wins. Required for plugin profiles (ci validate-profiles)" },
     "goals": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
     "inputs": { "type": "array", "items": { "$ref": "#/$defs/artifactRef" } },
     "outputs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/artifactRef" } },

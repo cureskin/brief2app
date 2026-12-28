@@ -7,6 +7,7 @@ effort: high
 x-brief2app:
   role: developer
   tier: delivery
+  modelTier: build
   goals:
     - Implement the task's acceptance criteria with tests
     - Touch only files matching the task's filesOwned

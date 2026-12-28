@@ -48,7 +48,10 @@
     "observability": { "type": "object" },
     "agents": { "type": "object", "additionalProperties": false, "properties": {
       "models": { "type": "object", "additionalProperties": { "type": "string" } },
-      "availableModels": { "type": "array", "items": { "type": "string" } } } },
+      "availableModels": { "type": "array", "items": { "type": "string" } },
+      "tiers": { "type": "object", "additionalProperties": false, "description": "Model per neutral tier (x-brief2app.modelTier of each profile); agents.models[role] still wins. Built-in: planning opus, build sonnet, review sonnet, status haiku", "properties": {
+        "planning": { "type": "string", "minLength": 1 }, "build": { "type": "string", "minLength": 1 },
+        "review": { "type": "string", "minLength": 1 }, "status": { "type": "string", "minLength": 1 } } } } },
     "discovery": { "type": "object", "additionalProperties": false, "properties": {
       "maxItems": { "type": "integer", "minimum": 1, "maximum": 100 } } },
     "budgets": { "type": "object", "additionalProperties": false, "properties": {
@@ -64,6 +67,16 @@
         "maxDevelopers": { "type": "integer", "minimum": 1, "maximum": 64 },
         "minFreeMemoryMb": { "type": "integer", "minimum": 0 },
         "memoryPerDeveloperMb": { "type": "integer", "minimum": 1 } } } } },
+    "telemetry": { "type": "object", "additionalProperties": false, "description": "Cost sources and OpenTelemetry export (ADR-026). Export is off unless otlp.endpoint is set; telemetry never enforces a budget", "properties": {
+      "source": { "enum": ["auto", "claude-otel", "claude-transcript", "ledger-only"], "description": "auto: claude-otel export (with an endpoint) plus claude-transcript for local budgets under Claude Code; ledger-only elsewhere" },
+      "otlp": { "type": "object", "additionalProperties": false, "required": ["endpoint"], "properties": {
+        "endpoint": { "type": "string", "pattern": "^https?://[^/@\\s]+(/\\S*)?$", "description": "The org's OTLP collector URL, without credentials" },
+        "protocol": { "enum": ["grpc", "http/protobuf", "http/json"] },
+        "headersEnv": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "description": "NAME of the env var that holds the OTLP headers; the config never holds a secret" } } },
+      "resourceAttributes": { "type": "object", "maxProperties": 16, "propertyNames": { "pattern": "^(?!b2a\\.)[A-Za-z][A-Za-z0-9_.-]{0,63}$" }, "additionalProperties": { "type": ["string", "number", "boolean"] }, "description": "Static, low-cardinality org dimensions on every datapoint; b2a.* is reserved for run, phase, task and role" },
+      "logToolDetails": { "type": "boolean", "description": "Export tool parameters and real agent names (OTEL_LOG_TOOL_DETAILS=1); default false" },
+      "exporters": { "type": "object", "additionalProperties": false, "properties": {
+        "metrics": { "type": "boolean" }, "logs": { "type": "boolean" }, "traces": { "type": "boolean" } } } } },
     "cache": { "type": "object", "additionalProperties": false, "properties": {
       "ttlMinutes": { "type": "number", "minimum": 0 } } },
     "selfImprove": { "type": "object", "additionalProperties": false, "properties": {

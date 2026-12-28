@@ -33,8 +33,13 @@ import { buildSystemIndex } from '../lib/system-index.mjs';
 import { analyzeImpact } from '../lib/impact-analyze.mjs';
 import * as adr from '../lib/adr.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
+import { unsupported as unsupportedIn } from '../lib/runtime/neutral.mjs';
 import { writeRunBin } from '../lib/run-bin.mjs';
 import * as registry from '../lib/agents-registry.mjs';
+import { DEFAULT_TIERS, MODEL_TIERS, modelTable } from '../lib/models.mjs';
+import { selectSources, telemetryEnvFor } from '../lib/cost/index.mjs';
+import { headersEnvName, shellLines } from '../lib/cost/otlp.mjs';
+import { buildReport, reportFile } from '../lib/cost/report.mjs';
 
 class UsageError extends Error {}
 
@@ -99,10 +104,19 @@ async function profileCatalog(eff) {
   return discover({ projectRoot: root, extensionDir });
 }
 
+/** Model per role: agents.models[role], then agents.tiers[modelTier], then the profile's model (lib/models.mjs). */
 function roleModels(eff, { profiles }) {
-  const models = eff?.config?.agents?.models || {};
+  const { models = {}, tiers = {} } = eff?.config?.agents || {};
   const rt = runtime();
-  return Object.fromEntries([...new Set([...Object.keys(profiles), ...Object.keys(models)])].map((n) => [n, rt.modelFor(n, { profiles, models })]));
+  return Object.fromEntries(modelTable({ profiles, models, tiers, modelFor: rt.modelFor }).map((r) => [r.role, r.model]));
+}
+
+/** A plugin profile names its model tier, and its Claude `model` is the built-in model of that tier (one default). */
+function tierErrors(profile, file) {
+  const tier = profile.x.modelTier;
+  if (!tier) return [`${file}: x-brief2app.modelTier is required for plugin profiles (${MODEL_TIERS.join('|')})`];
+  const want = DEFAULT_TIERS[tier];
+  return profile.frontmatter.model === want ? [] : [`${file}: model "${profile.frontmatter.model}" must be "${want}", the built-in model of modelTier ${tier}`];
 }
 
 /** Session that identifies the caller, or undefined when it did not say (then ownership is not checked). */
@@ -1336,10 +1350,74 @@ commands.budget = async ([action, runId, ...rest]) => {
     st.saveState(dir, state);
     out({ budgetOverrides: o, level: c.level, messages: c.messages, status: state.status });
   } else if (action === 'record') {
-    // Manual/headless usage entry (e.g. from `claude -p --output-format json`).
-    const { values } = parseArgs({ args: rest, options: { role: { type: 'string' }, model: { type: 'string' }, in: { type: 'string' }, out: { type: 'string' }, phase: { type: 'string' } } });
-    out(budget.record(dir, { role: values.role, model: values.model, inputTokens: Number(values.in), outputTokens: Number(values.out), ...(values.phase ? { phase: values.phase } : {}) }));
+    // Manual/headless usage entry (e.g. from an agent's own usage report, such as `claude -p --output-format json`).
+    const { values } = parseArgs({ args: rest, options: {
+      role: { type: 'string' }, model: { type: 'string' }, in: { type: 'string' }, out: { type: 'string' }, phase: { type: 'string' },
+      task: { type: 'string' }, 'agent-id': { type: 'string' }, 'cache-read': { type: 'string' }, 'cache-write': { type: 'string' }, usd: { type: 'string' },
+    } });
+    const opt = (k, v) => (v === undefined ? {} : { [k]: v });
+    out(budget.record(dir, {
+      role: values.role, model: values.model, inputTokens: Number(values.in), outputTokens: Number(values.out),
+      ...opt('phase', values.phase), ...opt('taskId', values.task), ...opt('agentId', values['agent-id']),
+      ...opt('cacheReadTokens', values['cache-read'] === undefined ? undefined : Number(values['cache-read'])),
+      ...opt('cacheWriteTokens', values['cache-write'] === undefined ? undefined : Number(values['cache-write'])),
+      ...opt('usd', values.usd === undefined ? undefined : Number(values.usd)),
+      runtime: runtime().id,
+    }));
   } else throw new UsageError('budget status|raise|record <runId>');
+};
+
+// ---- cost, telemetry and models (ADR-026)
+
+commands.cost = async ([action, runId]) => {
+  if (action !== 'report') throw new UsageError('cost report <runId>');
+  const { dir, state } = runCtx(runId);
+  const eff = effectiveOf(dir);
+  const rt = runtime();
+  const selection = selectSources({ rt, telemetry: eff?.config?.telemetry });
+  const report = buildReport({
+    runDir: dir, runId, runtime: rt.id, sources: selection.sources.map((s) => s.id),
+    budget: budget.check(dir, { budgets: eff?.config?.budgets, overrides: state.budgetOverrides, phase: state.currentPhase }),
+  });
+  writeJson(reportFile(dir), assertValid('cost-report.schema.json', report));
+  out({ file: reportFile(dir), notes: selection.notes, totals: report.totals, prs: { merged: report.prs.merged, runUsdPerMergedPr: report.prs.runUsdPerMergedPr, taskUsdPerMergedPr: report.prs.taskUsdPerMergedPr }, attribution: report.attribution });
+};
+
+commands.telemetry = async ([action, runId, ...rest]) => {
+  if (action !== 'env') throw new UsageError('telemetry env <runId> [--phase P] [--task T] [--role R] [--shell]');
+  const { dir } = runCtx(runId);
+  const { values } = parseArgs({ args: rest, options: { phase: { type: 'string' }, task: { type: 'string' }, role: { type: 'string' }, shell: { type: 'boolean', default: false } } });
+  const telemetry = effectiveOf(dir)?.config?.telemetry ?? {};
+  const { env, supported, reason } = telemetryEnvFor({ rt: runtime(), telemetry, tags: { run: runId, phase: values.phase, task: values.task, role: values.role } });
+  if (!supported) process.stderr.write(`brief2app: telemetry env: unsupported: ${reason}\n`);
+  // The headers value is never printed: --shell refers to the named variable, JSON leaves it out.
+  const headersEnv = Object.keys(env).length ? headersEnvName(telemetry) : null;
+  if (headersEnv && !process.env[headersEnv]) process.stderr.write(`brief2app: telemetry env: ${headersEnv} is not set, so the export sends no headers\n`);
+  if (values.shell) {
+    const lines = shellLines(env, { headersEnv });
+    if (lines.length) process.stdout.write(`${lines.join('\n')}\n`);
+    return;
+  }
+  if (headersEnv) process.stderr.write(`brief2app: telemetry env: set OTEL_EXPORTER_OTLP_HEADERS from $${headersEnv} at launch (not printed)\n`);
+  out(env);
+};
+
+commands.models = async ([runId, ...rest]) => {
+  const { dir, state } = runCtx(runId);
+  const { values } = parseArgs({ args: rest, options: { role: { type: 'string' }, phase: { type: 'string' } } });
+  const eff = effectiveOf(dir);
+  const { profiles } = await profileCatalog(eff);
+  const { models = {}, tiers = {} } = eff?.config?.agents || {};
+  const rt = runtime();
+  const rows = modelTable({ profiles, models, tiers, modelFor: rt.modelFor });
+  if (!values.role) {
+    out({ runtime: rt.id, tiers: { ...DEFAULT_TIERS, ...tiers }, models: rows });
+    return;
+  }
+  const row = rows.find((r) => r.role === values.role) ?? rt.modelFor(values.role, { profiles, models, tiers, detail: true });
+  const maxBudgetUsd = budget.remaining(dir, { budgets: eff?.config?.budgets, overrides: state.budgetOverrides, phase: values.phase ?? state.currentPhase });
+  const args = rt.headlessArgs({ model: row.model, maxBudgetUsd: maxBudgetUsd ?? undefined });
+  out({ runtime: rt.id, ...row, maxBudgetUsd, headlessArgs: args ?? unsupportedIn(rt.id, 'headlessLaunch', 'headless launch flags') });
 };
 
 // ---- status / finish
@@ -1597,6 +1675,7 @@ commands.ci = async ([action, ...rest]) => {
         if (names.has(r.profile.name)) errors.push(`duplicate role ${r.profile.name}`);
         names.add(r.profile.name);
         for (const io of [...r.profile.x.inputs, ...r.profile.x.outputs]) if (io.schema && !schemaNames().includes(io.schema)) errors.push(`${f}: unknown schema ${io.schema}`);
+        errors.push(...tierErrors(r.profile, path.relative(PLUGIN_ROOT, f)));
       }
     }
     const total = files.reduce((a, f) => a + (checkProfile(fs.readFileSync(f, 'utf8'), f).profile?.frontmatter.description.length || 0), 0);
@@ -1681,7 +1760,10 @@ Usage: node bin/brief2app.mjs <command> [...]
   gaps normalize|list <runId>          gaps apply <runId> --accept GAP-001,.. --reject GAP-002,..
   plan check|render <runId>            plan batches <runId> <phaseId>
   gate <runId> <G1..G5> [--phase P1] [--headless]   approve <runId> --gate G2 [--phase P1] [--decision ...] [--comment ...] [--sha256 <digest shown by gate>]
-  budget status|raise|record <runId>
+  budget status|raise <runId>   budget record <runId> --role R --model M --in N --out N [--phase P] [--task T] [--agent-id A] [--cache-read N] [--cache-write N] [--usd X]
+  cost report <runId>   (writes artifacts/cost-report.json: USD and tokens by role, phase, task and model, cache-read share, cost per merged PR, watcher wakes, agent runs per role)
+  telemetry env <runId> [--phase P] [--task T] [--role R] [--shell]   (OTel export env for a spawned agent, tagged b2a.run/phase/task/role; {} when telemetry is off or unsupported; never prints the headers value)
+  models <runId> [--role R [--phase P]]   (model per role from agents.models, agents.tiers and the profile; with --role also the spend left and the headless launch flags)
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
   review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux and compliance findings)
   compliance scf fetch [--run <runId>] [--release <r>]   (download the pinned Secure Controls Framework release into the plugin data dir; checks its sha256)

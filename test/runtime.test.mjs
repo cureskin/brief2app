@@ -77,7 +77,7 @@ test('claude adapter: Claude Code env first (B2A_PROJECT_DIR of the run wrapper 
   assert.equal(bare.projectRoot('/cwd'), path.resolve('/cwd'));
   assert.equal(bare.dataDir(), undefined);
   assert.equal(bare.sessionId(), undefined, 'no env fallback for the session: lock ownership unchanged');
-  assert.deepEqual(bare.telemetryEnv({}), {}, 'PR-03 implements telemetry');
+  assert.deepEqual(bare.telemetryEnv({}), {}, 'no telemetry config: no export env');
   assert.equal(claude.SESSION_PLACEHOLDER, '${CLAUDE_SESSION_ID}');
   assert.equal(claude.detected({}), false);
 });

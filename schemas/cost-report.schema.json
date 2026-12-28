@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cost-report.schema.json",
+  "title": "R/artifacts/cost-report.json, written by `brief2app cost report <run>` from the ledger, agent registry, PR tracker and watcher state (ADR-026)",
+  "type": "object",
+  "required": ["schemaVersion", "runId", "generatedAt", "runtime", "sources", "totals", "byRole", "byPhase", "byTask", "byModel", "unattributed", "attribution", "prs", "watcher", "agentRuns", "budget"],
+  "additionalProperties": false,
+  "$defs": {
+    "bucket": {
+      "type": "object",
+      "description": "Spend of a group of ledger entries. cacheReadShare = cacheReadTokens / (inputTokens + cacheReadTokens + cacheWriteTokens), null without input-side tokens.",
+      "required": ["usd", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "entries", "cacheReadShare"],
+      "additionalProperties": false,
+      "properties": {
+        "usd": { "type": "number", "minimum": 0 },
+        "inputTokens": { "type": "integer", "minimum": 0 },
+        "outputTokens": { "type": "integer", "minimum": 0 },
+        "cacheReadTokens": { "type": "integer", "minimum": 0 },
+        "cacheWriteTokens": { "type": "integer", "minimum": 0 },
+        "entries": { "type": "integer", "minimum": 0 },
+        "cacheReadShare": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
+    "buckets": { "type": "object", "additionalProperties": { "$ref": "#/$defs/bucket" } }
+  },
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "runId": { "type": "string" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "runtime": { "type": ["string", "null"], "description": "Runtime adapter id that wrote the report (claude-code, neutral)" },
+    "sources": { "type": "array", "items": { "enum": ["claude-otel", "claude-transcript", "ledger-only"] }, "description": "Cost sources selected by telemetry.source for this runtime" },
+    "totals": { "$ref": "#/$defs/bucket" },
+    "byRole": { "$ref": "#/$defs/buckets", "description": "Keyed by role name (plugin prefixes such as brief2app:delivery: removed)" },
+    "byPhase": { "$ref": "#/$defs/buckets", "description": "Keyed by ledger phase (P1..Pn or a pre-build stage); entries without a phase are left out" },
+    "byTask": { "$ref": "#/$defs/buckets", "description": "Keyed by plan task id: the entry's taskId, else the task of its agentId in agents-running.json or agents-log.jsonl" },
+    "byModel": { "$ref": "#/$defs/buckets" },
+    "unattributed": { "$ref": "#/$defs/bucket", "description": "Spend with no task (orchestrator, planning and review agents not registered to a task)" },
+    "attribution": {
+      "type": "object", "required": ["ledger", "agentId", "none"], "additionalProperties": false,
+      "description": "Ledger entries by how their task was found: on the entry, by joining agentId with the registry, or none",
+      "properties": { "ledger": { "type": "integer", "minimum": 0 }, "agentId": { "type": "integer", "minimum": 0 }, "none": { "type": "integer", "minimum": 0 } }
+    },
+    "prs": {
+      "type": "object", "required": ["merged", "open", "closed", "runUsdPerMergedPr", "taskUsdPerMergedPr", "byPr"], "additionalProperties": false,
+      "description": "From pr-tracker.json. runUsdPerMergedPr = all run spend / merged PRs; taskUsdPerMergedPr = mean task spend of the merged PRs. A task with several PRs splits its spend evenly",
+      "properties": {
+        "merged": { "type": "integer", "minimum": 0 },
+        "open": { "type": "integer", "minimum": 0 },
+        "closed": { "type": "integer", "minimum": 0 },
+        "runUsdPerMergedPr": { "type": ["number", "null"], "minimum": 0 },
+        "taskUsdPerMergedPr": { "type": ["number", "null"], "minimum": 0 },
+        "byPr": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["pr", "taskId", "state", "usd"], "additionalProperties": false,
+            "properties": {
+              "pr": { "type": "string", "pattern": "^[^\\s#]+#\\d+$" },
+              "taskId": { "type": ["string", "null"] },
+              "state": { "enum": ["open", "merged", "closed"] },
+              "usd": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "watcher": {
+      "type": ["object", "null"], "required": ["wakes", "byReason", "lastAt"], "additionalProperties": false,
+      "description": "watch-prs exits recorded in pr-watch-state.json (each exit wakes the orchestrator); null when the watcher never exited",
+      "properties": {
+        "wakes": { "type": "integer", "minimum": 0 },
+        "byReason": {
+          "type": "object", "required": ["changed", "stalled", "idle", "timeout"], "additionalProperties": false,
+          "properties": { "changed": { "type": "integer", "minimum": 0 }, "stalled": { "type": "integer", "minimum": 0 }, "idle": { "type": "integer", "minimum": 0 }, "timeout": { "type": "integer", "minimum": 0 } }
+        },
+        "lastAt": { "type": ["string", "null"] }
+      }
+    },
+    "agentRuns": {
+      "type": "object", "required": ["source", "total", "byRole"], "additionalProperties": false,
+      "description": "Agent starts per role from agents-log.jsonl; without a history, distinct ledger agentIds per role",
+      "properties": {
+        "source": { "enum": ["agents-log", "ledger"] },
+        "total": { "type": "integer", "minimum": 0 },
+        "byRole": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    "budget": {
+      "type": ["object", "null"], "required": ["level", "messages"], "additionalProperties": false,
+      "description": "budget.check at report time: ok unless the org config or the human set a limit",
+      "properties": { "level": { "enum": ["ok", "warn", "stop"] }, "messages": { "type": "array", "items": { "type": "string" } } }
+    }
+  }
+}

@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: repo-reader
   tier: research
+  modelTier: build
   goals:
     - Record the conventions the repo actually uses, per folder where it mixes formats, with the preferred one for new files, as path-scoped rules
     - Keep the script's facts (commands, checks, ports, stack) unless they are wrong, and say why

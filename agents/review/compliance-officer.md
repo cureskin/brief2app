@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: compliance-officer
   tier: review
+  modelTier: planning
   goals:
     - Every framework decision follows the applicability table, or is an undetermined one decided with a reason, or carries an override with a reason
     - Every profile fact the human did not answer is inferred from the brief and marked as inferred

@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: researcher
   tier: research
+  modelTier: build
   goals:
     - Each candidate requirement has a URL plus a short quote, or is tagged assumption
     - Walk every item of the NFR checklist (plus org checklists)

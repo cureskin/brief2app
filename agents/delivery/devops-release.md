@@ -7,6 +7,7 @@ effort: medium
 x-brief2app:
   role: devops-release
   tier: delivery
+  modelTier: build
   goals:
     - Generated project CI enforces licence, SAST/SCA, secrets scan, coverage and lint from the org config
     - Agents never receive production credentials; deploys go through CI with workload identity

@@ -13,9 +13,11 @@ licensing:
 accessibility: { standard: "WCAG 2.2 AA" }
 observability: { tracing: opentelemetry, metrics: opentelemetry, logs: structured-json, logger: { node: logger4node } }
 agents:
-  models: {}
+  models: {}   # per role; wins over tiers
+  tiers: { planning: opus, build: sonnet, review: sonnet, status: haiku }   # model per x-brief2app.modelTier (ADR-026); set status: sonnet if Haiku misses findings
 discovery: {}
 budgets: { maxParallelDevelopers: 4, parallelism: { mode: adaptive } }   # no USD caps by default; set perRunUsdMax/perPhaseUsdMax to opt in. adaptive: developer count follows CPU and memory (maxParallelDevelopers applies only to mode: fixed)
+telemetry: { source: auto, logToolDetails: false, exporters: { metrics: true, logs: true, traces: false } }   # OTel export is off until the org sets otlp: { endpoint, protocol, headersEnv } (docs/ORG-SETUP.md); reporting only, never a budget enforcer
 cache: { ttlMinutes: 60 }
 compliance: { frameworks: [], blockOn: [blocking], scf: { release: "2026.4" } }   # catalogue ids the org follows (see defaults/compliance/frameworks/); empty = no compliance step. lock: true stops a project or brief from changing the section. scf.release: the pinned SCF release for control lookups (off disables them); overlay: the org's SCF overlay ref
 cicd:

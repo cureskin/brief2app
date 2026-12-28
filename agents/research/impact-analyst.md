@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: impact-analyst
   tier: research
+  modelTier: planning
   goals:
     - The seed places the request in the profile's units and operations without reading the repos
     - Every dependent through data, queues, config and jobs the script cannot see is added, with risk and mayChange set

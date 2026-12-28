@@ -8,6 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: designer-ux
   tier: delivery
+  modelTier: build
   goals:
     - The primary job of each persona is done in the fewest steps, with no training or manual
     - Every must requirement with a UI has a flow

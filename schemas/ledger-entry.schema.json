@@ -8,6 +8,7 @@
     "timestamp": { "type": "string", "format": "date-time" },
     "role": { "type": "string" }, "model": { "type": "string" },
     "phase": { "type": "string" }, "taskId": { "type": "string" }, "agentId": { "type": "string" },
+    "runtime": { "type": "string", "description": "Runtime adapter that recorded the entry (claude-code, neutral)" },
     "inputTokens": { "type": "integer", "minimum": 0 },
     "outputTokens": { "type": "integer", "minimum": 0 },
     "cacheReadTokens": { "type": "integer", "minimum": 0 },

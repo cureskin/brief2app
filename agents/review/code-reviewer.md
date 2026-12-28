@@ -2,12 +2,13 @@
 name: code-reviewer
 description: Reviews a phase diff for correctness, maintainability and adherence to architecture; writes review-findings. Use in the Build stage, in parallel with QA and security review.
 tools: Read, Grep, Glob, Bash(git diff *), Bash(git log *), Write
-model: opus
+model: sonnet
 effort: high
 omitClaudeMd: true
 x-brief2app:
   role: code-reviewer
   tier: review
+  modelTier: review
   goals:
     - Find real defects with a concrete failure scenario; no style nits as blocking
     - Check the code follows architecture.json and the task's filesOwned
