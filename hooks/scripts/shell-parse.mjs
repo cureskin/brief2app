@@ -6,10 +6,17 @@ export const SUBST = '$()';
 
 /** Prefix on a word whose redirection-like start (`'<X'`, `\\>f`) was quoted: a literal, not an operator. */
 export const LITERAL = '\u0001';
+/**
+ * Suffix on a word the shell brace-expands (an unquoted `{a,b}` or `{1..3}`): bash turns it into several words, so a
+ * check that reads it as one word cannot trust it. Callers refuse such words where the words matter (git, gh).
+ */
+export const BRACE = '\u0002';
+/** Unquoted brace expansion in a word, given per char whether it was quoted (`$` before `{` is parameter expansion). */
+const braceExpands = (tok, mask) => /(^|[^$])\{[^{}]*(,|\.\.)[^{}]*\}/.test([...tok].map((ch, i) => (mask[i] === '1' ? '\0' : ch)).join(''));
 const OP_PREFIX = /^(?:\d*|&)(?:>>|>\||>|<>|<<<|<<-?|<)&?/;
 
 /**
- * Split a command line into segments (on ; && || | & newlines, and subshell markers).
+ * Split a command line into segments (on ; && || | & newlines, subshell markers and standalone `{`/`}` group words).
  * Command substitutions ($(...) and `...`, also inside double quotes) become their own
  * segments; the word containing them gets the SUBST marker. Heredoc bodies are appended
  * as one token to the segment that owns them. Throws on anything it cannot follow.
@@ -27,7 +34,8 @@ export function segments(command) {
   const pushTok = () => {
     if (hasTok) {
       const op = tok.match(OP_PREFIX);
-      cur.push(op && mask.slice(0, op[0].length).includes('1') ? LITERAL + tok : tok);
+      const word = op && mask.slice(0, op[0].length).includes('1') ? LITERAL + tok : tok;
+      cur.push(braceExpands(tok, mask) ? word + BRACE : word);
     }
     tok = '';
     mask = '';
@@ -103,7 +111,15 @@ export function segments(command) {
       pushSeg();
       continue;
     }
-    if (c === '{' || c === '}') { pushSeg(); continue; }
+    if (c === '{' || c === '}') {
+      // Bash starts or ends a group only with a standalone `{` / `}` word in command position (`{ a; b; }`). Inside a
+      // word (`repos/{owner}/x`, `{}`, `x{a,b}`) or as an argument (`echo }`) it is part of the word.
+      const next = command[i + 1];
+      const standalone = !hasTok && (next === undefined || (c === '{' ? /\s/.test(next) : /[\s;&|()<>]/.test(next)));
+      if (standalone && cur.every((w) => ASSIGN.test(w) || RESERVED_PREFIX.has(w))) { pushSeg(); continue; }
+      add(c, false);
+      continue;
+    }
     if (c === '<' && command[i + 1] === '<') {
       if (command[i + 2] === '<') { pushTok(); add('<<<', false); i += 2; continue; }
       const m = command.slice(i + 2).match(/^(-?)[ \t]*([^\s;&|<>()]+)/);

@@ -48,6 +48,8 @@ test('normalizeSnapshot keeps the fields the digest needs, sorted and plain', ()
   assert.deepEqual(s.reviews, [{ id: 801, author: 'human-reviewer', state: 'APPROVED', commit: s.head }]);
   assert.deepEqual(s.threads.map((t) => t.id), [301, 302, 303, 304, 305]);
   assert.deepEqual(s.threads[2].last, { id: 3031, author: 'run-agent', body: '"Rename this." Fixed in abc1234: renamed' });
+  assert.deepEqual([s.threads[2].replies, s.threads[1].replies], [[{ id: 3031, author: 'run-agent', answer: true }], []]);
+  assert.match(PR_QUERY, /last: comments\(last: 20\)/, 'a thread\'s last 20 comments: replies before a bot follow-up still count');
   assert.deepEqual(s.comments.map((c) => c.id), [701, 704, 705]);
   assert.deepEqual(s.checks.map((c) => c.name), ['SonarCloud Code Analysis', 'test']);
   const test = s.checks[1];
@@ -120,7 +122,7 @@ test('ignored checks never block a merge, but a fix round waits for them', () =>
   const failedClaude = digest(snap('open-green.json', (n) => contexts(n).push({ ...claude, status: 'COMPLETED', conclusion: 'FAILURE' })));
   assert.equal(failedClaude.verdict, 'MERGE', 'its failure is ignored too');
   const routeWaits = digest(snap('threads.json', (n) => contexts(n).push(claude)));
-  assert.deepEqual([routeWaits.verdict, routeWaits.reasons], ['WAIT', ['findings so far: 3', 'waiting for ignored checks']]);
+  assert.deepEqual([routeWaits.verdict, routeWaits.reasons], ['WAIT', ['findings so far: 5', 'waiting for ignored checks']]);
   assert.equal(isIgnored({ name: 'review', workflow: 'Claude Review' }, ['claude*']), true);
   assert.equal(isIgnored({ name: 'review', workflow: 'Claude Review' }, ['claude review / review']), true);
   assert.equal(isIgnored({ name: 'test', workflow: null }, ['claude-review']), false);
@@ -190,18 +192,45 @@ test('classifyFailure reads the failing step', () => {
   assert.deepEqual(classifyFailure({ steps: [s('Run tests', 'SUCCESS')], conclusion: 'FAILURE' }), { type: 'test', step: null });
 });
 
-test('threads: open human threads and unanswered bot findings route; answers and resolved threads do not', () => {
+test('threads: a review thread counts as answered only by a reply in its own thread; guide findings without a thread keep the PR-level rule', () => {
   const e = digest(snap('threads.json'));
   assert.equal(e.verdict, 'ROUTE');
-  assert.deepEqual(e.reasons, ['threads: 2 open', 'bot findings: 1 open']);
+  assert.deepEqual(e.reasons, ['threads: 4 unanswered', 'bot findings: 1 open']);
   assert.deepEqual(e.items, [
+    { kind: 'thread', id: 301, path: 'src/retry.ts', line: 11, title: '`retryCount` is never reset after a successful call', rule: null, replyTo: 'thread 301' },
     { kind: 'thread', id: 302, path: 'src/retry.ts', line: 12, title: 'Please add a timeout here.', rule: null, replyTo: 'thread 302' },
+    { kind: 'thread', id: 304, path: 'src/retry.ts', line: 14, title: 'Resolved nit', rule: null, replyTo: 'thread 304' },
     { kind: 'thread', id: 305, path: 'src/retry.ts', line: 15, title: 'Missing timeout on fetch', rule: null, replyTo: 'thread 305' },
     { kind: 'thread', id: null, path: null, line: null, title: 'Prefer const for limit', rule: 'Nit', replyTo: 'no thread, PR-level comment 705' },
   ]);
-  // 301: the bot thread answered in a run comment with the title verbatim; 303: answered in its thread; 304: resolved.
+  // 301: the run comment 704 quotes its title, but a PR-level comment no longer answers a thread; 303: answered in its
+  // thread; 304: resolved without a reply is still unanswered; "Prefer const for limit" has no inline thread, so the
+  // PR-level answer rule still applies to it.
+  const guideAnswered = digest(snap('threads.json', (n) => n.comments.nodes.push({ databaseId: 706, author: { login: 'run-agent' }, body: '"Prefer const for limit" Not changed: the value is reassigned' })));
+  assert.deepEqual(guideAnswered.reasons, ['threads: 4 unanswered'], 'a guide finding without a thread is answered by a PR comment');
   const noSelf = digestPr(KEY, snap('threads.json'), prWatchConfig({ reviewBots: [{ login: 'review-bot[bot]' }] }), { sonarExpected: true });
-  assert.deepEqual(noSelf.items.map((i) => i.id), [302, 305, null], 'without selfLogin, a reply by someone else than the root author counts');
+  assert.deepEqual(noSelf.items.map((i) => i.id), [301, 302, 304, 305, null], 'without selfLogin, a reply by someone else than the root author counts');
+  // the run's reply stays an answer when the bot replies after it (the thread's last 20 comments are read)
+  const followUp = snap('threads.json', (n) => {
+    const t = n.reviewThreads.nodes[0];
+    t.root.totalCount = 3;
+    t.last.nodes = [t.root.nodes[0], { databaseId: 3011, author: { login: 'run-agent' }, body: 'Fixed in abc1234: reset on success' }, { databaseId: 3012, author: { login: 'review-bot[bot]' }, body: 'Thanks' }];
+  });
+  assert.deepEqual(followUp.threads[0].replies, [{ id: 3011, author: 'run-agent', answer: true }, { id: 3012, author: 'review-bot[bot]', answer: false }]);
+  assert.deepEqual(digest(followUp).items.map((i) => i.id), [302, 304, 305, null]);
+  // with selfLogin, the run's own reply counts without an answer word; another account's plain reply does not
+  const plain = (login) => snap('threads.json', (n) => {
+    const t = n.reviewThreads.nodes[1];
+    t.root.totalCount = 2;
+    t.last.nodes = [{ databaseId: 3021, author: { login }, body: 'flake: ci / test failed in Setup Node' }];
+  });
+  assert.equal(digest(plain('run-agent')).items.some((i) => i.id === 302), false);
+  assert.equal(digest(plain('someone-else')).items.some((i) => i.id === 302), true);
+  // an older snapshot without replies falls back to the thread's last comment
+  const old = snap('threads.json');
+  for (const t of old.threads) delete t.replies;
+  assert.deepEqual(digest(old).items.map((i) => i.id), [301, 302, 304, 305, null]);
+  assert.deepEqual(digest(snap('threads.json', (n) => { for (const t of n.reviewThreads.nodes) { t.root.totalCount = 1; t.last.nodes = t.root.nodes; } })).items.filter((i) => i.id).length, 5);
 });
 
 test('changes requested on this head is a ROUTE item; on an older head it waits for re-review', () => {
@@ -270,8 +299,10 @@ test('digestLines prints one line per PR and per item, then NEXT_MERGE; the dige
   const d = buildDigest(entries, { generatedAt: '2026-12-06T00:00:00.000Z' });
   const lines = digestLines(d);
   assert.deepEqual(lines, [
-    'ROUTE example-org/api#7 1111111 threads: 2 open; bot findings: 1 open -> api-developer',
+    'ROUTE example-org/api#7 1111111 threads: 4 unanswered; bot findings: 1 open -> api-developer',
+    'thread example-org/api#7 301 src/retry.ts:11 "`retryCount` is never reset after a successful call" reply=thread 301',
     'thread example-org/api#7 302 src/retry.ts:12 "Please add a timeout here." reply=thread 302',
+    'thread example-org/api#7 304 src/retry.ts:14 "Resolved nit" reply=thread 304',
     'thread example-org/api#7 305 src/retry.ts:15 "Missing timeout on fetch" reply=thread 305',
     'thread example-org/api#7 - - "Prefer const for limit" rule=Nit reply=no thread, PR-level comment 705',
     'RERUN example-org/api#8 1111111 infra flake: ci / test failed in Setup Node, attempt 1',

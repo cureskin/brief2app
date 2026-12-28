@@ -53,7 +53,7 @@
       "agent": "api-developer",
       "verdict": "ROUTE",
       "reasons": [
-        "threads: 2 open",
+        "threads: 2 unanswered",
         "bot findings: 1 open"
       ]
     },

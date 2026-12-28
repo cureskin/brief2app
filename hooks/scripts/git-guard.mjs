@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
-import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL, LOOP_WORDS } from './shell-parse.mjs';
+import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL, LOOP_WORDS, BRACE } from './shell-parse.mjs';
 import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
 
 const SHARED_STORE = 'another developer\'s in-flight work lives in the shared .git';
@@ -438,6 +438,9 @@ const GH_READS = new Set(['auth status', 'repo view', 'pr view', 'pr list', 'pr 
 /** A word the shell expands: a variable, a command substitution (SUBST marker) or a backquote. */
 const SHELL_EXPANSION = /[$`]/;
 
+/** gh's repo placeholders, filled from the current directory's repo in a `gh api` endpoint and in -F values. */
+const GH_PLACEHOLDER = /\{(owner|repo|branch)\}/;
+
 /** A `gh api` field or input flag in any form (-f k=v, -fk=v, -if k=v, --field=k=v, --input f): gh then sends a POST. */
 const GH_API_FIELD = /^(--field|--raw-field|--input)(=|$)|^-[a-zA-Z]*[fF]/;
 
@@ -575,8 +578,12 @@ export function checkCommand(command, ctx) {
     }
     const seg = stripPrefix(raw);
     if (!seg.length) continue;
-    if (/[$`]/.test(seg[0])) return `command name "${seg[0]}" comes from a substitution and cannot be checked`;
+    if (/[$`]/.test(seg[0]) || seg[0].includes(BRACE)) return `command name "${seg[0].replace(BRACE, '')}" comes from a substitution or brace expansion and cannot be checked`;
     const cmd = path.basename(seg[0]);
+    // Bash turns an unquoted {a,b} or {1..3} into several words after the check: a push of b2a/{x,main} would push main.
+    if ((cmd === 'git' || cmd === 'gh') && seg.some((a) => a.includes(BRACE))) {
+      return `${cmd} with a brace expansion ({a,b} or {1..3}) cannot be checked: bash splits it into several words; write each word literally`;
+    }
     if (SHELL_WRAPPERS.has(cmd)) {
       // Normalization only adds refusals: strip quotes/escapes so g\it or "gi"t still reads as git.
       const args = seg.slice(1);
@@ -593,7 +600,7 @@ export function checkCommand(command, ctx) {
     }
     if (cmd === 'cd' || cmd === 'pushd') {
       const target = seg[1];
-      if (seg.length !== 2 || !target || /[$`~]/.test(target) || target === '-' || target.startsWith(LITERAL)) cdUnknown = true;
+      if (seg.length !== 2 || !target || /[$`~]/.test(target) || target.includes(BRACE) || target === '-' || target.startsWith(LITERAL)) cdUnknown = true;
       else for (const base of [ctx.cwd, ...cdTargets]) cdTargets.push(path.resolve(base, target));
     }
     if (cmd === 'hub') return 'hub is not allowed during a brief2app run; use gh';
@@ -820,6 +827,10 @@ export function checkCommand(command, ctx) {
         continue;
       }
       if (group === 'api') {
+        // gh fills {owner}, {repo} and {branch} from the cwd's repo: a write names its repo literally, so the workspace check applies.
+        if (ghWrite && seg.slice(seg.indexOf('api') + 1).some((a) => GH_PLACEHOLDER.test(a))) {
+          return 'gh api write with a {owner}, {repo} or {branch} placeholder is not allowed: gh fills it from the current directory\'s repo; write the owner/repo literally (review reply: gh api repos/<owner>/<repo>/pulls/<n>/comments/<id>/replies -f body="...")';
+        }
         const comment = checkCommentPost(seg, projectSet());
         if (comment) return comment;
         if (comment === null) { if (literalReason) return literalReason; continue; }

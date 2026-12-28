@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { checkCommand, resolveProjectRepos } from '../hooks/scripts/git-guard.mjs';
+import { segments, BRACE } from '../hooks/scripts/shell-parse.mjs';
 
 /** Workspace dir with child repos; returns {root, exec} where exec answers `git -C <dir> remote get-url origin`. */
 function workspace({ rootIsRepo = false, children = {} } = {}) {
@@ -354,6 +355,42 @@ test('checkCommand: any POST-like call naming a PR comments path gets the reply 
   assert.match(checkCommand(`gh api -X PUT ${reply} -f body=x`, ctx), /method PUT is not allowed/);
   assert.match(checkCommand('gh api repos/acme/api/issues/comments/1 -f body=x', ctx), /fields\/input \(implicit POST\) is not allowed/);
   assert.equal(checkCommand('gh api --paginate repos/acme/api/pulls/7/comments?per_page=100 --jq .[].id', ctx), null, 'the thread check GET stays allowed');
+});
+
+test('segments: a brace group needs standalone { and } words in command position; braces inside a word stay in it', () => {
+  // gh placeholders and find's {} are part of their word (bash does not start a group there)
+  assert.deepEqual(segments('gh api repos/{owner}/{repo}/pulls/7/comments/1/replies -f body=x'), [['gh', 'api', 'repos/{owner}/{repo}/pulls/7/comments/1/replies', '-f', 'body=x']]);
+  assert.deepEqual(segments('find . -name x -exec git {} ;'), [['find', '.', '-name', 'x', '-exec', 'git', '{}']]);
+  // a real group is parsed as before: its commands are their own segments
+  assert.deepEqual(segments('{ git status; git push origin b2a/r/T1; } > /dev/null'), [['git', 'status'], ['git', 'push', 'origin', 'b2a/r/T1'], ['>', '/dev/null']]);
+  assert.deepEqual(segments('if true; then { git push origin main; }; fi'), [['if', 'true'], ['then'], ['git', 'push', 'origin', 'main'], ['fi']]);
+  assert.deepEqual(segments('{ cd /tmp && git push; }'), [['cd', '/tmp'], ['git', 'push']]);
+  // an argument { or } is a word, as in bash
+  assert.deepEqual(segments('echo } {'), [['echo', '}', '{']]);
+  // an unquoted brace expansion is marked; quoted braces and ${...} are not
+  assert.deepEqual(segments('echo b2a/{x,main} {1..3} "{a,b}" ${a,,} {x}'), [['echo', `b2a/{x,main}${BRACE}`, `{1..3}${BRACE}`, '{a,b}', '${a,,}', '{x}']]);
+});
+
+test('checkCommand: gh {owner}/{repo}/{branch} placeholders and brace expansions are refused in writes', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), exec: () => '' };
+  for (const bad of [
+    'gh api repos/{owner}/{repo}/pulls/7/comments/1/replies -f body=x',
+    'gh api -X POST repos/{owner}/{repo}/issues/7/comments -f body=x',
+    'gh api repos/acme/api/git/refs -f ref=refs/heads/{branch} -f sha=86476620ce9c54793eb5c8173b4e4741ddceeb10',
+    "gh api 'repos/{owner}/{repo}/pulls/7/comments/1/replies' -f body=x",
+    'gh api repos/acme/api/issues/7/comments -F body={repo}',
+  ]) assert.match(checkCommand(bad, ctx), /placeholder is not allowed: gh fills it from the current directory's repo; write the owner\/repo literally/, bad);
+  // the literal form is allowed; a read with placeholders stays a read
+  assert.equal(checkCommand('gh api repos/acme/api/pulls/7/comments/1/replies -f body="Fixed in abc1234: renamed"', ctx), null);
+  assert.equal(checkCommand('gh api repos/{owner}/{repo}/pulls/7/comments --jq .[].id', ctx), null);
+  // brace expansion turns one checked word into several: refused for git and gh, even in a real group
+  for (const bad of ['git push origin b2a/{x,main}', 'git push origin b2a/r/T{1..3}', 'gh pr comment 7 --repo acme/{api,evil} --body x', '{ git push origin b2a/{x,main}; }']) {
+    assert.match(checkCommand(bad, ctx), /brace expansion .* cannot be checked/, bad);
+  }
+  assert.match(checkCommand('{git,x} status', ctx), /comes from a substitution or brace expansion/);
+  // a real group still gets every check
+  assert.match(checkCommand('{ git push origin main; }', ctx), /not allowed/);
+  assert.equal(checkCommand('{ git status; }', ctx), null);
 });
 
 test('checkCommand: gh api may create (never update or delete) a branch on a workspace repo', () => {
