@@ -54,7 +54,8 @@ test('retro on a fixture run: proposals cite cost-report.json values; retro chec
   assert.ok(inputs.metrics.every((x) => x.source === 'cost-report.json'));
   assert.equal(inputs.org, 'acme');
   assert.deepEqual(inputs.engines, []);
-  assert.match(inputs.enginesReason, /no engine-report\.json/);
+  assert.match(inputs.enginesReason, /^engine report missing: no engine-report\.json .*engines are required/);
+  assert.ok(inputs.missing.some((x) => x.name === 'engine-report.json'), 'a missing engine report is listed as missing, not as a normal skip');
   assert.deepEqual(inputs.draftProposals, []);
 
   const retroFile = path.join(runDir, 'artifacts', 'retro.json');
@@ -97,7 +98,7 @@ test('retro inputs without a cost report: the gap is recorded, not guessed; retr
   assert.match(b2a('retro', 'check', runId).stderr, /retro-inputs\.json missing/);
   const r = b2a('retro', 'inputs', runId);
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(r.json.missing.map((x) => x.name), ['cost-report.json']);
+  assert.deepEqual(r.json.missing.map((x) => x.name), ['cost-report.json', 'engine-report.json']);
   assert.equal(r.json.metrics, 0);
 });
 
@@ -111,7 +112,7 @@ function contradictingReport() {
   return rep;
 }
 
-test('engines: one entry per engine with counts, time and cost; an engine that only contradicts gets an engines.<key>: off proposal', (t) => {
+test('engines: one entry per engine with counts, time and cost; an engine that only contradicts gets a plugin proposal, never an off switch', (t) => {
   const ctx = start(t);
   const { runId, runDir, b2a } = ctx;
   runData(ctx);
@@ -129,7 +130,10 @@ test('engines: one entry per engine with counts, time and cost; an engine that o
   assert.equal(inputs.enginesReason, undefined);
   const [draft] = inputs.draftProposals;
   assert.equal(inputs.draftProposals.length, 1, 'no proposal for the skipped engine');
-  assert.deepEqual([draft.slug, draft.scope, draft.configChange, draft.files], ['engines-impact-off', 'org', { key: 'engines.impact', value: 'off' }, ['org-config.yaml']]);
+  assert.deepEqual([draft.slug, draft.scope, draft.configChange, draft.files], ['engine-codegraph-contradicts', 'generic', undefined, ['lib/engines/codegraph.mjs', 'lib/tools.mjs']]);
+  assert.match(draft.title, /^fix\(engines\): investigate why codegraph only contradicted the scripts$/);
+  assert.match(draft.rationale, /adapter and its output parser .* or bump the pin/);
+  assert.ok(validate('retro.schema.json', { runId, problems: [], proposals: [draft] }).valid, 'a measured generic proposal');
   assert.deepEqual(draft.metrics.map((x) => [x.name, x.value, x.source]), [
     ['engines.codegraph.added', 0, 'engine-report.json'], ['engines.codegraph.contradicted', 4, 'engine-report.json'],
     ['engines.codegraph.timeMs', 43560, 'engine-report.json'], ['engines.codegraph.costUsd', 0.41, 'engine-report.json'],
@@ -141,16 +145,26 @@ test('engines: one entry per engine with counts, time and cost; an engine that o
   writeJson(retroFile, { runId, problems: [], proposals: [] });
   const missing = b2a('retro', 'check', runId);
   assert.equal(missing.code, 1);
-  assert.match(missing.json.errors[0], /draft engine proposal engines-impact-off .* is missing/);
+  assert.match(missing.json.errors[0], /draft engine proposal engine-codegraph-contradicts .* is missing/);
   writeJson(retroFile, { runId, problems: [], proposals: [draft] });
   assert.equal(b2a('retro', 'check', runId).code, 0);
   const stamped = JSON.parse(fs.readFileSync(retroFile, 'utf8'));
   assert.deepEqual(stamped.engines.map((e) => e.id), ['codebase-memory-mcp', 'codegraph']);
   assert.equal(stamped.enginesReason, undefined);
 
-  // The retro never proposes making an engine required.
+  // Engines are required (ADR-030): the retro never proposes turning one off, by configChange or by patch.
+  const off = { slug: 'codegraph-off', title: 'chore(config): turn off the impact engine', scope: 'org', rationale: 'r', files: ['org-config.yaml'], configChange: { key: 'engines.impact', value: 'off' } };
+  const offPatch = { slug: 'codegraph-off-patch', title: 'chore(config): quieter impact', scope: 'org', rationale: 'r', files: ['org-config.yaml'], patch: '--- a/org-config.yaml\n+++ b/org-config.yaml\n@@ -1 +1,3 @@\n schemaVersion: 1\n+engines:\n+  impact: off\n' };
+  const offCheck = b2a('retro', 'check', runId);
+  writeJson(retroFile, { runId, problems: [], proposals: [draft, off, offPatch] });
+  const refused = b2a('retro', 'check', runId);
+  assert.equal(offCheck.code, 0);
+  assert.equal(refused.code, 1);
+  assert.deepEqual(refused.json.errors.map((e) => e.split(':')[0]), ['codegraph-off', 'codegraph-off-patch']);
+  assert.match(refused.json.errors[0], /never proposes turning a code-graph engine off/);
+  // A proposal that makes an engine required is allowed (it matches the human decision).
   writeJson(retroFile, { runId, problems: [], proposals: [draft, { slug: 'require-codegraph', title: 'chore(config): make the codegraph engine required', scope: 'org', rationale: 'r', files: ['org-config.yaml'] }] });
-  assert.match(b2a('retro', 'check', runId).json.errors.join('\n'), /never proposes making an engine required/);
+  assert.equal(b2a('retro', 'check', runId).code, 0);
 
   // Saved, the retro becomes the trend of the next run of the same org.
   writeJson(retroFile, { runId, problems: [], proposals: [draft] });
@@ -166,7 +180,7 @@ test('engines: one entry per engine with counts, time and cost; an engine that o
   const later = JSON.parse(fs.readFileSync(path.join(next.runDir, 'artifacts', 'retro-inputs.json'), 'utf8'));
   assert.deepEqual(later.engines.find((e) => e.id === 'codegraph').trend, { runs: 1, added: 0, confirmed: 0, contradicted: 4, costUsd: 0.41 });
   assert.equal(later.sources.previousRetros, 1);
-  assert.deepEqual(later.draftProposals, [], 'codegraph added items this time: no off proposal');
+  assert.deepEqual(later.draftProposals, [], 'codegraph added items this time: no proposal');
   assert.deepEqual(later.metrics.find((x) => x.name === 'engines.codegraph.contradicted').previous, [4]);
 });
 
@@ -192,7 +206,9 @@ test('engine entries sum the run (impact) and onboarding (systemMap, flows) repo
   assert.equal(rm.engineKey('other'), null);
   assert.deepEqual(rm.engineProposals([{ id: 'other', status: 'ran', added: 0, contradicted: 2 }]), []);
   const empty = rm.buildInputs({ runId: 'r', engineReports: [{ scope: 'run', file: 'x', report: { version: 1, engines: [] } }] });
-  assert.equal(empty.enginesReason, 'the engine reports list no engine');
+  assert.equal(empty.enginesReason, 'engine report missing: the engine reports list no engine');
+  assert.equal(rm.turnsEngineOff({ title: 'x', rationale: 'set engines.systemMap: off', files: [] }), true);
+  assert.equal(rm.turnsEngineOff({ title: 'x', rationale: 'engines.impact stays auto', files: [], configChange: { key: 'engines.impact', value: 'auto' } }), false);
   assert.deepEqual(rm.costMetrics(null), []);
 });
 

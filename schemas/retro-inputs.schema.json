@@ -59,8 +59,8 @@
       "previousRetros": { "type": "integer", "minimum": 0 } } },
     "metrics": { "type": "array", "items": { "$ref": "#/$defs/metric" } },
     "engines": { "type": "array", "items": { "$ref": "#/$defs/engine" } },
-    "enginesReason": { "type": "string", "description": "Why engines is empty" },
-    "draftProposals": { "type": "array", "items": { "$ref": "retro.schema.json#/$defs/proposal" }, "description": "Engine proposals the script drafted (an engine that ran, contradicted and added nothing: engines.<key>: off). The retro keeps them; the human may drop them at G5" },
+    "enginesReason": { "type": "string", "description": "Why engines is empty; starts with \"engine report missing\" (an error condition: engines are required)" },
+    "draftProposals": { "type": "array", "items": { "$ref": "retro.schema.json#/$defs/proposal" }, "description": "Engine proposals the script drafted: for an engine that ran, contradicted the scripts and added nothing, a generic plugin proposal (investigate the adapter and output parser, or bump the pin), never an engines.<key>: off proposal (engines are required, ADR-030). The retro keeps them; the human may drop them at G5" },
     "missing": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["name", "reason"], "properties": { "name": { "type": "string" }, "reason": { "type": "string" } } }, "description": "Metrics that could not be computed from the run's files" }
   }
 }

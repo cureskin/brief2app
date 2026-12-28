@@ -27,7 +27,7 @@
         "metrics": { "type": "array", "items": { "$ref": "#/$defs/metric" }, "description": "The measured values this proposal targets (ADR-028)" },
         "expected": { "type": "string", "maxLength": 300, "description": "The change in those metrics the proposal expects, for example cost.byRole.integrator.usd down by about a third" },
         "unmeasured": { "type": "boolean", "description": "Set when no metric measures the problem; the G5 reviewer sees the flag" },
-        "configChange": { "type": "object", "additionalProperties": false, "required": ["key", "value"], "description": "An org-config proposal's one setting, for example engines.impact: off",
+        "configChange": { "type": "object", "additionalProperties": false, "required": ["key", "value"], "description": "An org-config proposal's one setting, for example quality.coverageMin: 85 (never engines.<key>: off; retro check refuses it)",
           "properties": { "key": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" }, "value": { "type": ["string", "number", "boolean"] } } }
       },
       "allOf": [
@@ -44,7 +44,7 @@
       "theme": { "type": "string" }, "evidence": { "type": "array", "items": { "type": "string" } } } } },
     "proposals": { "type": "array", "items": { "$ref": "#/$defs/proposal" } },
     "metrics": { "type": "array", "items": { "$ref": "#/$defs/metric" }, "description": "The run's measured metrics, stamped from retro-inputs.json by retro check; later retros read them for trends" },
-    "engines": { "type": "array", "items": { "$ref": "retro-inputs.schema.json#/$defs/engine" }, "description": "One entry per code-graph engine, stamped from retro-inputs.json; [] with enginesReason when no engine report exists" },
+    "engines": { "type": "array", "items": { "$ref": "retro-inputs.schema.json#/$defs/engine" }, "description": "One entry per code-graph engine, stamped from retro-inputs.json; [] with enginesReason (\"engine report missing: ...\", an error condition) when no engine report exists" },
     "enginesReason": { "type": "string" }
   }
 }

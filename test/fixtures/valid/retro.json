@@ -2,7 +2,13 @@
   "runId": "20261228-120000-ab12cd",
   "org": "acme",
   "problems": [
-    { "theme": "integration cost", "evidence": ["cost.byRole.integrator.usd is the largest role share", "three re-integrations after late merges"] }
+    {
+      "theme": "integration cost",
+      "evidence": [
+        "cost.byRole.integrator.usd is the largest role share",
+        "three re-integrations after late merges"
+      ]
+    }
   ],
   "proposals": [
     {
@@ -10,41 +16,111 @@
       "title": "perf(integrator): reuse the phase build between merges",
       "scope": "generic",
       "rationale": "The integrator rebuilt the whole workspace after each merge; most of its spend was repeated builds.",
-      "files": ["agents/delivery/integrator.md"],
+      "files": [
+        "agents/delivery/integrator.md"
+      ],
       "metrics": [
-        { "name": "cost.byRole.integrator.usd", "value": 6.2, "unit": "usd", "source": "cost-report.json" },
-        { "name": "agentRuns.byRole.integrator", "value": 9, "unit": "count", "source": "cost-report.json" }
+        {
+          "name": "cost.byRole.integrator.usd",
+          "value": 6.2,
+          "unit": "usd",
+          "source": "cost-report.json"
+        },
+        {
+          "name": "agentRuns.byRole.integrator",
+          "value": 9,
+          "unit": "count",
+          "source": "cost-report.json"
+        }
       ],
       "expected": "cost.byRole.integrator.usd down by about a third; agentRuns.byRole.integrator unchanged"
     },
     {
-      "slug": "engines-impact-off",
-      "title": "chore(config): turn off engines.impact (codegraph only contradicted the scripts)",
-      "scope": "org",
-      "rationale": "codegraph@1.6.7 added 0 items and contradicted the scripts 4 times; the scripts won every time, so it costs time and money without adding.",
-      "files": ["org-config.yaml"],
-      "configChange": { "key": "engines.impact", "value": "off" },
-      "metrics": [
-        { "name": "engines.codegraph.added", "value": 0, "unit": "count", "source": "engine-report.json" },
-        { "name": "engines.codegraph.contradicted", "value": 4, "unit": "count", "source": "engine-report.json" },
-        { "name": "engines.codegraph.costUsd", "value": 0.41, "unit": "usd", "source": "engine-report.json" }
+      "slug": "engine-codegraph-contradicts",
+      "title": "fix(engines): investigate why codegraph only contradicted the scripts",
+      "scope": "generic",
+      "rationale": "codegraph@1.6.7 (engines.impact) added 0 items and contradicted the scripts 4 times. Check the adapter and its output parser against the contradiction examples in engine-report.json, or bump the pin.",
+      "files": [
+        "lib/engines/codegraph.mjs",
+        "lib/tools.mjs"
       ],
-      "expected": "engines.impact.added stays 0 and its time and cost go to 0 on later runs; the scripts' output is unchanged"
+      "metrics": [
+        {
+          "name": "engines.codegraph.added",
+          "value": 0,
+          "unit": "count",
+          "source": "engine-report.json"
+        },
+        {
+          "name": "engines.codegraph.contradicted",
+          "value": 4,
+          "unit": "count",
+          "source": "engine-report.json"
+        },
+        {
+          "name": "engines.codegraph.costUsd",
+          "value": 0.41,
+          "unit": "usd",
+          "source": "engine-report.json"
+        }
+      ],
+      "expected": "engines.codegraph.contradicted falls and engines.codegraph.added rises above 0 on later runs; the scripts' output is unchanged"
     },
     {
       "slug": "gate-comment-template",
       "title": "docs(gates): a template for G3 rejection comments",
       "scope": "generic",
       "rationale": "Two G3 rejections had comments the developers had to ask about; no run metric measures this yet.",
-      "files": ["skills/build/reference/gate-ux.md"],
+      "files": [
+        "skills/build/reference/gate-ux.md"
+      ],
       "unmeasured": true
     }
   ],
   "metrics": [
-    { "name": "cost.totalUsd", "value": 21.5, "unit": "usd", "source": "cost-report.json" },
-    { "name": "cost.byRole.integrator.usd", "value": 6.2, "unit": "usd", "source": "cost-report.json" }
+    {
+      "name": "cost.totalUsd",
+      "value": 21.5,
+      "unit": "usd",
+      "source": "cost-report.json"
+    },
+    {
+      "name": "cost.byRole.integrator.usd",
+      "value": 6.2,
+      "unit": "usd",
+      "source": "cost-report.json"
+    }
   ],
   "engines": [
-    { "id": "codegraph", "version": "1.6.7", "status": "ran", "callSites": [{ "scope": "run", "callSite": "impact", "status": "ran", "added": 0, "confirmed": 0, "contradicted": 4, "timeMs": 43560, "costUsd": 0.41 }], "added": 0, "confirmed": 0, "contradicted": 4, "scriptOnly": 3, "timeMs": 43560, "costUsd": 0.41, "trend": { "runs": 2, "added": 0.5, "confirmed": 1, "contradicted": 3, "costUsd": 0.38 } }
+    {
+      "id": "codegraph",
+      "version": "1.6.7",
+      "status": "ran",
+      "callSites": [
+        {
+          "scope": "run",
+          "callSite": "impact",
+          "status": "ran",
+          "added": 0,
+          "confirmed": 0,
+          "contradicted": 4,
+          "timeMs": 43560,
+          "costUsd": 0.41
+        }
+      ],
+      "added": 0,
+      "confirmed": 0,
+      "contradicted": 4,
+      "scriptOnly": 3,
+      "timeMs": 43560,
+      "costUsd": 0.41,
+      "trend": {
+        "runs": 2,
+        "added": 0.5,
+        "confirmed": 1,
+        "contradicted": 3,
+        "costUsd": 0.38
+      }
+    }
   ]
 }
