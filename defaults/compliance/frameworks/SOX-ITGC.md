@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The SOX-ITGC rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the app supports financial reporting of a company subject to SOX (it feeds or computes figures in the financial statements).
 
 ## Common controls

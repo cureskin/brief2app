@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The CCPA-CPRA rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies to for-profit businesses that do business in California and meet a threshold (annual revenue, volume of consumers' data, or share of revenue from selling or sharing it).
 - Employee and B2B contact data are in scope.
 

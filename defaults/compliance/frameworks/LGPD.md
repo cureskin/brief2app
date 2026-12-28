@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The LGPD rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when processing happens in Brazil, targets people in Brazil, or concerns data collected in Brazil (Art.3).
 
 ## Common controls

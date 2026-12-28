@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The CMMC rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the app stores or processes Controlled Unclassified Information for the US Department of Defense supply chain.
 - Out of scope for apps without CUI.
 

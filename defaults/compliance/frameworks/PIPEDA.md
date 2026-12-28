@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The PIPEDA rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies to private-sector organisations that collect, use or disclose personal information in the course of commercial activity in Canada (provincial laws may apply instead in some provinces).
 
 ## Common controls

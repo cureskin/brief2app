@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The PCI-DSS rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the app stores, processes or transmits cardholder data or can affect the security of the cardholder data environment (including payment pages that load a provider's form).
 - Using a provider's hosted payment page or fields reduces scope but does not remove it.
 

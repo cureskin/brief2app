@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The SOC2 rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the org gives customers a SOC 2 report that covers this app.
 - Security (CC) criteria always; Availability (A), Confidentiality (C), Processing Integrity (PI) and Privacy (P) criteria only when they are in the report's scope: exclude the rest with that reason.
 
