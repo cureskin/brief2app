@@ -61,16 +61,7 @@ Human decision 2026-12-06: **all local git is allowed, pushes are guarded**. Age
   - `run-state.json`;
   - `run-summary.md` (at finish).
 - `/brief2app:status` reads these.
-- OpenTelemetry: set the usual Claude Code telemetry variables to export metrics and events to your collector. Example:
-
-  ```sh
-  export CLAUDE_CODE_ENABLE_TELEMETRY=1
-  export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp
-  export OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.example.com
-  export OTEL_RESOURCE_ATTRIBUTES="app=brief2app,team=platform"
-  ```
-
-  Cost and token metrics then appear per session. `ledger.jsonl` adds the per-role split.
+- OpenTelemetry (Claude Code only, ADR-026): set `telemetry.otlp` in the org config and start the session or a headless lane after `eval "$(brief2app telemetry env <run> [--phase P --task T --role R] --shell)"`. It exports Claude Code's metrics and events to your collector, every datapoint tagged `b2a.run`, `b2a.phase`, `b2a.task` and `b2a.role`. The config holds only the NAME of the env var with the OTLP headers (`otlp.headersEnv`); the CLI never prints the value. Tool parameters, prompts and real agent names stay out unless you set `logToolDetails: true` (see [ORG-SETUP.md](ORG-SETUP.md)). `brief2app cost report <run>` gives the per-role, per-task split from `ledger.jsonl` under any runtime.
 - Generated apps follow the org's `observability` config (for example OpenTelemetry tracing and structured JSON logs), which the architect and DevOps profiles enforce.
 
 ## Reporting vulnerabilities

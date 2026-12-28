@@ -42,7 +42,9 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | release-record | artifacts/release-record.json | release-record.schema.json | devops-release | all G3 |
 | retro | artifacts/retro.json | retro.schema.json | retro | run data |
 | approvals | approvals.jsonl | approval.schema.json (per line) | CLI only (append-only) | – |
-| ledger | ledger.jsonl | ledger-entry.schema.json (per line) | budget-check hook, CLI | – |
+| ledger | ledger.jsonl (optional `taskId`, `agentId`, `runtime` per entry) | ledger-entry.schema.json (per line) | budget-check hook, CLI | – |
+| agents history | artifacts/agents-log.jsonl: `{ event: start\|stop, agentId, taskId, role, lane, phase, at }` per line, appended by `agents start` and `agents stop` | – (CLI-owned) | CLI | – |
+| cost-report | artifacts/cost-report.json | cost-report.schema.json | CLI (`cost report`) | ledger, agents registry and history, pr-tracker, pr-watch-state |
 | run state | run-state.json | run-state.schema.json | CLI only | – |
 | pending gate | pending-gate.json | pending-gate.schema.json | CLI (headless gates) | – |
 

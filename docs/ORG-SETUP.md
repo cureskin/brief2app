@@ -89,6 +89,43 @@ In the continuous delivery flow the orchestrator waits for PR news with `brief2a
 
 Application-specific checks are not plugin commands. At build start the orchestrator writes the run's own no-LLM scripts under `.brief2app/runs/<run>/scripts/` from this config and the plan: application-specific extras to the plugin's PR digest (for example a dependency on a client release), the merge-order file, a capacity check, worktree and disk cleanup, a conflict pre-check, fix-round templates and a hand-off recorder. Put your checks to ignore, Sonar check name and review bots in `cicd.prWatch`, and other CI details in the `cicd` block. The contract and the script kinds are in `skills/build/reference/deterministic-scripts.md`.
 
+### Cost tracking, telemetry and model tiers (ADR-026)
+
+Cost is reporting only. The ledger (`ledger.jsonl`) is the one place a budget is checked; telemetry never pauses or limits a run.
+
+**Cost report.** `brief2app cost report <run>` writes `artifacts/cost-report.json` (`schemas/cost-report.schema.json`): USD and tokens by role, phase, task and model, the cache-read share, cost per merged PR (from `pr-tracker.json`), watcher wakes (exits of `watch-prs`, counted in `pr-watch-state.json`) and agent runs per role (from `agents-log.jsonl`, the history the registry appends on every `agents start` and `agents stop`). Spend of in-process subagents is joined to its task through the agent id in the ledger and the registry. It works under every runtime. `budget record` takes `--task`, `--agent-id`, `--cache-read`, `--cache-write` and `--usd` for usage that a headless launcher reads from an agent's own report.
+
+**Cost sources.** `telemetry.source` (default `auto`) picks where usage comes from: under Claude Code, subagent transcripts (`claude-transcript`, what the budget hook records) plus OTel export (`claude-otel`) when an endpoint is set; elsewhere only the ledger (`ledger-only`). `ledger-only` under Claude Code stops the hook from recording transcripts, so only `budget record` adds spend.
+
+**OpenTelemetry export (Claude Code only, off by default).** Set your collector in the org config; the plugin ships no endpoint:
+
+```yaml
+telemetry:
+  otlp:
+    endpoint: https://otlp.example.com     # your OTLP collector, no credentials in the URL
+    protocol: http/protobuf                # or grpc, http/json
+    headersEnv: ACME_OTLP_HEADERS          # NAME of the env var that holds the headers, never the value
+  resourceAttributes: { team: platform }   # static, low-cardinality org dimensions (b2a.* is reserved)
+  logToolDetails: false                    # true exports tool parameters and real agent names; review before enabling
+  exporters: { metrics: true, logs: true, traces: false }
+```
+
+`brief2app telemetry env <run> [--phase P] [--task T] [--role R] [--shell]` prints the env for the active runtime: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_METRICS_EXPORTER` and `OTEL_LOGS_EXPORTER=otlp`, the endpoint and protocol, and `OTEL_RESOURCE_ATTRIBUTES=<static>,b2a.run=<id>,b2a.phase=<P>,b2a.task=<T>,b2a.role=<R>` (only the tags given). The headers value is never printed: `--shell` writes `export OTEL_EXPORTER_OTLP_HEADERS="$ACME_OTLP_HEADERS"`, so your shell copies it at launch, and the JSON form leaves it out. With no endpoint it prints `{}`; under a runtime without OTel it prints `{}` and says `unsupported`. Traces also set Claude Code's beta switch (`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1`).
+
+Resource attributes are fixed per process:
+
+- **The orchestrator session** gets `b2a.run`: resume a run in a shell started with `eval "$(brief2app telemetry env <run> --shell)"`, or let a headless launcher set it. A brand-new run has no id until `init-run`, so its first session carries only your static attributes.
+- **Headless lanes** (`claude -p` per task) get `b2a.phase`, `b2a.task` and `b2a.role` from `telemetry env --phase --task --role --shell`; `brief2app models <run> --role R --phase P` gives their `--model` and, when a limit is set, `--max-budget-usd` with the spend left.
+- **In-process subagents** share the session's attributes. Claude Code's OTel events (`claude_code.api_request` and the other events of a subagent) carry `agent_id`; metrics do not. Metrics carry `agent.name`, which for plugin subagents reads `custom` unless `logToolDetails: true`.
+
+Backend query shape (names as your backend maps them; many turn `.` into `_`):
+
+- Spend per task and role for headless lanes, from the cost metric: `sum by (b2a_task, b2a_role, model) (increase(claude_code_cost_usage{b2a_run="<run>"}[<range>]))` (a Prometheus-style backend may add a unit or `_total` suffix to the name), and tokens likewise from `claude_code_token_usage` by `type` (`input`, `output`, `cacheRead`, `cacheCreation`).
+- Spend of in-process subagents, from the events: filter `event.name = "api_request"` and `b2a.run = "<run>"`, then `sum(cost_usd)` grouped by `agent_id` and `model`. Map `agent_id` to the task with the run's `artifacts/agents-log.jsonl` (`agentId` to `taskId`, `role`, `phase`), either by loading it as a lookup table in your backend or by reading `cost-report.json`, which already joins the ledger the same way.
+- The plugin never queries the backend; it only exports.
+
+**Model tiers.** Each agent profile names `x-brief2app.modelTier`: `planning` (architect, tech-lead, technical-program-manager, product-manager, impact-analyst, system-mapper, compliance-officer), `build` (developers, integrator, devops-release, designer-ux, observability, repo-reader, researcher, the client personas), `review` (qa, the reviewers, skeptic, retro) or `status` (delivery-manager, pr-steward). `agents.tiers` maps tiers to models (built-in `{ planning: opus, build: sonnet, review: sonnet, status: haiku }`); `agents.models.<role>` still wins for one role. If Haiku misses delivery findings, set `agents.tiers.status: sonnet`; to keep reviewers on Opus, set `agents.tiers.review: opus`. `brief2app models <run>` prints the model and its source per role; the orchestrator passes it when it starts each agent. Your own profiles may name a `modelTier` too; without one, their `model` applies.
+
 ## 6. Auto-update and pinning
 
 Third-party marketplaces do not auto-update by default. Either turn auto-update on for the `brief2app` marketplace, or pin a release tag (`brief2app--v<x.y.z>`) using a marketplace source pinned to that git ref. See the Claude Code marketplace docs for the ref syntax your version supports.

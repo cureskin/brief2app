@@ -19,12 +19,13 @@ brief2app's core is plain Node CLIs, JSON files and AGENTS.md-style Markdown, so
 | `transcripts({ root, session })` | `[{ agentId, file }]` of the session's subagent transcripts | `null` (unsupported) |
 | `usage({ transcript, seen })` | token usage deltas from a transcript | `null`: ledger entries come from `budget record` |
 | `agentsHealth(opts)` | stalled-subagent check from the transcripts, plus the running-agents registry | registry only: registered agents with no activity for the stale period, as `unknown-liveness` |
-| `telemetryEnv(tags)` | `{}` for now (PR-03 sets the OTel resource attributes) | `{}` |
-| `modelFor(role)` | `agents.models`, else the profile's `model`, else `sonnet` | same |
+| `telemetryEnv(tags, { telemetry })` | Claude Code's native OTel export env: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, the OTLP exporter, endpoint and protocol, and `OTEL_RESOURCE_ATTRIBUTES` with `b2a.run`, `b2a.phase`, `b2a.task`, `b2a.role` (ADR-026); `{}` without `telemetry.otlp.endpoint`. Never the headers value | `{}`; `telemetry env` says unsupported |
+| `modelFor(role, { profiles, models, tiers })` | `agents.models[role]`, else `agents.tiers[modelTier]`, else the profile's `model`, else `sonnet`; only Claude model names count, so a tier mapped to another runtime's model falls through | same order, any model name |
+| `headlessArgs({ model, maxBudgetUsd })` | `claude -p` flags: `--model`, and `--max-budget-usd` with the spend left when a limit is set | `null` (unsupported) |
 
 Profiles are written only to the active runtime's `agentProfilesDir`. They are read from every runtime's directory, the active runtime's first, so a profile written under Claude Code is still found when the CLI runs in a plain terminal (for example a headless gate check).
 
-A command whose feature needs a capability the runtime lacks answers `{ supported: false, reason }` with exit 0 instead of failing. Today that is transcript usage for the budget (the ledger still works through `budget record` and `budget status`). `agents-health`, and the agents-health part of `watch-prs`, run everywhere: without transcripts they check only the run's registry of running agents (`R/artifacts/agents-running.json`, ADR-022), which is runtime-neutral.
+A command whose feature needs a capability the runtime lacks answers `{ supported: false, reason }` with exit 0 instead of failing. Today that is transcript usage for the budget, telemetry export (`telemetry env` prints `{}` and says unsupported) and headless launch flags (`models --role`) (the ledger still works through `budget record` and `budget status`). `agents-health`, and the agents-health part of `watch-prs`, run everywhere: without transcripts they check only the run's registry of running agents (`R/artifacts/agents-running.json`, ADR-022), which is runtime-neutral.
 
 ## Claude-only pieces and their neutral fallback
 
@@ -37,10 +38,12 @@ A command whose feature needs a capability the runtime lacks answers `{ supporte
 | Subagent transcripts (`<config>/projects/<project>/<session>/subagents/agent-*.jsonl`) | `lib/runtime/claude-transcripts.mjs` | Not available: `agents-health` checks only the running-agents registry, the budget comes from the ledger only |
 | Workflows (`workflows/parallel-review.js`, `workflows/gap-discovery.js`, run by the build skill) | `workflows/` | Not available: the orchestrator runs the same agents itself, as `skills/build/reference/phases.md` describes for a session without workflows |
 | `isolation: worktree` in profile frontmatter | `lib/profiles.mjs` (validated only) | brief2app's own worktrees (one per task branch); native isolation is a later optional adapter |
-| OTel env (`OTEL_*`, `OTEL_RESOURCE_ATTRIBUTES`) | [SECURITY.md](SECURITY.md) | Not available; cost comes from the ledger. PR-03 adds `telemetryEnv` |
+| OTel env (`CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_*`, `OTEL_RESOURCE_ATTRIBUTES`) | `lib/runtime/claude.mjs` (`telemetryEnv`), the generic OTLP part in `lib/cost/otlp.mjs`; `brief2app telemetry env` | Not available: `telemetry env` prints `{}` and says unsupported; cost comes from the ledger (`budget record`) and `cost report` |
+| Cost sources `claude-otel` and `claude-transcript` | `lib/cost/` (ADR-026) | `ledger-only`: `telemetry.source: auto` picks it, and an explicit Claude source falls back to it with a reason |
+| `claude -p --model … --max-budget-usd …` for headless lanes | `lib/runtime/claude.mjs` (`headlessArgs`) | Not available: `models --role` answers unsupported; the model is still resolved |
 | Claude-only plugins, for example claude-security from `anthropics/claude-plugins-official` | none yet (PR-05) | Each is a capability flag, used only under Claude Code and skipped without failing when absent or off. No core step depends on one |
 | Skill frontmatter: `allowed-tools`, `user_config` | `skills/*/SKILL.md` | Ignored; the host runtime's own permissions apply |
-| Profile frontmatter: `tools`, `model`, `effort`, `omitClaudeMd`, `isolation`, `color` and the other native fields | `agents/**`, `lib/profiles.mjs` | Ignored by other runtimes, except `model`, which `modelFor` uses for cost forecasts. The `x-brief2app` block (role, tier, inputs, outputs, budget) is neutral |
+| Profile frontmatter: `tools`, `model`, `effort`, `omitClaudeMd`, `isolation`, `color` and the other native fields | `agents/**`, `lib/profiles.mjs` | Ignored by other runtimes, except `model`, the last fallback of `modelFor`. The `x-brief2app` block (role, tier, `modelTier`, inputs, outputs, budget) is neutral: `agents.tiers` maps `modelTier` to a model for any runtime |
 | `.claude-plugin/plugin.json` and `marketplace.json` | packaging | The manifest is read for the version only (`lib/deps.mjs`, allowlisted) |
 
 ## The boundary check
