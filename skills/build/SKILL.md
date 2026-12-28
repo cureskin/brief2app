@@ -32,8 +32,8 @@ Arguments: `$ARGUMENTS`
 - **New run** (`<brief.md>` given):
   `B2A init-run --brief <file> [--org-config <ref>] --session "${CLAUDE_SESSION_ID}" --user-org-config '${user_config.orgConfigPath}' --user-self-improve '${user_config.selfImprove}' [--headless]`
   Show `conflicts` and `warnings` from the output (locked org keys the brief tried to override). Remember `runId`.
-- **Request on an existing project** (`--project <name>`, a project onboarded with `/brief2app:onboard`): add `--project <name> --fetch` to `init-run`. It refuses unless the project profile is approved at G0 and current; when it lists stale or new repos, tell the human and run the refresh (`/brief2app:onboard <name> --refresh`: only the changed repos are re-read, the diff is shown at G0), then start the run again. New-project runs are unchanged.
-- **Resume** (`--resume <run-id>`): `B2A resume <run-id> --session "${CLAUDE_SESSION_ID}" [--force-unlock]`. It re-checks artifact hashes, resets steps downstream of edited artifacts, and returns `next`.
+- **Request on an existing project** (`--project <name>`, a project onboarded with `/brief2app:onboard`): add `--project <name> --fetch` to `init-run`. It refuses unless the project profile is approved at G0 and current; when it lists stale or new repos, tell the human and run the refresh (`/brief2app:onboard <name> --refresh`: only the changed repos are re-read, the diff is shown at G0), then start the run again. It also installs the code-graph engines at their pins first (ADR-030; a no-op when present); if it stops with `... is required for ... but could not be installed`, show the error (it names the engine and the fix: reachability plus `B2A engines install --engine <id>`, or the org's `engines.<key>: off`) and stop. New-project runs are unchanged and install no engine.
+- **Resume** (`--resume <run-id>`): `B2A resume <run-id> --session "${CLAUDE_SESSION_ID}" [--force-unlock]`. It re-checks artifact hashes, resets steps downstream of edited artifacts, and returns `next`. On an existing-project run it first keeps the engines installed at the plugin's pins; an engine error stops it the same way.
 
 ## Main loop
 

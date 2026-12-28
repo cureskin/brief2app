@@ -50,4 +50,4 @@ A command whose feature needs a capability the runtime lacks answers `{ supporte
 
 `test/core-neutral.test.mjs` fails when a file under `lib/` or `bin/`, other than `lib/runtime/claude*.mjs`, names a `CLAUDE_` env var, `CLAUDECODE` or a `.claude` path segment. Each exception is in its allowlist with a reason, matched per line, and the test prints the list. A new Claude Code specific goes into the Claude adapter, with a neutral fallback in `lib/runtime/neutral.mjs` (or `supported: false`) and a row in the table above.
 
-Code-graph engines (codebase-memory-mcp, codegraph) are neutral CLIs, not adapters (ADR-029): the scripts run them under every runtime, and their index dir comes from `dataDir()` (else `~/.brief2app/engines`).
+Code-graph engines (codebase-memory-mcp, codegraph) are neutral CLIs, not adapters (ADR-029, ADR-030): the scripts install and run them under every runtime, and their install and index dirs come from `dataDir()` (`<data dir>/engines/<id>/<version>` and `<id>/index`; else `~/.brief2app/engines`), so the neutral runtime uses `B2A_DATA_DIR`.

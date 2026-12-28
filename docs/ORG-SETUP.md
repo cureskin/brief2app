@@ -183,38 +183,50 @@ compliance:
 
 Which frameworks apply to an app is decided by the rules table `defaults/compliance/applicability.yaml` from the app's facts; the compliance officer only fills the facts and decides frameworks the table leaves `undetermined` (an org fact only the human knows), and the human confirms those and any override at G1.
 
-## 10. Code-graph engines (optional)
+## 10. Code-graph engines (required, installed by brief2app)
 
-Two code-graph engines can add to what the onboarding and impact scripts find (ADR-029). Both are free and MIT-licensed, used only at their pinned version, and never required: with neither installed every command gives the scripts' output alone, plus `engines: []`. brief2app never installs, fetches or `npx`-runs them and never adds them to a repo.
+Two code-graph engines add to what the onboarding and impact scripts find (ADR-029). Both are free and MIT-licensed. They are required, and brief2app installs and updates them itself at the versions it pins (ADR-030): there is nothing for you to install. An org that does not want one turns it off explicitly (below).
 
-| Engine | Pinned | Adds | Config key |
-| --- | --- | --- | --- |
-| [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) | 0.13.0 | cross-repo HTTP links and route-to-handler edges to the system map (one combined index of all onboarded repos) | `engines.systemMap` |
-| [codegraph](https://github.com/colbymchenry/codegraph) | 1.6.7 | the impact set and affected tests of a diff (`impact analyze`), and the router flow map of UI repos (`system-index.json` `uiFlows`) | `engines.impact` |
+| Engine | Pinned | Source and check | Adds | Config key |
+| --- | --- | --- | --- | --- |
+| [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) | 0.13.0 | GitHub release archive for the platform (`-portable` on Linux), sha256 pinned | cross-repo HTTP links and route-to-handler edges to the system map (one combined index of all onboarded repos) | `engines.systemMap` |
+| [codegraph](https://github.com/colbymchenry/codegraph) | 1.6.7 | npm package plus its platform bundle, `npm ci --ignore-scripts` from the committed lockfile (sha512 per package) | the impact set and affected tests of a diff (`impact analyze`), and the router flow map of UI repos (`system-index.json` `uiFlows`) | `engines.impact` |
 
-**Install.** Put the binary on PATH at the pinned version, for example `npm install -g codebase-memory-mcp@0.13.0` and `npm install -g @colbymchenry/codegraph@1.6.7` (a repo's own `node_modules/.bin` is also used, but do not add either as a dependency of a target repo). Do not run the engines' agent installers (`codegraph install`, `codebase-memory-mcp install`): they register MCP servers and hooks in agent configs, and brief2app calls the CLIs itself. Check with:
+**Install (automatic).** `onboard init` (the onboard skill's first step), `onboard system-index`, `impact analyze` with a diff, and `init-run --project` / `resume` of an existing-project run install the engines first. Each lands in the plugin data dir, `<data dir>/engines/<id>/<version>/` (`CLAUDE_PLUGIN_DATA` under Claude Code, `B2A_DATA_DIR` in the neutral runtime, else `~/.brief2app`): never a global install, never `npx` at call time, never inside a repo. When the pinned version is already there this is a no-op. To install ahead of time, or check, run:
 
 ```bash
-node bin/brief2app.mjs engines status [--repo <repo folder>]   # per engine: ready, skipped (not installed), unavailable (version mismatch), or off
+node bin/brief2app.mjs engines install [--engine <id>]   # install the pinned versions (no-op when present)
+node bin/brief2app.mjs engines install --check           # installed or not, per engine; exit 1 when one the config uses is missing
+node bin/brief2app.mjs engines status [--repo <repo folder>]   # per engine: ready, unavailable (with the reason), or off
 ```
 
-**Pin.** The versions live in `PINNED` in `lib/tools.mjs`. Any other installed version is `unavailable: version mismatch: found X, pinned Y` and the run continues without that engine. A new pin is a plugin PR (a retro may propose one).
+The host needs `tar` (both engines), `npm` (codegraph) and outbound HTTPS to `github.com` (release downloads) and the npm registry (or your npm mirror, from your npm config; the lockfile's integrity is still checked). Pinned builds exist for Linux and macOS on x64 and arm64. Do not run the engines' own agent installers (`codegraph install`, `codebase-memory-mcp install`): they register MCP servers and hooks in agent configs, and brief2app calls the CLIs itself.
 
-**Turn off.** In the org config (or a project layer):
+**When it cannot install or run.** Onboarding and `impact analyze` stop with an error that names the engine, the step and the fix, for example `codegraph 1.6.7 is required for impact analyze (engines.impact: auto) but could not be installed: npm ci: ... Fix: make the npm registry reachable and run "brief2app engines install --engine codegraph", or put codegraph 1.6.7 on PATH; or set engines.impact: off in the org config to run without it.` An engine whose index fails for every repo stops the step the same way; the engine report is still written, the system map or impact report is not. A pinned copy in the repo's `node_modules/.bin` or on PATH is used, with a warning, when the plugin copy cannot be installed (useful on air-gapped hosts, where `B2A_ENGINES_OFFLINE=1` turns downloads off). The plugin copy always comes first once it exists. A new-project run uses no engine and installs none.
+
+**Turn off.** `off` is the only opt-out; `auto` means install and use:
 
 ```yaml
 engines:
-  systemMap: auto   # auto (default): used when the pinned version is installed | off | codebase-memory-mcp (missing = unavailable, recorded)
-  impact: off       # never run codegraph, even when installed
+  systemMap: auto   # auto (default): install the pinned codebase-memory-mcp and use it | off | codebase-memory-mcp (same as auto)
+  impact: off       # never install or run codegraph
 ```
 
-**What they may do.** Each engine runs as a foreground CLI with a timeout, without a shell. codegraph always runs with `CODEGRAPH_TELEMETRY=0`, `DO_NOT_TRACK=1` and no daemon or watcher. Indexes go to the plugin data dir (`<data dir>/engines/`, else `~/.brief2app/engines/`): codebase-memory-mcp through `CBM_CACHE_DIR`, codegraph on a `git archive` export of the commit being analysed (one export per repo, reused while the commit is unchanged). A repo's tree and `git status` are never touched. Agents read only the merged JSON; they never call an engine.
+**Updates are pin bumps.** brief2app never follows the engines' latest release. `node bin/brief2app.mjs engines outdated` reports newer upstream releases (read-only: `gh api repos/<repo>/releases/latest`, `npm view <package> version`; `unknown` when offline). To move to a newer release, open one plugin PR that changes, together:
+
+1. `PINNED` in `lib/tools.mjs` (the version).
+2. `PINNED_INSTALL` in `lib/tools.mjs`: for codebase-memory-mcp the release `tag` and each platform's `file` and `sha256`, copied from the release's `checksums.txt` and cross-checked with `gh api repos/DeusData/codebase-memory-mcp/releases/tags/<tag> --jq '.assets[] | [.name, .digest]'`; for codegraph, regenerate `defaults/engines/codegraph/package-lock.json` (`version` and the dependency in `package.json`, then `npm install --package-lock-only --ignore-scripts` in that folder) and check the new entries' `integrity` against `npm view @colbymchenry/codegraph@<version> dist.integrity`.
+3. Check the new release still has no install script (`npm view <package>@<version> scripts`), the same archive layout, and the CLI commands the adapters call; then run the test suite.
+
+Once that release of the plugin is installed, the next ensure installs the new version and prunes the old one. The retro may propose such a bump; it never proposes turning an engine off.
+
+**What they may do.** Each engine runs as a foreground CLI with a timeout, without a shell. codegraph always runs with `CODEGRAPH_TELEMETRY=0`, `DO_NOT_TRACK=1`, `CODEGRAPH_NO_UPDATE_CHECK=1`, `CODEGRAPH_NO_DOWNLOAD=1` and no daemon or watcher, from the installer's version check on. Indexes go to the plugin data dir (`<data dir>/engines/<id>/index/`, else under `~/.brief2app/engines/`): codebase-memory-mcp through `CBM_CACHE_DIR`, codegraph on a `git archive` export of the commit being analysed (one export per repo, reused while the commit is unchanged). A repo's tree and `git status` are never touched. Agents read only the merged JSON; they never call an engine.
 
 **What they change.** Engine items carry `source: engine` (or `both`) and `engine: <id>@<version>`; where an engine disagrees with the script (another repo owns the route in the OpenAPI spec, the script found the route in another file, jest does not list the test), the script wins and the conflict is listed under `engineConflicts`. Calls through the generated client, Express mount prefixes, Mongo collections and Redis keys always come from the scripts.
 
-**Measured per run.** Every command that used or skipped an engine writes `engine-report.json`: items added, confirmed and contradicted (with up to 20 examples each), script-only items, index and query time, index size, and the downstream agent cost from the cost ledger (`null` with a reason when there is none). `node bin/brief2app.mjs engines report <run-id>` (or `--project <name>`, or `--file <path>`) prints it and joins the ledger again. There are no pass thresholds: the human judges the trial run, and the retro proposes `engines.<key>: off` when an engine only adds contradictions or costs more than it adds.
+**Measured per run.** Every command that used or skipped an engine writes `engine-report.json`: items added, confirmed and contradicted (with up to 20 examples each), script-only items, index and query time, index size, and the downstream agent cost from the cost ledger (`null` with a reason when there is none). `node bin/brief2app.mjs engines report <run-id>` (or `--project <name>`, or `--file <path>`) prints it and joins the ledger again. There are no pass thresholds: the human judges the trial run, and the retro drafts plugin-fix proposals when an engine only adds contradictions or costs more than it adds (never `engines.<key>: off`, which stays the org's own choice).
 
-**Trial onboarding run.** With both engines installed at their pinned versions:
+**Trial onboarding run.** brief2app installs both engines on the first step:
 
 ```bash
 /brief2app:onboard releasebook          # repos: releasebook, releasebook-ui, releasebook-client-js
