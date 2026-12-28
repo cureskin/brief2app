@@ -116,3 +116,30 @@ The org config still wins for policy (security, compliance, PR and review rules,
 - `off`: no proposals.
 
 `selfImprove.target` sends plugin PRs to an internal fork instead of upstream. Every proposal is scanned for secrets, which block it, and for org-specific terms, which are highlighted. An org config that is managed by admins, served from an https URL, or pinned with `#sha256=` is never changed by brief2app: its proposals are saved locally. Org proposals never remove `locked` keys or loosen `security` or `licensing`, and G5 calls out any change to those sections.
+
+## 9. Compliance: SCF lookups and overlay (optional)
+
+With `compliance.frameworks` set, brief2app looks up Secure Controls Framework (SCF) controls for the applying frameworks: `compliance-scope.json` lists, per applicable control, the SCF ids that SCF itself maps to the control's clauses, and the domain agents cite them. The SCF catalogue is used unmodified and attributed under CC BY-ND 4.0 ([compliance/SCF.md](compliance/SCF.md)). The build's compliance step downloads the pinned release once into the plugin data dir with `brief2app compliance scf fetch`, which checks its SHA-256. `compliance.scf.release: off` turns the lookup off; everything else in compliance works without it.
+
+Tailor it with an overlay in your own repo, never in the plugin. The overlay is a filter and notes keyed by SCF id (`compliance-overlay.schema.json`); it cannot change catalogue text:
+
+```yaml
+# github:acme/eng-standards/compliance/scf-overlay.yaml
+version: 1
+select: [IAC-06, CRY-05, MON-03, PRI-14]   # optional: only these SCF ids stay in scope
+exclude:
+  - { id: MON-03, reason: "Central SIEM monitoring is run by the group security team, not per app." }
+notes:
+  IAC-06: "Roles come from the org SSO groups; evidence in the access-review sheet."
+```
+
+```yaml
+# org config
+compliance:
+  frameworks: [ISO27001, DPDP]
+  overlay: github:acme/eng-standards/compliance/scf-overlay.yaml@main   # local path, https:// or github:, optionally #sha256=<hex>
+```
+
+`compliance check`, `scope` and `agents` read the overlay into the run (`artifacts/compliance-overlay.json`), so the gates use the same copy without fetching. An excluded id stays visible in the scope with your reason. `brief2app compliance scf lookup <framework|control|SCF id> --run <run-id>` shows the SCF ids with the overlay applied.
+
+Which frameworks apply to an app is decided by the rules table `defaults/compliance/applicability.yaml` from the app's facts; the compliance officer only fills the facts and decides frameworks the table leaves `undetermined` (an org fact only the human knows), and the human confirms those and any override at G1.

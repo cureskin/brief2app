@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The DPDP rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the app processes digital personal data in India, or outside India in connection with offering goods or services to people in India (s3).
 - Internal tools with employee data are in scope, usually on the legitimate use for employment (s7(i)) instead of consent.
 

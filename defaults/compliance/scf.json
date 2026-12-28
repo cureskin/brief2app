@@ -1,0 +1,48 @@
+{
+  "$comment": "Pinned Secure Controls Framework releases (CC BY-ND 4.0, used unmodified; see docs/compliance/SCF.md). The sha256 of each file is in vendor/scf/<release>/SHA256SUMS. sources maps each brief2app framework id to the SCF focal documents whose mappings it reads; a framework left out has no SCF focal document in that release.",
+  "default": "2026.4",
+  "releases": {
+    "2026.4": {
+      "file": "scf-full-2026.4.json",
+      "bytes": 38620613,
+      "commit": "4c95e68fd87579e7a1b39bc9498c6da7bc7dfcda",
+      "url": "https://raw.githubusercontent.com/securecontrolsframework/securecontrolsframework/4c95e68fd87579e7a1b39bc9498c6da7bc7dfcda/SCF%202026-4%20-%20English%20(en-US)/JSON/scf-full-2026.4.json",
+      "sources": {
+        "APP-AU": ["apac-aus-privacy-principles-2026"],
+        "APPI": ["apac-jpn-appi-2020"],
+        "CCPA-CPRA": ["usa-state-ca-ccpa-cpra-2026"],
+        "CIS-Controls": ["general-cis-csc-8-1"],
+        "CMMC": ["usa-federal-dow-cmmc-2-level-2"],
+        "COPPA": ["usa-federal-law-coppa-2024"],
+        "CSA-CCM": ["general-csa-cmm-4-1-0"],
+        "DORA": ["emea-eu-dora-2023"],
+        "DPDP": ["apac-ind-dpdpa-2023"],
+        "EU-AI-Act": ["emea-eu-ai-act-2024"],
+        "Essential-Eight": ["apac-aus-essential-8-2024"],
+        "FERPA": ["usa-federal-law-ferpa-2010"],
+        "FedRAMP": ["usa-federal-gsa-fedramp-5-mod"],
+        "GDPR": ["emea-eu-gdpr-2016"],
+        "GLBA": ["usa-federal-law-glba-cfr-314-2023"],
+        "HIPAA": ["usa-federal-law-hipaa-security-rule-2013", "usa-federal-law-hipaa-simplification-2013"],
+        "ISO27001": ["general-iso-27001-2022", "general-iso-27002-2022"],
+        "ISO27017": ["general-iso-27017-2015"],
+        "ISO27018": ["general-iso-27018-2025"],
+        "ISO27701": ["general-iso-27701-2025"],
+        "ISO42001": ["general-iso-42001-2023"],
+        "LGPD": ["americas-bra-lgpd-2018"],
+        "MAS-TRM": ["apac-sgp-mas-trm-2021"],
+        "NIS2": ["emea-eu-nis2-2022"],
+        "NIST-800-53": ["general-nist-800-53-r5-2"],
+        "NIST-CSF": ["general-nist-csf-2-0"],
+        "PCI-DSS": ["general-pci-dss-4-0-1"],
+        "PDPA-SG": ["apac-sgp-pdpa-2012"],
+        "PIPEDA": ["americas-can-pipeda-2000"],
+        "PIPL": ["apac-chn-pipl-2021"],
+        "POPIA": ["emea-zaf-popia-2013"],
+        "SAMA-CSF": ["emea-sau-sama-csf-1-2017"],
+        "SOC2": ["general-aicpa-tsc-2017"],
+        "SOX-ITGC": ["usa-federal-law-sox-2002"]
+      }
+    }
+  }
+}

@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The GDPR rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the org is established in the EU/EEA, or offers goods or services to, or monitors, people in the EU/EEA (Art.3).
 
 ## Common controls

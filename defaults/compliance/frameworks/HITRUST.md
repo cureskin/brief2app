@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The HITRUST rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the org holds or pursues a HITRUST assessment (e1, i1 or r2) whose scope covers this app.
 
 ## Common controls

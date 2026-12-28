@@ -235,7 +235,7 @@ test('review-findings: compliance-<domain> reviewers with control, clauses and m
 test('org config: compliance defaults, unknown ids and blockOn values are config errors', async (t) => {
   const dir = tmpProject(t);
   const eff = await resolveConfig({ projectRoot: dir });
-  assert.deepEqual(eff.config.compliance, { frameworks: [], blockOn: ['blocking'] });
+  assert.deepEqual(eff.config.compliance, { frameworks: [], blockOn: ['blocking'], scf: { release: '2026.4' } });
   write(path.join(dir, 'bad.yaml'), 'schemaVersion: 1\ncompliance: { frameworks: [ISO27001, SOC3] }\n');
   await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'bad.yaml') }), (err) => err instanceof ConfigError && /compliance\/frameworks/.test(err.message));
   write(path.join(dir, 'block.yaml'), 'schemaVersion: 1\ncompliance: { blockOn: [critical] }\n');
@@ -249,7 +249,7 @@ test('effective config: compliance.lock stops a project or brief from dropping a
   write(path.join(dir, 'org.yaml'), ORG);
   write(path.join(dir, '.brief2app', 'project-config.yaml'), 'compliance: { frameworks: [ISO27001], blockOn: [blocking, major] }\n');
   const locked = await resolveConfig({ projectRoot: dir, flag: path.join(dir, 'org.yaml'), briefPreferences: { compliance: { lock: false } } });
-  assert.deepEqual(locked.config.compliance, { frameworks: ['ISO27001', 'DPDP'], blockOn: ['blocking'], lock: true });
+  assert.deepEqual(locked.config.compliance, { frameworks: ['ISO27001', 'DPDP'], blockOn: ['blocking'], scf: { release: '2026.4' }, lock: true });
   assert.ok(locked.config.locked.includes('compliance'));
   assert.deepEqual(locked.conflicts.map((c) => `${c.key}<-${c.attemptedBy}:${c.lockedBy}`).sort(),
     ['compliance.blockOn<-project:org:flag', 'compliance.frameworks<-project:org:flag', 'compliance.lock<-brief:org:flag']);
@@ -519,11 +519,14 @@ test('CLI: check, scope, agents, route and evidence; G1 to G4 with domain agents
   write(path.join(ctx.root, 'src/teams/invite.ts'), 'export const invite = 1;\n'); git('add', 'src'); git('commit', '-qm', 'invite');
   write(path.join(P, 'review-findings-compliance-logging.json'), findings('compliance-logging', 'P1', 'blocking'));
   const scope = b2a('review-scope', runId, '--phase', 'P1', '--base', 'main', '--branch', 'b2a/x/phase-P1');
-  assert.deepEqual(scope.json.complianceAgents, DOMAIN_AGENTS);
+  // The phase round is routed too: only domains with a matching change review it; G3 accepts the skipped ones.
+  assert.deepEqual(scope.json.complianceAgents, ['compliance-privacy']);
+  assert.deepEqual(scope.json.complianceSkipped.map((s) => s.agent), DOMAIN_AGENTS.slice(1));
   assert.equal(fs.existsSync(path.join(P, 'review-findings-compliance-logging.json')), false, 'review-scope clears last round');
   const missing = g3().errors.join('\n');
-  for (const a of DOMAIN_AGENTS) assert.match(missing, new RegExp(`${a} findings missing for P1`));
-  for (const a of DOMAIN_AGENTS) write(path.join(P, `review-findings-${a}.json`), findings(a, 'P1'));
+  assert.match(missing, /compliance-privacy findings missing for P1/);
+  for (const a of DOMAIN_AGENTS.slice(1)) assert.doesNotMatch(missing, new RegExp(`${a} findings missing`));
+  write(path.join(P, 'review-findings-compliance-privacy.json'), findings('compliance-privacy', 'P1'));
   write(path.join(P, 'review-findings-compliance-privacy.json'), findings('compliance-privacy', 'P1', 'minor'));
   assert.equal(g3().ready, true, JSON.stringify(g3()));
 

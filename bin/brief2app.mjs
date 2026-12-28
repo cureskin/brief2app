@@ -510,7 +510,7 @@ commands.gate = async ([runId, gate, ...rest]) => {
   // G1 and G2 show the human the controls excluded for this app (officer exclusions first, to confirm) and the inferred facts.
   if (['G1', 'G2'].includes(gate)) {
     const run = compliance.loadRun(dir, { config: effectiveOf(dir)?.config });
-    if (run.scope) Object.assign(result, { complianceExcluded: compliance.excludedList(run.scope), complianceInferred: run.scope.inferred });
+    if (run.scope) Object.assign(result, { complianceExcluded: compliance.excludedList(run.scope), complianceInferred: run.scope.inferred, complianceUndetermined: run.review.undetermined, complianceOverrides: run.review.overrides });
     // Existing projects: the flows at risk as one short list, the request size (the human may override it here)
     // and open human PRs that touch the same files as a planned task.
     if (state.mode === 'existing') {
@@ -646,10 +646,18 @@ commands['review-scope'] = async ([runId, ...rest]) => {
   const ux = artifactPath(dir, `phase-${values.phase}/review-findings-ux-reviewer.json`);
   if (uiChanged) fs.rmSync(ux, { force: true });
   else writeJson(ux, { phase: values.phase, reviewer: 'ux-reviewer', findings: [] });
-  // Every compliance domain agent reviews each phase round: clear their phase files so stale findings never count.
-  const complianceAgents = readJsonIfExists(artifactPath(dir, 'compliance-scope.json'))?.agents ?? [];
-  for (const a of complianceAgents) fs.rmSync(artifactPath(dir, `phase-${values.phase}/review-findings-${a}.json`), { force: true });
-  out({ phase: values.phase, uiChanged, uiFiles, changedFiles, uxFindings: uiChanged ? 'cleared: ux-reviewer writes them this round' : 'empty: no UI files changed', complianceAgents, ...(drift ? { outsideImpact: drift.outside } : {}) });
+  // Compliance domain agents: clear every phase file so stale findings never count, then route the phase diff. Only
+  // routed domains review this round; skipped ones (no matching change) run no agent and G3 needs no file from them.
+  const complianceScope = readJsonIfExists(artifactPath(dir, 'compliance-scope.json'));
+  for (const a of complianceScope?.agents ?? []) fs.rmSync(artifactPath(dir, `phase-${values.phase}/review-findings-${a}.json`), { force: true });
+  let complianceRoute = { agents: [], skipped: [] };
+  if (complianceScope?.agents?.length) {
+    const diff = execFileSync('git', ['-C', repo, 'diff', '--no-renames', '--unified=0', `${values.base}...${values.branch}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    complianceRoute = compliance.route(complianceScope, readJsonIfExists(artifactPath(dir, 'compliance-plan.json')), changedFiles, compliance.addedLinesByFile(diff));
+    compliance.writeRoute(dir, { phase: values.phase, base: values.base, branch: values.branch, ...complianceRoute });
+  }
+  out({ phase: values.phase, uiChanged, uiFiles, changedFiles, uxFindings: uiChanged ? 'cleared: ux-reviewer writes them this round' : 'empty: no UI files changed',
+    complianceAgents: complianceRoute.agents, complianceSkipped: complianceRoute.skipped, ...(drift ? { outsideImpact: drift.outside } : {}) });
 };
 
 // ---- existing projects: request size, change impact, human PRs
@@ -1090,15 +1098,53 @@ commands.adr = async ([action, ...rest]) => {
 
 // ---- compliance
 
+/** compliance scf fetch|lookup: the pinned SCF release in the plugin data dir, used unmodified (docs/compliance/SCF.md). */
+async function complianceScf(sub, args) {
+  const usage = 'compliance scf fetch [--run <runId>] [--release <r>] | compliance scf lookup <framework|control|SCF id> [--run <runId>] [--release <r>] [--all]';
+  if (!['fetch', 'lookup'].includes(sub)) throw new UsageError(usage);
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { run: { type: 'string' }, release: { type: 'string' }, all: { type: 'boolean', default: false } } });
+  if (positionals.length !== (sub === 'lookup' ? 1 : 0)) throw new UsageError(usage);
+  const dir = values.run ? runCtx(values.run).dir : null;
+  const release = values.release ?? compliance.scfRelease(dir ? effectiveOf(dir)?.config : undefined);
+  if (release === compliance.scf.OFF) { out({ release, disabled: true, note: 'SCF disabled (compliance.scf.release: off)' }); return; }
+  if (sub === 'fetch') { out(await compliance.scf.fetchRelease({ release })); return; }
+  const loaded = compliance.scf.loadIfPresent({ release });
+  if (!loaded.scf) { out({ release, errors: [loaded.error ?? `SCF ${release} is not downloaded: run "brief2app compliance scf fetch"`] }); process.exitCode = 1; return; }
+  const overlay = dir ? readJsonIfExists(artifactPath(dir, compliance.OVERLAY_FILE))?.overlay : null;
+  const r = compliance.scfLookup(loaded.scf, positionals[0], { overlay, all: values.all });
+  out({ release, ...r, attribution: loaded.scf.attribution });
+  if (r.errors) process.exitCode = 1;
+}
+
 commands.compliance = async ([action, runId, ...rest]) => {
-  const usage = 'compliance check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]';
-  if (!['check', 'scope', 'agents', 'evidence', 'route'].includes(action)) throw new UsageError(usage);
-  const { dir } = runCtx(runId);
+  if (action === 'scf') return complianceScf(runId, rest);
+  const usage = 'compliance applicability|check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>] | compliance scf fetch|lookup';
+  if (!['applicability', 'check', 'scope', 'agents', 'evidence', 'route'].includes(action)) throw new UsageError(usage);
+  const { dir, state } = runCtx(runId);
   const eff = effectiveOf(dir);
   const config = eff?.config;
-  const run = compliance.loadRun(dir, { config });
   const profileFile = artifactPath(dir, 'compliance-profile.json');
   const planFile = artifactPath(dir, 'compliance-plan.json');
+  if (action === 'applicability') {
+    // Before the plan exists: the table's decision per framework from the profile's facts, for the officer to copy.
+    const brief = readJsonIfExists(artifactPath(dir, 'brief.json'));
+    const profile = readJsonIfExists(profileFile);
+    const fw = compliance.frameworksFor({ config, brief, profile });
+    if (!fw.all.length) { out({ frameworks: [], note: 'no compliance frameworks in the effective config or the brief' }); return; }
+    if (!profile) { out({ frameworks: fw.all, errors: ['compliance-profile.json missing: run the questionnaire first'] }); process.exitCode = 1; return; }
+    const results = compliance.applicability({ config, brief, profile, orgDefault: state.mode === 'existing' });
+    const file = artifactPath(dir, 'compliance-applicability.json');
+    writeJson(file, { version: 1, frameworks: results });
+    out({ file, frameworks: results, undetermined: results.filter((r) => r.applies === 'undetermined').map((r) => r.framework),
+      profileErrors: validate('compliance-profile.schema.json', profile).errors });
+    return;
+  }
+  // The org's SCF overlay, read once here (it may be remote) into the run's snapshot that the scope and gates read.
+  if (['check', 'scope', 'agents'].includes(action)) {
+    const o = await compliance.refreshOverlay(dir, config, { projectRoot: projectRoot() });
+    if (o.error) { out({ valid: false, errors: [o.error] }); process.exitCode = 1; return; }
+  }
+  const run = compliance.loadRun(dir, { config });
   if (!run.frameworks.all.length && !fs.existsSync(profileFile) && !fs.existsSync(planFile)) {
     out({ valid: true, frameworks: [], agents: [], note: 'no compliance frameworks in the effective config or the brief' });
     return;
@@ -1120,7 +1166,8 @@ commands.compliance = async ([action, runId, ...rest]) => {
   };
   if (action === 'check') {
     out({ valid: true, frameworks: run.frameworks.all, applying, agents: scope.agents, controls: counts, excluded: compliance.excludedList(scope), inferred: scope.inferred,
-      scopeStale: compliance.scopeStale(dir, scope), blockOn: compliance.blockOn(config), requirements: plan.requirements.length, questions: plan.questions });
+      scopeStale: compliance.scopeStale(dir, scope), blockOn: compliance.blockOn(config), requirements: plan.requirements.length, questions: plan.questions,
+      undetermined: run.review.undetermined, overrides: run.review.overrides, scf: run.scf });
   } else if (action === 'scope') {
     const diff = writeScope();
     out({ scope: scopeFile, applying, agents: scope.agents, controls: counts, ...diff, excluded: compliance.excludedList(scope),
@@ -1141,13 +1188,18 @@ commands.compliance = async ([action, runId, ...rest]) => {
     out({ written: Object.keys(files).map((n) => artifactPath(dir, n)), errors });
     if (errors.length) process.exitCode = 1;
   } else {
-    const { values } = parseArgs({ args: rest, options: { base: { type: 'string' }, branch: { type: 'string' }, repo: { type: 'string' } } });
+    const { values } = parseArgs({ args: rest, options: { base: { type: 'string' }, branch: { type: 'string' }, repo: { type: 'string' }, phase: { type: 'string' }, task: { type: 'string' } } });
     if (!values.base || !values.branch || [values.base, values.branch].some((r) => r.startsWith('-'))) throw new UsageError(usage);
+    const id = /^[A-Za-z0-9_.-]+$/;
+    if (Boolean(values.phase) !== Boolean(values.task) || [values.phase, values.task].some((v) => v && (!id.test(v) || v.includes('..')))) throw new UsageError(usage);
     const repo = path.resolve(values.repo || projectRoot());
     const git = (args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     const changedFiles = git(['diff', '--name-only', '--no-renames', '-z', `${values.base}...${values.branch}`]).split('\0').filter(Boolean);
-    const added = git(['diff', '--no-renames', '--unified=0', `${values.base}...${values.branch}`]).split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
-    out({ ...compliance.route(scope, plan, changedFiles, added), changedFiles });
+    const added = compliance.addedLinesByFile(git(['diff', '--no-renames', '--unified=0', `${values.base}...${values.branch}`]));
+    const result = { ...compliance.route(scope, plan, changedFiles, added), changedFiles };
+    // With --phase and --task: the route file G3 reads (each routed agent's PR-mode findings are then required).
+    const file = values.task ? compliance.writeRoute(dir, { phase: values.phase, task: values.task, base: values.base, branch: values.branch, ...result }) : undefined;
+    out({ ...result, ...(file ? { file } : {}) });
   }
 };
 
@@ -1630,8 +1682,11 @@ Usage: node bin/brief2app.mjs <command> [...]
   budget status|raise|record <runId>
   parallelism <runId> --running N      (adaptive developer count from CPU and memory)
   review-scope <runId> --phase P1 --base <ref> --branch <ref> [--repo <dir>]   (changed files and UI flag for parallel-review; resets ux and compliance findings)
+  compliance scf fetch [--run <runId>] [--release <r>]   (download the pinned Secure Controls Framework release into the plugin data dir; checks its sha256)
+  compliance scf lookup <framework|control|SCF id> [--run <runId>] [--release <r>] [--all]   (SCF ids, titles and mapping references, unmodified and attributed; --run applies the org overlay)
+  compliance applicability <runId>   (which frameworks apply, from the profile's facts and defaults/compliance/applicability.yaml; writes compliance-applicability.json)
   compliance check|scope|agents|evidence <runId>   (plan checks and excluded controls | re-evaluate compliance-scope.json from the profile | also write the compliance-<domain> agents | render compliance-evidence-<framework>.md from the results)
-  compliance route <runId> --base <ref> --branch <ref> [--repo <dir>]   (which compliance domain agents review a PR, by the plan's routing rule)
+  compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>]   (which compliance domain agents review a PR and which are skipped, by path, glob, import, keyword and scanner-only rules; with --phase/--task writes phase-<P>/compliance-route-<task>.json for G3)
   port <runId> <taskId> [--name api --name e2e] [--avoid 4200,4201] [--release]   (reserve dev/e2e server ports for a task, one per --name)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 when the digest gains a MERGE/ROUTE/RERUN/CLOSED/MERGED line, a new stall or idle, 8 on timeout)
   pr-digest <runId> [--json]           (one read-only poll: a verdict line per tracked PR, its items, NEXT_MERGE; writes artifacts/pr-digest.json)

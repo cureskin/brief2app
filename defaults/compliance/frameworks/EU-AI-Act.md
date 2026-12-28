@@ -8,6 +8,8 @@ Not legal or certification advice: the agents check engineering controls and col
 
 ## Applicability
 
+The EU-AI-Act rule in `defaults/compliance/applicability.yaml` decides this from the app's facts (`brief2app compliance applicability`). The lines below explain the rule.
+
 - Applies when the org provides or deploys an AI system in the EU, or its output is used in the EU.
 - Duties depend on the risk class: prohibited, high-risk (Annex III uses such as employment, credit, education), limited-risk transparency duties, or minimal risk.
 

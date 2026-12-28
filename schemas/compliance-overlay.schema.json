@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "compliance-overlay.schema.json",
+  "title": "Org overlay on the Secure Controls Framework catalogue",
+  "description": "The org's tailoring of SCF lookups, referenced by compliance.overlay in the org config and kept in the org's repo, never in the plugin. A filter and notes keyed by SCF id, applied after the unmodified catalogue is loaded. It cannot hold catalogue text: titles, descriptions and mappings come only from the SCF release.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "scfId": { "type": "string", "pattern": "^[A-Z]{3}-[0-9]{2}(\\.[0-9]+)*$", "description": "An SCF control id, for example IAC-06 or CRY-05.1" }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "select": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/scfId" }, "description": "When set, only these SCF ids stay in scope; every other id is removed with the reason 'not selected by the org overlay'" },
+    "exclude": { "type": "array", "items": { "type": "object", "required": ["id", "reason"], "additionalProperties": false, "properties": {
+      "id": { "$ref": "#/$defs/scfId" },
+      "reason": { "type": "string", "minLength": 10, "maxLength": 500, "description": "Why the org leaves this SCF control out; shown in compliance-scope.json" } } } },
+    "notes": { "type": "object", "propertyNames": { "$ref": "#/$defs/scfId" }, "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 1000 },
+      "description": "The org's own notes per SCF id (for example where its evidence lives); shown to the compliance agents next to the id" }
+  }
+}
