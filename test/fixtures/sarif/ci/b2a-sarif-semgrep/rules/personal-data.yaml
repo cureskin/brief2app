@@ -1,0 +1,34 @@
+# Synthetic org Semgrep rules for brief2app tests (not shipped as org rules).
+rules:
+  - id: pii-to-logger
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Personal data (email, phone) passed to a logger
+    patterns:
+      - pattern: $LOGGER.$METHOD(..., $USER.email, ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(info|warn|error|debug)$
+    metadata:
+      category: personal-data
+      cwe: ["CWE-532: Insertion of Sensitive Information into Log File"]
+  - id: pii-to-http
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Personal data sent to a third-party HTTP call
+    pattern: 'axios.post($URL, { ..., email: $E, ... })'
+    metadata:
+      b2a-domain: privacy
+      b2a-controls: [PRIV-PURPOSE-01, PRIV-DISCLOSURE-01]
+  - id: sql-concat
+    languages: [typescript]
+    severity: ERROR
+    message: SQL built by string concatenation
+    pattern: '$DB.query("..." + $X)'
+    metadata:
+      cwe: ["CWE-89"]
+  - id: todo-left-in-code
+    languages: [typescript]
+    severity: INFO
+    message: A TODO with a ticket-less note
+    pattern-regex: TODO(?!\()

@@ -26,10 +26,15 @@ merge: { requireApprovalOnHead: false }   # true: the orchestrator merges only w
 quality: { coverageMin: 80, lint: eslint, format: prettier, e2e: playwright }
 security:
   sast: [semgrep]
-  sca: [osv-scanner]
+  sca: [trivy]
   secretsScan: gitleaks
   containerScan: trivy
   threatModel: stride
+  scanners:                      # the CI scanner template (templates/ci/README.md)
+    enabled: [gitleaks, trivy, semgrep]
+    rulesRef: github:your-org/security-rules/semgrep@main   # the org's own Semgrep rules, including personal-data flow rules
+    failOn: [error]              # SARIF levels that fail a scanner job
+  claudeSecurity: auto           # optional: claude-security scan-changes under Claude Code only; off never runs it
 licensing:
   allow: [MIT, Apache-2.0, BSD-3-Clause, ISC]
   denylist: [AGPL-3.0, SSPL-1.0]
@@ -37,6 +42,7 @@ compliance:
   frameworks: [ISO27001, DPDP]   # an example choice: pick ids from the plugin's catalogue in defaults/compliance/frameworks/ (SOC2, GDPR, HIPAA, PCI-DSS, ...); an unknown id is a config error
   lock: true                     # a project or brief cannot drop a framework or loosen blockOn
   blockOn: [blocking]            # finding severities that block a gate or a merge
+  # ruleMap: github:your-org/knowledge/compliance/rule-map.yaml@main   # optional scanner rule map: org Semgrep rule ids -> controls and domain
   # overlay: github:your-org/knowledge/compliance/scf-overlay.yaml@main   # optional SCF overlay: select or exclude SCF ids, org notes (docs/ORG-SETUP.md)
   # scf: { release: off }        # SCF control lookups use the plugin's pinned release; off disables them
 accessibility: { standard: "WCAG 2.2 AA" }
