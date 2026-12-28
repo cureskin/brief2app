@@ -31,11 +31,14 @@ import { repoFacts } from '../lib/repo-facts.mjs';
 import { buildSystemIndex } from '../lib/system-index.mjs';
 import { analyzeImpact } from '../lib/impact-analyze.mjs';
 import * as adr from '../lib/adr.mjs';
+import { writeRunBin } from '../lib/run-bin.mjs';
+import * as registry from '../lib/agents-registry.mjs';
 
 class UsageError extends Error {}
 
 const out = (obj) => process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`);
-const projectRoot = () => path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+// B2A_PROJECT_DIR is set by the run's R/bin/b2a wrapper, so the CLI finds the run from any working directory.
+const projectRoot = () => path.resolve(process.env.B2A_PROJECT_DIR || process.env.CLAUDE_PROJECT_DIR || process.cwd());
 
 function runCtx(runId) {
   if (!runId) throw new UsageError('run id required');
@@ -167,6 +170,7 @@ commands['init-run'] = async (argv) => {
         }
       }
       st.acquireLock(run.dir, { session: st.sessionId(values.session) });
+      writeRunBin(run.dir, { projectRoot: root });
       st.updateStep(run.dir, 'intake', 'done');
     } catch (err) {
       fs.rmSync(run.dir, { recursive: true, force: true });
@@ -176,7 +180,7 @@ commands['init-run'] = async (argv) => {
     return run;
   });
   logEvent(path.join(dir, 'logs'), { runId, stage: 'intake', role: 'orchestrator', event: 'run-created', sources: effective.sources.map((s) => s.layer) });
-  out({ runId, runDir: dir, conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? [])], next: st.nextStep(st.loadState(dir), order(dir)),
+  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? [])], next: st.nextStep(st.loadState(dir), order(dir)),
     ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved, complianceProfile: existing.complianceProfile } : {}) });
 };
 
@@ -205,6 +209,7 @@ commands.resume = async (argv) => {
   const { runId, dir } = runCtx(positionals[0]);
   st.acquireLock(dir, { session: st.sessionId(values.session), forceUnlock: values['force-unlock'] });
   st.setActiveRun(root, runId);
+  const bin = writeRunBin(dir, { projectRoot: root });
   // Existing projects: agents read the live profile, so it must still be the approved one; a newly approved
   // revision replaces the run's manifest copy, which invalidates the impact report and everything after it.
   const profileUpdated = st.loadState(dir).mode === 'existing' ? syncProfile(dir, st.loadState(dir)) : false;
@@ -237,7 +242,7 @@ commands.resume = async (argv) => {
   }
   if (state.status === 'rejected') state.status = 'running';
   st.saveState(dir, state);
-  out({ runId, status: state.status, changedArtifacts: changed, resetSteps: reset, ...(profileUpdated ? { profileUpdated: true } : {}), next: st.nextStep(st.loadState(dir), order(dir)) });
+  out({ runId, bin, status: state.status, changedArtifacts: changed, resetSteps: reset, ...(profileUpdated ? { profileUpdated: true } : {}), next: st.nextStep(st.loadState(dir), order(dir)) });
 };
 
 /**
@@ -1201,16 +1206,18 @@ commands.compliance = async ([action, runId, ...rest]) => {
 
 commands.port = async ([runId, taskId, ...rest]) => {
   const { dir } = runCtx(runId);
-  const { values } = parseArgs({ args: rest, options: { release: { type: 'boolean', default: false }, avoid: { type: 'string', default: '' } } });
-  if (!taskId) throw new UsageError('port <runId> <taskId> [--avoid 4200,4201] [--release]');
+  const usage = 'port <runId> <taskId> [--name api --name e2e ...] [--avoid 4200,4201] [--release]';
+  if (!taskId || taskId.startsWith('-')) throw new UsageError(usage);
+  const { values } = parseArgs({ args: rest, options: { release: { type: 'boolean', default: false }, avoid: { type: 'string', default: '' }, name: { type: 'string', multiple: true } } });
   const file = artifactPath(dir, 'ports.json');
   if (values.release) {
-    out({ taskId, released: await ports.releasePort(file, taskId) });
+    const r = await ports.releaseTask(file, taskId);
+    out({ taskId, released: r.port, ...(Object.keys(r.ports).length ? { releasedPorts: r.ports } : {}) });
     return;
   }
   const avoid = values.avoid.split(',').map((p) => p.trim()).filter(Boolean).map(Number);
   if (avoid.some((p) => !Number.isInteger(p))) throw new UsageError('--avoid takes comma-separated port numbers');
-  out(await ports.reservePort(file, taskId, { avoid }));
+  out(values.name?.length ? await ports.reservePorts(file, taskId, values.name, { avoid }) : await ports.reservePort(file, taskId, { avoid }));
 };
 
 // ---- agents health (continuous delivery flow): stall detection from transcripts, no LLM
@@ -1228,7 +1235,7 @@ function healthOptions(dir, values, usage) {
   const withinHours = Number(values['within-hours']);
   if (!(staleMinutes > 0) || !(withinHours > 0)) throw new UsageError(usage);
   const session = values.session || readJsonIfExists(path.join(dir, 'lock'))?.session || process.env.B2A_SESSION;
-  return { projectRoot: projectRoot(), session, transcriptsDir: values.transcripts, cacheFile: artifactPath(dir, 'agents-health-state.json'), staleMinutes, withinHours };
+  return { projectRoot: projectRoot(), session, transcriptsDir: values.transcripts, cacheFile: artifactPath(dir, 'agents-health-state.json'), registryFile: registry.registryFile(dir), staleMinutes, withinHours };
 }
 
 commands['agents-health'] = async ([runId, ...rest]) => {
@@ -1236,6 +1243,31 @@ commands['agents-health'] = async ([runId, ...rest]) => {
   const usage = 'agents-health <runId> [--stale-minutes 30] [--within-hours 6] [--session <id>] [--transcripts <dir>]';
   const { values } = parseArgs({ args: rest, options: HEALTH_OPTIONS });
   out(agentHealth.checkSession(healthOptions(dir, values, usage)));
+};
+
+// ---- running-agents registry (runtime-neutral): who runs which task, for the delivery manager and agents-health
+
+commands.agents = async ([action, runId, ...rest]) => {
+  const usage = 'agents start <runId> <taskId> --agent-id <id> --role <role> [--lane <l>] [--phase <p>] [--worktree <dir>] | agents stop <runId> --agent-id <id> | agents list <runId>';
+  if (!['start', 'stop', 'list'].includes(action)) throw new UsageError(usage);
+  const { dir } = runCtx(runId);
+  const file = registry.registryFile(dir);
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
+    'agent-id': { type: 'string' }, role: { type: 'string' }, lane: { type: 'string' }, phase: { type: 'string' }, worktree: { type: 'string' },
+  } });
+  if (action === 'list') {
+    out(registry.readRegistry(file));
+    return;
+  }
+  if (!values['agent-id']) throw new UsageError(usage);
+  if (action === 'stop') {
+    out({ agentId: values['agent-id'], stopped: await registry.stopAgent(file, values['agent-id']) });
+    return;
+  }
+  const taskId = positionals[0];
+  if (!taskId || !values.role || positionals.length > 1) throw new UsageError(usage);
+  const entry = await registry.startAgent(file, { agentId: values['agent-id'], taskId, role: values.role, lane: values.lane, phase: values.phase, worktree: values.worktree });
+  out({ agentId: values['agent-id'], ...entry });
 };
 
 // ---- PR watcher (continuous delivery flow): read-only gh polling, no LLM
@@ -1256,7 +1288,7 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   if (!(intervalSec > 0) || !(maxMinutes > 0) || !Number.isInteger(maxFailures) || maxFailures < 1) throw new UsageError(usage);
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
   const hOpts = healthOptions(dir, values, usage);
-  const health = values['no-agents-health'] || !hOpts.session ? null : () => agentHealth.checkSession(hOpts);
+  const health = values['no-agents-health'] ? null : () => agentHealth.checkSession(hOpts);
   const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health });
   out(result);
   process.exitCode = code;
@@ -1638,9 +1670,10 @@ Usage: node bin/brief2app.mjs <command> [...]
   compliance applicability <runId>   (which frameworks apply, from the profile's facts and defaults/compliance/applicability.yaml; writes compliance-applicability.json)
   compliance check|scope|agents|evidence <runId>   (plan checks and excluded controls | re-evaluate compliance-scope.json from the profile | also write the compliance-<domain> agents | render compliance-evidence-<framework>.md from the results)
   compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>]   (which compliance domain agents review a PR and which are skipped, by path, glob, import, keyword and scanner-only rules; with --phase/--task writes phase-<P>/compliance-route-<task>.json for G3)
-  port <runId> <taskId> [--avoid 4200,4201] [--release]   (reserve a dev/e2e server port for a task)
+  port <runId> <taskId> [--name api --name e2e] [--avoid 4200,4201] [--release]   (reserve dev/e2e server ports for a task, one per --name)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 on an actionable change, a new stall or idle, 8 on timeout)
-  agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells)
+  agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells, registered agents of unknown liveness)
+  agents start <runId> <taskId> --agent-id <id> --role <r> [--lane --phase --worktree] | agents stop <runId> --agent-id <id> | agents list <runId>   (registry of running agents, agents-running.json)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
   improve target|precheck|save-local|prepare|open-pr

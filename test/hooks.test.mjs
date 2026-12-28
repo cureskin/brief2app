@@ -64,6 +64,20 @@ test('policy-guard: edits before/after G2, path traversal, approvals log, secret
   assert.ok(denied(W(path.join(root, 'src/a.ts'))));
 });
 
+test('policy-guard: developers and integrators may not pattern-kill; PID kills and other roles are fine', (t) => {
+  const { root } = setup(t, { g2: true });
+  const run = (agent_type, command) => hook('policy-guard', { tool_name: 'Bash', agent_type, agent_id: 'a1', cwd: root, tool_input: { command } }, { CLAUDE_PROJECT_DIR: root });
+  for (const command of ['pkill -f node', 'killall node', 'kill $(pgrep -f jest)', 'kill -9 $(pidof node)', 'fuser -k 4300/tcp']) {
+    for (const agent of ['releasebook-developer', 'brief2app:delivery:developer', 'brief2app:delivery:integrator']) {
+      const r = run(agent, command);
+      assert.ok(denied(r), `${agent}: ${command}`);
+      assert.match(reason(r), /^brief2app: pattern kills \(pkill, killall, kill \$\(pgrep …\), fuser -k\) can stop other developers' processes: stop Nx with NX_DAEMON=false or `npx nx daemon --stop`, stop servers through the runner that started them/);
+    }
+  }
+  for (const command of ['kill 4242', 'npx nx daemon --stop', 'NX_DAEMON=false npx nx test x', 'echo "pkill"']) assert.ok(!denied(run('releasebook-developer', command)), command);
+  for (const agent of [undefined, 'brief2app:leadership:delivery-manager', 'brief2app:delivery:qa']) assert.ok(!denied(run(agent, 'pkill -f node')), String(agent));
+});
+
 test('policy-guard: bash before G2 only read-only + plugin CLI', (t) => {
   const { root } = setup(t);
   const B = (command) => policy({ tool_name: 'Bash', tool_input: { command }, cwd: root }, { pluginRoot: '/plug' });
