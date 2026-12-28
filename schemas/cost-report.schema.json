@@ -69,8 +69,8 @@
       "properties": {
         "wakes": { "type": "integer", "minimum": 0 },
         "byReason": {
-          "type": "object", "required": ["changed", "stalled", "idle", "timeout"], "additionalProperties": false,
-          "properties": { "changed": { "type": "integer", "minimum": 0 }, "stalled": { "type": "integer", "minimum": 0 }, "idle": { "type": "integer", "minimum": 0 }, "timeout": { "type": "integer", "minimum": 0 } }
+          "type": "object", "required": ["changed", "stalled", "idle", "timeout", "actionableAtStart"], "additionalProperties": false,
+          "properties": { "changed": { "type": "integer", "minimum": 0 }, "actionableAtStart": { "type": "integer", "minimum": 0, "description": "exits at start because a PR already needed action" }, "stalled": { "type": "integer", "minimum": 0 }, "idle": { "type": "integer", "minimum": 0 }, "timeout": { "type": "integer", "minimum": 0 } }
         },
         "lastAt": { "type": ["string", "null"] }
       }

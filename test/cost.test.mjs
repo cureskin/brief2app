@@ -235,6 +235,7 @@ async function fixtureRun(t) {
   const watchState = path.join(dir, 'artifacts', 'pr-watch-state.json');
   recordExit(watchState, 'changed', () => Date.parse('2026-12-28T11:00:00Z'));
   recordExit(watchState, 'changed');
+  recordExit(watchState, 'actionable-at-start');
   recordExit(watchState, 'timeout', () => Date.parse('2026-12-28T13:00:00Z'));
   return dir;
 }
@@ -264,7 +265,7 @@ test('cost report: by role, phase, task and model; in-process subagent spend joi
     { pr: 'acme/ui#22', taskId: null, state: 'open', usd: 0 },
   ]);
   assert.deepEqual([r.prs.merged, r.prs.open, r.prs.closed, r.prs.runUsdPerMergedPr, r.prs.taskUsdPerMergedPr], [2, 1, 1, 2.25, 1.1875]);
-  assert.deepEqual(r.watcher, { wakes: 3, byReason: { changed: 2, stalled: 0, idle: 0, timeout: 1 }, lastAt: '2026-12-28T13:00:00.000Z' });
+  assert.deepEqual(r.watcher, { wakes: 4, byReason: { changed: 2, stalled: 0, idle: 0, timeout: 1, actionableAtStart: 1 }, lastAt: '2026-12-28T13:00:00.000Z' });
   assert.deepEqual(r.agentRuns, { source: 'agents-log', total: 3, byRole: { developer: 1, qa: 1, 'releasebook-developer': 1 } });
   assert.deepEqual(r.budget, { level: 'ok', messages: [] });
   assert.equal(reportFile(dir), path.join(dir, 'artifacts', 'cost-report.json'));
