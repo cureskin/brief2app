@@ -1,0 +1,19 @@
+{
+  "_comment": "Synthetic codegraph answers for the web repo: React Router routes (query kind:route), the screen each references (callees) and who navigates to it (callers).",
+  "query": [
+    { "node": { "id": "r1", "name": "/checkout/:id", "kind": "route", "filePath": "src/routes.tsx", "startLine": 5 }, "score": 1 },
+    { "node": { "id": "r2", "name": "/home", "kind": "route", "filePath": "src/routes.tsx", "startLine": 6 }, "score": 1 },
+    { "node": { "id": "f1", "name": "helper", "kind": "function", "filePath": "src/x.ts", "startLine": 1 }, "score": 1 }
+  ],
+  "callees": {
+    "/checkout/:id": { "symbol": "/checkout/:id", "callees": [{ "name": "CheckoutSummary", "kind": "component", "filePath": "src/checkout/summary.tsx", "startLine": 3, "relationships": ["references"] }] },
+    "/home": { "symbol": "/home", "callees": [] }
+  },
+  "callers": {
+    "/checkout/:id": { "symbol": "/checkout/:id", "callers": [
+      { "name": "goToCheckout", "kind": "function", "filePath": "src/home.tsx", "startLine": 2, "relationships": ["navigates"] },
+      { "name": "routes", "kind": "variable", "filePath": "src/routes.tsx", "startLine": 1, "relationships": ["references"] }
+    ] },
+    "/home": { "symbol": "/home", "callers": [] }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "scope": { "kind": "run", "id": "20261228-120000-ab12cd" },
+  "generatedAt": "2026-12-28T12:00:00.000Z",
+  "engines": [
+    {
+      "id": "codebase-memory-mcp",
+      "version": "0.13.0",
+      "status": "skipped",
+      "reason": "not installed (codebase-memory-mcp: not in releasebook/node_modules/.bin, not on PATH)",
+      "callSites": {
+        "systemMap": {
+          "status": "skipped", "reason": "not installed (codebase-memory-mcp: not in releasebook/node_modules/.bin, not on PATH)", "at": "2026-12-28T11:00:00.000Z",
+          "added": { "count": 0, "examples": [] }, "confirmed": { "count": 0, "examples": [] }, "contradicted": { "count": 0, "examples": [] },
+          "scriptOnly": 0, "time": { "indexMs": 0, "queryMs": 0, "indexBytes": 0 }, "cost": null, "costReason": "engine skipped: no engine items were read"
+        }
+      }
+    },
+    {
+      "id": "codegraph",
+      "version": "1.6.7",
+      "status": "ran",
+      "callSites": {
+        "impact": {
+          "status": "ran", "at": "2026-12-28T12:00:00.000Z",
+          "added": { "count": 2, "examples": [{ "kind": "symbol", "repo": "releasebook", "path": "src/reminders/notify.ts", "line": 12, "target": "notify" }, { "kind": "test", "repo": "releasebook", "path": "src/reminders/notify.test.ts" }] },
+          "confirmed": { "count": 1, "examples": [{ "kind": "test", "repo": "releasebook", "path": "src/reminders/service.test.ts" }] },
+          "contradicted": { "count": 1, "examples": [{ "kind": "test", "repo": "releasebook", "path": "src/legacy/old.test.ts", "target": "jest --findRelatedTests does not list it" }] },
+          "scriptOnly": 3, "time": { "indexMs": 41250, "queryMs": 2310, "indexBytes": 18874368 },
+          "cost": { "method": "reading role ledger cost x share of engine-only items in the merged output", "share": 0.3333, "tokens": 12000, "usd": 0.41, "entries": 1, "byTask": [{ "role": "impact-analyst", "taskId": "impact", "tokens": 12000, "usd": 0.41 }] },
+          "base": "main", "head": "feature/reminders", "repos": ["releasebook"]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "unit": "api:src/checkout.ts#checkout",
+  "of": "api:src/orders/service.ts",
+  "via": "code",
+  "level": "indirect",
+  "risk": "low",
+  "tests": [],
+  "source": "engine",
+  "engine": "codegraph@1.6.7"
+}

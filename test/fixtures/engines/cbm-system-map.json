@@ -1,0 +1,35 @@
+{
+  "_comment": "Synthetic codebase-memory-mcp query_graph answers per project (b2a-<project>-<repo>) for the shop workspace of test/script-fixtures.mjs: 3 links confirm the script's calls, 1 link contradicts the OpenAPI owner, 2 routes are new.",
+  "b2a-shop-web": {
+    "crossLinks": {
+      "columns": ["caller", "file", "line", "from_project", "target", "target_file", "to_project", "target_project", "method", "url_path"],
+      "rows": [
+        ["load", "src/checkout/summary.tsx", 4, "b2a-shop-web", "getOrder", "src/app.ts", null, "b2a-shop-api", "GET", "/orders/{id}"],
+        ["health", "src/home.tsx", 2, "b2a-shop-web", "health", "src/health.ts", "b2a-shop-api", null, "get", "/health"],
+        ["load", "src/checkout/summary.tsx", 4, "b2a-shop-web", "getOrder", "src/app.ts", null, "b2a-shop-api", "GET", "/orders/{id}"],
+        ["proxy", "src/checkout/proxy.ts", 7, "b2a-shop-web", "getOrder", "src/generated/api.ts", null, "b2a-shop-client", "GET", "/orders/{id}"]
+      ]
+    },
+    "routes": { "rows": [] }
+  },
+  "b2a-shop-client": {
+    "crossLinks": {
+      "rows": [
+        { "caller": "createOrder", "file": "src/generated/api.ts", "line": 4, "from_project": "b2a-shop-client", "target_project": "b2a-shop-api", "method": "POST", "url_path": "/orders" },
+        { "caller": "unresolved", "file": "src/generated/api.ts", "line": 9, "method": "GET", "url_path": "/nowhere" }
+      ]
+    },
+    "routes": { "rows": [] }
+  },
+  "b2a-shop-api": {
+    "crossLinks": { "rows": [] },
+    "routes": {
+      "rows": [
+        { "route": "GET /orders/:id", "handler": "getOrder", "file": "src/app.ts", "line": 10 },
+        { "route": "/health", "method": "GET", "path": "/health", "handler": "health", "file": "src/health.ts", "line": 1 },
+        { "route": "GET /orders/{id}", "handler": "spec", "file": "openapi/openapi.yaml", "line": 3 },
+        { "route": "not a route", "handler": "x", "file": "src/x.ts" }
+      ]
+    }
+  }
+}

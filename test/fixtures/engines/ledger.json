@@ -1,0 +1,6 @@
+[
+  { "timestamp": "2026-12-28T10:00:00Z", "role": "system-mapper", "model": "opus", "taskId": "system-map", "inputTokens": 8000, "outputTokens": 2000, "usd": 2 },
+  { "timestamp": "2026-12-28T10:05:00Z", "role": "impact-analyst", "model": "opus", "taskId": "impact", "inputTokens": 3000, "outputTokens": 1000, "cacheReadTokens": 1000, "usd": 1 },
+  { "timestamp": "2026-12-28T10:06:00Z", "role": "impact-analyst", "model": "opus", "inputTokens": 1000, "outputTokens": 0, "usd": 0.5 },
+  { "timestamp": "2026-12-28T10:10:00Z", "role": "developer", "model": "sonnet", "taskId": "T-001", "inputTokens": 50000, "outputTokens": 5000, "usd": 3 }
+]

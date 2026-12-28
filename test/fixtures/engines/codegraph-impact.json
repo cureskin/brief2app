@@ -1,0 +1,14 @@
+{
+  "_comment": "Synthetic codegraph answers for the api repo of the shop workspace on the feature branch (total() changed in src/orders/service.ts).",
+  "affected": { "changedFiles": ["src/orders/other.ts", "src/orders/service.ts"], "affectedTests": ["src/orders/service.test.ts", "src/orders/new.test.ts", "src/orders/service.test.ts"], "totalDependentsTraversed": 4 },
+  "impact": {
+    "total": {
+      "symbol": "total", "depth": 2,
+      "affected": [
+        { "name": "charge", "kind": "function", "filePath": "src/payments/charge.ts", "startLine": 3 },
+        { "name": "checkout", "kind": "function", "filePath": "src/checkout.ts", "startLine": 1 },
+        { "name": "total", "kind": "function", "filePath": "src/orders/service.ts", "startLine": 1 }
+      ]
+    }
+  }
+}
