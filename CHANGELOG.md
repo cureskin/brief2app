@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.31.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.30.0...brief2app--v0.31.0) (2026-12-28)
+
+
+### Features
+
+* **cost:** neutral cost interface with a Claude OpenTelemetry adapter tagged run/phase/task; model tiers by role ([#105](https://github.com/flashsprintsolutions/brief2app/issues/105)) ([203f776](https://github.com/flashsprintsolutions/brief2app/commit/203f776d9a3f7ed8584702c1cb8a4c309868e52a))
+* **onboard:** optional code-graph engines (codebase-memory-mcp for the system map, codegraph for impact) behind the existing scripts, with a per-engine report ([#106](https://github.com/flashsprintsolutions/brief2app/issues/106)) ([6a8e6bf](https://github.com/flashsprintsolutions/brief2app/commit/6a8e6bf8dbbf754db97bd46e6101db65b596debc))
+* **security:** CI scanner workflow template and a SARIF-to-controls mapper for domain reviewers ([#104](https://github.com/flashsprintsolutions/brief2app/issues/104)) ([467c0f2](https://github.com/flashsprintsolutions/brief2app/commit/467c0f2480e4514f590624a48bc083e5a28f0b46))
+
+
+### Bug Fixes
+
+* **git-guard:** refuse git -c only inside the run's repos ([#103](https://github.com/flashsprintsolutions/brief2app/issues/103)) ([afa4a29](https://github.com/flashsprintsolutions/brief2app/commit/afa4a29eac9565cce723bb2f41bbf8c7cc769c66))
+
 ## [0.30.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.29.0...brief2app--v0.30.0) (2026-12-28)
 
 
