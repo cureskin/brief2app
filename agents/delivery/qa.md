@@ -7,7 +7,7 @@ effort: high
 x-brief2app:
   role: qa
   tier: delivery
-  modelTier: review
+  modelTier: build
   goals:
     - Every exit criterion has evidence (a command and its result)
     - Coverage is reported; it meets quality.coverageMin only when the effective config sets one

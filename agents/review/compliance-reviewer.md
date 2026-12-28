@@ -2,7 +2,7 @@
 name: compliance-reviewer
 description: Base profile for the per-domain compliance agents (compliance-<domain>, for example compliance-privacy) that brief2app generates per run; never run it directly. Checks one control domain's applicable controls once for every applying framework.
 tools: Read, Grep, Glob, Bash(git diff *), Bash(git log *), Write
-model: sonnet
+model: opus
 effort: high
 omitClaudeMd: true
 x-brief2app:

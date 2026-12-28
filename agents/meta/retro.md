@@ -8,7 +8,7 @@ omitClaudeMd: true
 x-brief2app:
   role: retro
   tier: meta
-  modelTier: review
+  modelTier: build
   goals:
     - Propose small changes (<= 300 changed lines each, one theme per proposal)
     - Tag org-specific proposals scope=org; only generic ones may become plugin PRs

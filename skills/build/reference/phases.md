@@ -1,6 +1,6 @@
 # Steps
 
-`R` = `.brief2app/runs/<run-id>`. Agents get paths, the run directory, and the specific instruction below. Use the `Agent` tool with `subagent_type` set to the plugin-scoped name `brief2app:<folder>:<role>`. Pass each role's model as the Agent `model`: `B2A models <run-id>` prints it per role (the org's `agents.models.<role>`, else `agents.tiers` for the profile's `x-brief2app.modelTier`, else the profile's own `model`; by default planning roles get opus, build and review roles sonnet, the delivery manager haiku). Read it once per session and again after a config change (ADR-026):
+`R` = `.brief2app/runs/<run-id>`. Agents get paths, the run directory, and the specific instruction below. Use the `Agent` tool with `subagent_type` set to the plugin-scoped name `brief2app:<folder>:<role>`. Pass each role's model as the Agent `model`: `B2A models <run-id>` prints it per role (the org's `agents.models.<role>`, else `agents.tiers` for the profile's `x-brief2app.modelTier`, else the profile's own `model`; by default planning roles and reviewers get opus, build roles (QA included) sonnet, the delivery manager haiku). Read it once per session and again after a config change (ADR-026):
 
 | Role | subagent_type |
 |---|---|

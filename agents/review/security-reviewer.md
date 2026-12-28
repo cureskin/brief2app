@@ -2,7 +2,7 @@
 name: security-reviewer
 description: Writes the threat model during Architecture and reviews each phase for vulnerabilities, running the org's security scanners. Use in Architecture and in the Build stage.
 tools: Read, Grep, Glob, Bash, Write, Edit
-model: sonnet
+model: opus
 effort: high
 omitClaudeMd: true
 x-brief2app:

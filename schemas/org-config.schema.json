@@ -49,7 +49,7 @@
     "agents": { "type": "object", "additionalProperties": false, "properties": {
       "models": { "type": "object", "additionalProperties": { "type": "string" } },
       "availableModels": { "type": "array", "items": { "type": "string" } },
-      "tiers": { "type": "object", "additionalProperties": false, "description": "Model per neutral tier (x-brief2app.modelTier of each profile); agents.models[role] still wins. Built-in: planning opus, build sonnet, review sonnet, status haiku", "properties": {
+      "tiers": { "type": "object", "additionalProperties": false, "description": "Model per neutral tier (x-brief2app.modelTier of each profile); agents.models[role] still wins. Built-in: planning opus, build sonnet, review opus, status haiku", "properties": {
         "planning": { "type": "string", "minLength": 1 }, "build": { "type": "string", "minLength": 1 },
         "review": { "type": "string", "minLength": 1 }, "status": { "type": "string", "minLength": 1 } } } } },
     "discovery": { "type": "object", "additionalProperties": false, "properties": {

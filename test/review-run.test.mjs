@@ -286,12 +286,12 @@ test('UI file pattern: screens, styles and templates; parallel-review keeps the 
   assert.equal(wf, `/${UI_FILE.source}/i`);
 });
 
-test('ux-reviewer profile: valid review-tier profile on the review model tier, read-only on code, walks the logic checklist', () => {
+test('ux-reviewer profile: valid review-tier opus profile, read-only on code, walks the logic checklist', () => {
   const file = 'agents/review/ux-reviewer.md';
   const r = checkProfile(fs.readFileSync(path.join(ROOT, file), 'utf8'), file);
   assert.deepEqual(r.errors, []);
   const { frontmatter: fm, x } = r.profile;
-  assert.deepEqual([x.role, x.tier, x.modelTier, fm.model, fm.effort], ['ux-reviewer', 'review', 'review', 'sonnet', 'high']);
+  assert.deepEqual([x.role, x.tier, fm.model, fm.effort], ['ux-reviewer', 'review', 'opus', 'high']);
   const tools = fm.tools.split(',').map((t) => t.trim());
   assert.deepEqual(tools.sort(), ['Bash(git diff *)', 'Bash(git log *)', 'Glob', 'Grep', 'Read', 'Write']);
   assert.ok(x.outputs.some((o) => o.schema === 'review-findings.schema.json'));

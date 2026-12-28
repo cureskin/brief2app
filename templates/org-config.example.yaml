@@ -43,7 +43,7 @@ accessibility: { standard: "WCAG 2.2 AA" }
 observability: { tracing: opentelemetry, metrics: opentelemetry, logs: structured-json, logger: { node: logger4node } }
 agents:
   models: { developer: sonnet, architect: opus }   # per role; wins over tiers
-  # tiers: { planning: opus, build: sonnet, review: sonnet, status: haiku }   # the built-in map; set status: sonnet if Haiku misses findings
+  # tiers: { planning: opus, build: sonnet, review: opus, status: haiku }   # the built-in map; set status: sonnet if Haiku misses findings
 # telemetry:                       # Claude Code OpenTelemetry export, tagged b2a.run/phase/task/role (off without an endpoint)
 #   otlp: { endpoint: https://otlp.example.com, protocol: http/protobuf, headersEnv: ACME_OTLP_HEADERS }   # headersEnv: NAME of the env var with the headers, never the value
 #   resourceAttributes: { team: platform }

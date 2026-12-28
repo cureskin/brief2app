@@ -72,9 +72,9 @@ test('cli models: delivery manager on the status tier (haiku) by default; agents
   assert.equal(r.code, 0, r.stderr);
   const by = Object.fromEntries(r.json.models.map((m) => [m.role, m]));
   assert.deepEqual(by['delivery-manager'], { role: 'delivery-manager', modelTier: 'status', model: 'haiku', source: 'agents.tiers' });
-  assert.deepEqual([by.architect.model, by.developer.model, by['code-reviewer'].model], ['opus', 'sonnet', 'sonnet']);
+  assert.deepEqual([by.architect.model, by.developer.model, by['code-reviewer'].model, by.qa.modelTier], ['opus', 'sonnet', 'opus', 'build']);
   assert.deepEqual([by.qa.model, by.qa.source], ['opus', 'agents.models'], 'the org override wins over the tier');
-  assert.deepEqual(r.json.tiers, { planning: 'opus', build: 'sonnet', review: 'sonnet', status: 'haiku' });
+  assert.deepEqual(r.json.tiers, { planning: 'opus', build: 'sonnet', review: 'opus', status: 'haiku' });
   assert.equal(r.json.runtime, 'claude-code');
   assert.ok(r.json.models.every((m) => m.modelTier), 'every plugin profile has a tier');
 

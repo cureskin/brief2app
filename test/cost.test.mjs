@@ -368,6 +368,9 @@ test('built-in tiers equal the defaults file; every plugin profile has a modelTi
   }
   assert.equal(profiles['delivery-manager'].x.modelTier, 'status');
   for (const r of ['architect', 'tech-lead', 'technical-program-manager', 'product-manager']) assert.equal(profiles[r].x.modelTier, 'planning', r);
-  for (const r of ['developer', 'integrator']) assert.equal(profiles[r].x.modelTier, 'build', r);
-  for (const r of ['qa', 'code-reviewer', 'security-reviewer']) assert.equal(profiles[r].x.modelTier, 'review', r);
+  for (const r of ['developer', 'integrator', 'qa', 'skeptic', 'retro']) assert.equal(profiles[r].x.modelTier, 'build', r);
+  // Human decision 2026-12-28: the reviewers stay on opus (review tier).
+  for (const r of ['code-reviewer', 'security-reviewer', 'ux-reviewer', 'compliance-reviewer']) {
+    assert.deepEqual([profiles[r].x.modelTier, profiles[r].frontmatter.model], ['review', 'opus'], r);
+  }
 });

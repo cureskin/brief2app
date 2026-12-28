@@ -2,7 +2,7 @@
 name: code-reviewer
 description: Reviews a phase diff for correctness, maintainability and adherence to architecture; writes review-findings. Use in the Build stage, in parallel with QA and security review.
 tools: Read, Grep, Glob, Bash(git diff *), Bash(git log *), Write
-model: sonnet
+model: opus
 effort: high
 omitClaudeMd: true
 x-brief2app:
