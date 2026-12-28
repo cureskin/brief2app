@@ -435,8 +435,33 @@ export function checkBranchCreate(seg, projectRepos) {
 
 /** gh commands the guard allows that only read; every other allowed gh command writes to GitHub. */
 const GH_READS = new Set(['auth status', 'repo view', 'pr view', 'pr list', 'pr checks', 'run view', 'run list']);
-/** A word the shell expands: a variable, a command substitution (SUBST marker) or a backquote. */
-const SHELL_EXPANSION = /[$`]/;
+/** A word the shell expands: a variable, a command substitution (SUBST marker), a backquote or a brace expansion (BRACE marker). */
+const SHELL_EXPANSION = new RegExp(`[$\`${BRACE}]`);
+
+const BRACE_REASON = (what) => `${what} with a brace expansion ({a,b} or {1..3}) cannot be checked: bash splits it into several words after the check; write each word literally`;
+/** git subcommands whose words can reach a remote or move refs: a brace expansion in them is refused. */
+const GIT_BRACE_REFUSED = new Set(['push', 'fetch', 'pull', 'worktree']);
+/** `git branch` options that delete, move, copy, force or re-point a branch. */
+const GIT_BRANCH_WRITE = /^(-[a-zA-Z]*[dDmMcCf]|--(delete|move|copy|force|set-upstream-to|track|unset-upstream)(=|$))/;
+
+/**
+ * Brace expansion in a git command (human decision 2026-12-28): bash turns an unquoted `{a,b}` or `{1..3}` into several
+ * words after the check, so `git push origin b2a/{x,main}` would push main. Refused where it can reach outside the
+ * machine or a protected branch: in the global options or the subcommand word, and in the words of push, fetch, pull,
+ * worktree and a branch delete/move/copy/force. Local, harmless uses (`git add src/{a,b}.ts`, `git diff`, `git log`)
+ * stay allowed. Returns the reason, or null.
+ */
+export function gitBraceReason(seg) {
+  const has = (a) => String(a).includes(BRACE);
+  if (!seg.some(has)) return null;
+  const g = parseGit(seg);
+  if ((g.globals || []).some(has) || (g.sub !== undefined && has(g.sub))) return BRACE_REASON('git');
+  const args = g.args || [];
+  if (!args.some(has)) return null;
+  if (GIT_BRACE_REFUSED.has(g.sub)) return BRACE_REASON(`git ${g.sub}`);
+  if (g.sub === 'branch' && args.some((a) => GIT_BRANCH_WRITE.test(a))) return BRACE_REASON('git branch');
+  return null;
+}
 
 /** gh's repo placeholders, filled from the current directory's repo in a `gh api` endpoint and in -F values. */
 const GH_PLACEHOLDER = /\{(owner|repo|branch)\}/;
@@ -580,9 +605,9 @@ export function checkCommand(command, ctx) {
     if (!seg.length) continue;
     if (/[$`]/.test(seg[0]) || seg[0].includes(BRACE)) return `command name "${seg[0].replace(BRACE, '')}" comes from a substitution or brace expansion and cannot be checked`;
     const cmd = path.basename(seg[0]);
-    // Bash turns an unquoted {a,b} or {1..3} into several words after the check: a push of b2a/{x,main} would push main.
-    if ((cmd === 'git' || cmd === 'gh') && seg.some((a) => a.includes(BRACE))) {
-      return `${cmd} with a brace expansion ({a,b} or {1..3}) cannot be checked: bash splits it into several words; write each word literally`;
+    if (cmd === 'git') {
+      const reason = gitBraceReason(seg);
+      if (reason) return reason;
     }
     if (SHELL_WRAPPERS.has(cmd)) {
       // Normalization only adds refusals: strip quotes/escapes so g\it or "gi"t still reads as git.
@@ -692,7 +717,7 @@ export function checkCommand(command, ctx) {
       const ghWrite = group === 'api' ? ghApiWrites(seg) : !GH_READS.has(`${group} ${action}`);
       const literalReason = !ghWrite ? null
         : seg.slice(1).some((a) => SHELL_EXPANSION.test(a))
-          ? `gh ${[group, action].filter(Boolean).join(' ')} with a shell-expanded argument ($VAR, $(...) or a backquote) cannot be checked; write every argument literally (text from a file: --body-file <path>), as one command`
+          ? `gh ${[group, action].filter(Boolean).join(' ')} with a shell-expanded argument ($VAR, $(...), a backquote or a brace expansion such as {a,b}) cannot be checked; write every argument literally (text from a file: --body-file <path>), as one command`
           : inLoop ? `gh ${[group, action].filter(Boolean).join(' ')} inside a shell loop cannot be checked; run each command literally, one per call` : null;
       if (literalReason && group !== 'api') return literalReason;
       if (group === 'auth' && action === 'status') continue;

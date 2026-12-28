@@ -383,9 +383,18 @@ test('checkCommand: gh {owner}/{repo}/{branch} placeholders and brace expansions
   // the literal form is allowed; a read with placeholders stays a read
   assert.equal(checkCommand('gh api repos/acme/api/pulls/7/comments/1/replies -f body="Fixed in abc1234: renamed"', ctx), null);
   assert.equal(checkCommand('gh api repos/{owner}/{repo}/pulls/7/comments --jq .[].id', ctx), null);
-  // brace expansion turns one checked word into several: refused for git and gh, even in a real group
-  for (const bad of ['git push origin b2a/{x,main}', 'git push origin b2a/r/T{1..3}', 'gh pr comment 7 --repo acme/{api,evil} --body x', '{ git push origin b2a/{x,main}; }']) {
-    assert.match(checkCommand(bad, ctx), /brace expansion .* cannot be checked/, bad);
+  // brace expansion turns one checked word into several: refused where it can reach a remote or move a branch, and in
+  // every gh write, even in a real group
+  for (const bad of [
+    'git push origin b2a/{x,main}', 'git push origin b2a/r/T{1..3}', '{ git push origin b2a/{x,main}; }',
+    'git fetch origin {main,x}:refs/heads/main', 'git pull --ff-only origin {main,x}', 'git branch -D b2a/{x,main}',
+    'git worktree add -b b2a/r/{T1,T2} /ws/.worktrees/T1', 'git -C /ws/{api,evil} push origin b2a/r/T1', 'git {-c,core.sshCommand=x} push origin b2a/r/T1',
+    'gh pr comment 7 --repo acme/{api,evil} --body x', 'gh pr create --repo acme/api --title x --body {a,b}',
+    'gh api repos/acme/api/pulls/7/comments/1/replies -f body=a{b,c}',
+  ]) assert.match(checkCommand(bad, ctx), /brace expansion .*cannot be checked/, bad);
+  // local, harmless uses stay allowed
+  for (const ok of ['git add src/{a,b}.ts', 'git diff -- src/{a,b}.ts', 'git log --oneline -- src/{a,b}.ts', 'git branch b2a/r/{T1,T2}']) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
   }
   assert.match(checkCommand('{git,x} status', ctx), /comes from a substitution or brace expansion/);
   // a real group still gets every check
