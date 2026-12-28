@@ -2,9 +2,9 @@
 // PreToolUse (Bash) guard: restrict git/gh during a brief2app run.
 // Local git is allowed (human decision 2026-12-06, "All local, guard pushes") except a denylist: the shared object
 // store and repo repair, other ways to publish commits than a checked `git push`, credential helpers, and anything
-// that could redirect a push (remote and config writes, -c, --config-env, GIT_* env). Pushes go only to the generated
-// project's own repo (b2a/* branches) and the resolved self-improvement target or the user's fork (improve/*
-// branches). Fails closed.
+// that could redirect a push (remote and config writes, --config-env, GIT_* env, and `-c` inside the run's repos and
+// worktrees; human decision 2026-12-28). Pushes go only to the generated project's own repo (b2a/* branches) and the
+// resolved self-improvement target or the user's fork (improve/* branches). Fails closed.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -59,17 +59,70 @@ const PROTECTED_BRANCHES = new Set(['main', 'master', 'develop', 'trunk', 'relea
 export function parseGit(seg) {
   let i = 1;
   let cwdOverride = null;
+  const cwds = []; // every -C, in order: git applies them one after another
+  const configs = []; // every -c <key>=<value>, checked by checkGitConfigOption
   while (i < seg.length && seg[i].startsWith('-')) {
     // --config-env sets config from an env var we cannot see: reject outright
     if (/^--config-env(=|$)/.test(seg[i])) return { sub: null, args: [], cwdOverride, unsafe: 'git --config-env is not allowed' };
     if (GIT_GLOBAL_OPTS_WITH_ARG.has(seg[i])) {
-      if (seg[i] === '-C') cwdOverride = seg[i + 1];
-      // any -c can redirect a push (url.*, remote.*, include.*) or run a command (alias.*, core.*): reject outright
-      if (seg[i] === '-c') return { sub: null, args: [], cwdOverride, unsafe: `git -c ${seg[i + 1] ?? ''} is not allowed during a brief2app run (config could redirect a push)` };
+      if (seg[i] === '-C') { cwdOverride = seg[i + 1]; cwds.push(seg[i + 1]); }
+      if (seg[i] === '-c') {
+        if (seg[i + 1] === undefined) return { sub: null, args: [], cwdOverride, unsafe: 'git -c  is not allowed during a brief2app run (config could redirect a push)' };
+        configs.push(seg[i + 1]);
+      }
       i += 2;
     } else i += 1;
   }
-  return { sub: seg[i], args: seg.slice(i + 1), cwdOverride, globals: seg.slice(1, i) };
+  return { sub: seg[i], args: seg.slice(i + 1), cwdOverride, cwds, configs, globals: seg.slice(1, i) };
+}
+
+const insideDir = (dir, root) => dir === root || dir.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+const realOr = (p, fallback) => { try { return fs.realpathSync(p); } catch { return fallback; } };
+
+/**
+ * Where a `git -c` may run (human decision 2026-12-28): any -c can redirect a push (url.*, remote.*, include.*) or run
+ * a command, so it is refused inside the run's repos and worktrees, and allowed in other directories (a throwaway repo
+ * under /tmp). The run's repos and worktrees are the project root (the generated repo, or each repo of a multi-repo
+ * workspace, and their worktrees under <workspace>/.worktrees) plus any worktree elsewhere whose shared .git lives
+ * under the project root. Fails closed: an unknown target directory is refused. Everywhere refused: -c on a push (the
+ * push checks read the remotes without that config), with --git-dir/--work-tree/--namespace, alias.* keys (the guard
+ * does not expand aliases), and values that run git or gh.
+ * opts: {bases: directories the command may run in (cwd plus earlier cd targets), cdUnknown, chdirLauncher,
+ * projectRoot, exec, existsSync}. Returns null when allowed, else the reason.
+ */
+export function checkGitConfigOption(g, { bases, cdUnknown, chdirLauncher, projectRoot, exec, existsSync = fs.existsSync }) {
+  const first = g.configs[0];
+  const refuse = (why) => `git -c ${first} is not allowed ${why}`;
+  if (g.sub === 'push') return refuse('on a push during a brief2app run (config could redirect a push)');
+  if (g.globals.some((a) => /^--(git-dir|work-tree|namespace)/.test(a))) return refuse('with --git-dir/--work-tree/--namespace during a brief2app run (config could redirect a push)');
+  for (const c of g.configs) {
+    if (/^alias\./i.test(c)) return `git -c ${c} is not allowed during a brief2app run: aliases are not expanded by the guard; run the git command it stands for`;
+    if (/(^|[\s;&|(`/=!])(git|gh)([\s-]|$)/.test(c.replace(/[\\'"]/g, ''))) return `running git/gh through "git -c ${c}" is not allowed during a brief2app run; run it as its own command`;
+  }
+  const scope = "inside the run's repos and worktrees (config could redirect a push)";
+  if (!projectRoot) return refuse(`during a brief2app run: the run's project directory is unknown (${scope})`);
+  if (chdirLauncher) return refuse(`after a launcher that changes directory (env -C, sudo -D): the target directory cannot be checked (${scope})`);
+  if (g.cwds.some((c) => !c || /[$`~]/.test(c) || c.startsWith(LITERAL))) return refuse(`with a git -C directory that cannot be checked (${scope})`);
+  const absoluteC = g.cwds.some((c) => path.isAbsolute(c));
+  if (cdUnknown && !absoluteC) return refuse(`after a cd whose target cannot be checked (${scope}); use git -C <absolute path>`);
+  const starts = absoluteC ? [bases[0] || '/'] : bases;
+  if (!starts.length || starts.some((b) => !b)) return refuse(`during a brief2app run: the working directory is unknown (${scope})`);
+  const root = realOr(projectRoot, path.resolve(projectRoot));
+  for (const dir of new Set(starts.map((b) => path.resolve(b, ...g.cwds)))) {
+    if (insideDir(dir, path.resolve(projectRoot)) || insideDir(dir, root)) return refuse(`${scope}; ${dir} is one of them (a scratch repo elsewhere is fine: git -C <absolute path> -c ...)`);
+    if (!existsSync(dir)) return refuse(`${scope}; ${dir} does not exist when the command is checked, so it cannot be checked (create it in an earlier command)`);
+    if (insideDir(realOr(dir, dir), root)) return refuse(`${scope}; ${dir} links into them`);
+    let common;
+    try {
+      common = String(exec('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+    } catch (e) {
+      if (e?.status === 128) continue; // not a git repository: outside the run's repos
+      return refuse(`${scope}; could not tell whether ${dir} is one of them`);
+    }
+    if (!common) return refuse(`${scope}; could not tell whether ${dir} is one of them`);
+    if (insideDir(realOr(common, path.resolve(dir, common)), root)) return refuse(`${scope}; ${dir} is a worktree of a run repo`);
+  }
+  return null;
 }
 
 /**
@@ -370,7 +423,7 @@ export function checkBranchCreate(seg, projectRepos) {
 }
 
 /**
- * Decide on one Bash command. ctx: {cwd, projectRepo, projectRepos?:Set<lowercase owner/repo>,
+ * Decide on one Bash command. ctx: {cwd, projectRoot (where `git -c` is refused), projectRepo, projectRepos?:Set<lowercase owner/repo>,
  * improveRepos:Set<lowercase owner/repo>, improveTarget?:lowercase owner/repo, exec}. projectRepos (multi-repo
  * workspaces) wins over projectRepo. improveTarget (selfImprove on) also allows improve/* pushes to a GitHub fork of it.
  * Returns null if allowed, else a reason string.
@@ -433,6 +486,13 @@ export function checkCommand(command, ctx) {
     if (cmd === 'git') {
       const g = parseGit(seg);
       if (g.unsafe) return g.unsafe;
+      if (g.configs.length) {
+        // `env -C <dir> git` / `sudo -D <dir> git`: the launcher changes the directory git runs in
+        const gitAt = raw.findIndex((a) => path.basename(a) === 'git');
+        const chdirLauncher = raw.slice(0, gitAt < 0 ? raw.length : gitAt).some((a) => /^(-C|-D|--chdir)(=|$)/.test(a));
+        const reason = checkGitConfigOption(g, { bases: [ctx.cwd, ...cdTargets], cdUnknown, chdirLauncher, projectRoot: ctx.projectRoot, exec, existsSync });
+        if (reason) return reason;
+      }
       if (!g.sub) return 'bare git invocation is not allowed';
       if (g.sub === 'worktree') {
         const wt = worktreeAddPath(g.args);
@@ -665,6 +725,7 @@ export function decide(input, { env = process.env, exec = defaultExec } = {}) {
   let projectRepos;
   const ctx = {
     cwd: path.resolve(input.cwd || projectRoot),
+    projectRoot: path.resolve(projectRoot),
     improveRepos: new Set([improve.target, improve.fork].filter(Boolean).map((r) => r.toLowerCase())),
     // Before the G5 flow writes improve.json, selfImprove.mode on still lets improve/* go to the target or a fork of it.
     get improveTarget() { return improveTargetOf(run.dir); },
