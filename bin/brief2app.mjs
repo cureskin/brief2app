@@ -23,6 +23,7 @@ import * as parallelism from '../lib/parallelism.mjs';
 import * as ports from '../lib/ports.mjs';
 import * as prWatch from '../lib/pr-watch.mjs';
 import * as prDigest from '../lib/pr-digest.mjs';
+import * as prThreads from '../lib/pr-threads.mjs';
 import * as agentHealth from '../lib/agent-health.mjs';
 import { isUiFile } from '../lib/ui-files.mjs';
 import * as compliance from '../lib/compliance.mjs';
@@ -1508,6 +1509,16 @@ commands['pr-digest'] = async ([runId, ...rest]) => {
   else process.stdout.write(`${prDigest.digestLines(digest).join('\n')}\n`);
 };
 
+commands['pr-threads'] = async ([runId, key, ...rest]) => {
+  const usage = 'pr-threads <runId> <owner/repo#n>';
+  if (!key || rest.length || !prThreads.parsePrKey(key)) throw new UsageError(usage);
+  const { dir } = runCtx(runId);
+  const selfLogin = prWatchConfigOf(dir).prWatch?.selfLogin ?? readJsonIfExists(artifactPath(dir, 'merge-order.json'))?.selfLogin ?? null;
+  const r = prThreads.checkThreads({ runDir: dir, key, selfLogin });
+  out(r);
+  if (r.unanswered.length) process.exitCode = prThreads.EXIT_UNANSWERED;
+};
+
 // ---- budget
 
 commands.budget = async ([action, runId, ...rest]) => {
@@ -2062,6 +2073,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   port <runId> <taskId> [--name api --name e2e] [--avoid 4200,4201] [--release]   (reserve dev/e2e server ports for a task, one per --name)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 when the digest gains a MERGE/ROUTE/RERUN/CLOSED/MERGED line or already has one at start (reason actionable-at-start), a new stall or idle, 8 on timeout)
   pr-digest <runId> [--json]           (one read-only poll of the open PRs (merged/closed tracker entries listed without a gh call): a verdict line per tracked PR, its items, NEXT_MERGE; writes artifacts/pr-digest.json)
+  pr-threads <runId> <owner/repo#n>    (read-only: the PR's top-level inline review comments without a reply in their own thread; prints {pr, checkedAt, answered, unanswered: [{id, path, line, author, title}]}, writes artifacts/pr-threads/<owner>__<repo>__<n>.json; exits 2 when any is unanswered)
   sarif fetch <runId> --pr <owner/repo#n> [--workflow security-scan.yml]   (read-only gh: the b2a-sarif-* artifacts of the PR head's scan run)
   sarif map <runId> --task <id> --sarif <dir> [--phase <P>] [--base <ref> --head <ref>] [--repo <dir>]   (findings with controls, domain and SCF ids; hunks holding finding lines)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells, registered agents of unknown liveness)

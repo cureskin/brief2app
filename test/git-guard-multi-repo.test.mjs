@@ -317,6 +317,45 @@ test('checkCommand: a wrong-shaped comment POST names the allowed shape and the 
   ]) assert.match(checkCommand(generic, ctx), /gh api with fields\/input \(implicit POST\) is not allowed/, generic);
 });
 
+test('checkCommand: any POST-like call naming a PR comments path gets the reply or PR-comment shape, never the generic denial', () => {
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), exec: () => '' };
+  const reply = 'repos/acme/api/pulls/7/comments/4789/replies';
+  const issue = 'repos/acme/api/issues/7/comments';
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const shape = (kind, got) => new RegExp(`${kind}: use exactly gh api repos/<owner>/<repo>/${kind === 'review reply' ? 'pulls/<n>/comments/<id>/replies' : 'issues/<n>/comments'} -f body="\\.\\.\\." \\(one -f body, optional -X POST, --jq, --silent; got ${esc(got)}\\)$`);
+  for (const [bad, kind, got] of [
+    // a flag before the endpoint swallowed it (gh would send the header), or the endpoint came second
+    [`gh api -H "Accept: application/vnd.github+json" ${reply} -f body=done`, 'review reply', '-H'],
+    [`gh api --hostname evil.example ${issue} -f body=x`, 'PR comment', '--hostname'],
+    [`gh api -p preview ${reply} -f body=x`, 'review reply', '-p'],
+    // attached forms of the field and method flags
+    [`gh api ${reply} -fbody=done`, 'review reply', '-fbody'],
+    [`gh api -XPOST ${reply}`, 'review reply', '-XPOST'],
+    [`gh api -XPOST ${issue} -f body=x`, 'PR comment', '-XPOST'],
+    // a substituted or wrong endpoint
+    ['gh api repos/acme/api/pulls/comments/4789/replies -f body=done', 'review reply', 'endpoint repos/acme/api/pulls/comments/4789/replies'],
+    ['gh api repos/acme/api/pulls/7/comments?per_page=1 -f body=x', 'review reply', 'endpoint repos/acme/api/pulls/7/comments?per_page=1'],
+    ['gh api /repos/acme/api/issues/N/comments --raw-field body=x', 'PR comment', 'endpoint /repos/acme/api/issues/N/comments'],
+  ]) {
+    const r = checkCommand(bad, ctx);
+    assert.match(r, shape(kind, got), bad);
+    assert.doesNotMatch(r, /implicit POST/, bad);
+  }
+  // the substituted endpoint names the literal-endpoint rule too, and the workspace check still applies
+  assert.match(checkCommand('gh api repos/acme/api/pulls/comments/4789/replies -f body=done', ctx), /^gh api comment POST needs a literal endpoint/);
+  assert.match(checkCommand('gh api -H "A: b" repos/evil/api/pulls/7/comments/1/replies -f body=x', ctx), /evil\/api is not allowed \(workspace repos only\)/);
+  // the accepted shape is still allowed, with a one-line body
+  assert.equal(checkCommand(`gh api ${reply} -f body="Fixed in abc1234: added the timeout"`, ctx), null);
+  assert.equal(checkCommand(`gh api ${reply} -f body="Not changed: the limit is set by the caller"`, ctx), null);
+  // a field value that mentions a comments path is never taken for the endpoint, nor echoed
+  assert.match(checkCommand('gh api repos/acme/api/issues -f body=see/pulls/7/comments', ctx), /implicit POST/);
+  // explicit GET, other methods and other endpoints keep their messages
+  assert.match(checkCommand(`gh api -X GET ${issue} -F per_page=1`, ctx), /fields\/input \(implicit POST\) is not allowed/);
+  assert.match(checkCommand(`gh api -X PUT ${reply} -f body=x`, ctx), /method PUT is not allowed/);
+  assert.match(checkCommand('gh api repos/acme/api/issues/comments/1 -f body=x', ctx), /fields\/input \(implicit POST\) is not allowed/);
+  assert.equal(checkCommand('gh api --paginate repos/acme/api/pulls/7/comments?per_page=100 --jq .[].id', ctx), null, 'the thread check GET stays allowed');
+});
+
 test('checkCommand: gh api may create (never update or delete) a branch on a workspace repo', () => {
   const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), exec: () => '' };
   const sha = '86476620ce9c54793eb5c8173b4e4741ddceeb10';

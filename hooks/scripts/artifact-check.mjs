@@ -4,6 +4,8 @@
 // Blocks (decision: block) with the errors so the subagent fixes its output.
 // Developers and integrators are also held back while background shells they started are still open
 // (read from the agent transcript), at most MAX_SHELL_BLOCKS times per agent so a missed notice never traps one.
+// A developer that returns done from a fix round needs a reply in each review thread of its PR, as recorded by
+// `brief2app pr-threads` (run files only: this hook makes no network call).
 import fs from 'node:fs';
 import path from 'node:path';
 import { runHook, isMain, projectRootOf, activeRun, hookLog } from './_hook.mjs';
@@ -12,6 +14,7 @@ import { discover } from '../../lib/profiles.mjs';
 import { isInside, readJsonIfExists, writeJson } from '../../lib/fsutil.mjs';
 import { isForegroundRole } from '../../lib/agent-health.mjs';
 import { readTranscript } from '../../lib/runtime/claude-transcripts.mjs';
+import { fixRoundThreadErrors } from '../../lib/pr-threads.mjs';
 
 export const MAX_SHELL_BLOCKS = 2;
 
@@ -90,6 +93,9 @@ export function checkResult(result, profile, { runDir, projectRoot }) {
   return errors;
 }
 
+/** The base developer or a per-repo `<repo>-developer`. */
+const isDeveloperRole = (name) => name === 'developer' || name.endsWith('-developer');
+
 export function decide(input, { env = process.env } = {}) {
   const projectRoot = projectRootOf(input, env);
   const run = activeRun(projectRoot);
@@ -98,7 +104,9 @@ export function decide(input, { env = process.env } = {}) {
   const { profiles } = discover({ projectRoot });
   const profile = profiles[name];
   if (!profile) return { exitCode: 0, stdout: '' }; // not a brief2app role
-  const errors = checkResult(extractResult(input.last_assistant_message), profile, { runDir: run.dir, projectRoot });
+  const result = extractResult(input.last_assistant_message);
+  const errors = checkResult(result, profile, { runDir: run.dir, projectRoot });
+  if (result?.status === 'done' && isDeveloperRole(name)) errors.push(...fixRoundThreadErrors(run.dir, name, input.last_assistant_message));
   const shells = openShellsAtStop(input, run);
   if (shells.length) {
     errors.push(`background shells still running: ${shells.map((sh) => `${sh.id} (${sh.command || 'command unknown'})`).join('; ')}. `

@@ -341,6 +341,8 @@ const COMMENT_ALLOWED = '(one -f body, optional -X POST, --jq, --silent';
 const REVIEW_REPLY_SHAPE = 'review reply: use exactly gh api repos/<owner>/<repo>/pulls/<n>/comments/<id>/replies -f body="..."';
 const PR_COMMENT_SHAPE = 'PR comment: use exactly gh api repos/<owner>/<repo>/issues/<n>/comments -f body="..."';
 const commentShape = (reply, got) => `${reply ? REVIEW_REPLY_SHAPE : PR_COMMENT_SHAPE} ${COMMENT_ALLOWED}; got ${got})`;
+/** A word that names a PR comments path in any form: pulls/<n>/comments, issues/<n>/comments, pulls/comments/<id>/replies. */
+const COMMENT_PATH = /(^|\/)(pulls|issues)\/[^/\s]+\/comments(\/|$|\?)|(^|\/)pulls\/comments\/[^/\s]+\/replies(\/|$|\?)/;
 
 /**
  * `gh api` POST that replies to a review comment or adds a PR conversation comment on a workspace repo.
@@ -348,11 +350,14 @@ const commentShape = (reply, got) => `${reply ? REVIEW_REPLY_SHAPE : PR_COMMENT_
  * else the reason it is denied. Allowed: one `-f|--raw-field body=...` field, optional -X/--method POST, --jq/-q,
  * --silent; nothing that reads files (-F, --field, --input), sets headers or changes the host. A POST-like call
  * (explicit -X POST or any field flag) to a comment endpoint gets a reason that names the allowed shape and the
- * offending flag, so a denial is not read as "replies are banned".
+ * offending flag, so a denial is not read as "replies are banned". That holds for every POST-like call whose words
+ * name a PR comments path anywhere (after an unknown flag that swallowed the endpoint, an attached `-fbody=` or
+ * `-XPOST`, `pulls/comments/<id>/replies`): never the generic implicit-POST denial (a developer read that as "no
+ * thread replies" and skipped them, 2026-12-28). Only the message differs: every such call stays denied.
  */
 export function checkCommentPost(seg, projectRepos) {
   const args = seg.slice(seg.indexOf('api') + 1);
-  let endpoint; let method; const fields = []; let other = null; let implicitPost = false;
+  let endpoint; let method; const fields = []; let other = null; let implicitPost = false; const words = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     const [flag, inline] = a.startsWith('-') && a.includes('=') && !/^-[a-zA-Z]$/.test(a.split('=')[0]) ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a, undefined];
@@ -363,17 +368,23 @@ export function checkCommentPost(seg, projectRepos) {
     else if (flag === '--jq' || flag === '-q') value();
     else if (flag === '--silent') { /* no output */ }
     else if (a.startsWith('-')) other = other || flag;
-    else if (endpoint === undefined) endpoint = a;
-    else other = other || `extra argument ${a}`;
+    else if (endpoint === undefined) { endpoint = a; words.push(a); }
+    else { other = other || `extra argument ${a}`; words.push(a); }
   }
   const m = COMMENT_ENDPOINT.exec(endpoint || '');
-  const posting = (method ?? (fields.length || implicitPost ? 'POST' : 'GET')) === 'POST';
+  const fieldLike = fields.length || implicitPost || args.some((a) => GH_API_FIELD.test(a));
+  const posting = (method ?? ghApiMethod(seg) ?? (fieldLike ? 'POST' : 'GET')) === 'POST';
   if (!m) {
-    if (posting && /\/(issues|pulls)\/[^/]+\/comments(\/|$)/.test(endpoint || '')) {
-      const reply = /\/pulls\//.test(endpoint);
-      return `gh api comment POST needs a literal endpoint with numbers and no shell variables, as one command. ${commentShape(reply, `endpoint ${endpoint}`)}`;
+    const target = posting ? words.find((w) => COMMENT_PATH.test(w)) : undefined;
+    if (target === undefined) return undefined;
+    const reply = /(^|\/)pulls\//.test(target);
+    const literal = COMMENT_ENDPOINT.exec(target);
+    if (literal) {
+      // The endpoint itself is right, but a flag before it took it for its value or it came second.
+      if (!projectRepos.has(literal[1].toLowerCase())) return `gh api comment POST against ${literal[1]} is not allowed (workspace repos only)`;
+      return `gh api comment POST: ${commentShape(literal[2].startsWith('pulls/'), other || `endpoint not first: ${target}`)}`;
     }
-    return undefined;
+    return `gh api comment POST needs a literal endpoint with numbers and no shell variables, as one command. ${commentShape(reply, `endpoint ${target}`)}`;
   }
   if (!posting) return undefined;
   if (!projectRepos.has(m[1].toLowerCase())) return `gh api comment POST against ${m[1]} is not allowed (workspace repos only)`;

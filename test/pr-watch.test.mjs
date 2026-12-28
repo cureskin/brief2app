@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   watchedPrs, fingerprint, watch, pollOnce, checkStalls, dropKnownHead, isActionableChange, noChecksSince, nextSleepMs,
-  plainText, replyTarget, EXIT_TIMEOUT, WATCH_DEFAULTS,
+  plainText, replyTarget, EXIT_TIMEOUT, WATCH_DEFAULTS, recordedState, trackerState,
 } from '../lib/pr-watch.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
@@ -338,6 +338,28 @@ test('entries the tracker records as merged or closed are listed from the tracke
   assert.deepEqual((await watch({ runDir: done, gh: none, sleep: none, config })).result, { changed: [], idle: true });
   const listed = await pollOnce({ runDir: done, gh: none, config });
   assert.deepEqual(listed.digest.prs.map((p) => p.verdict), ['MERGED']);
+});
+
+test('tracker states written in upper case by older versions (MERGED, CLOSED, OPEN) count as recorded, with no gh call', async (t) => {
+  assert.deepEqual([recordedState({ state: 'MERGED' }), recordedState({ state: 'Closed' }), recordedState({ state: 'OPEN' }), recordedState(null)], ['merged', 'closed', null, null]);
+  assert.deepEqual(['MERGED', 'Closed', 'OPEN', undefined].map((state) => trackerState({ state })), ['merged', 'closed', 'open', undefined]);
+  const prs = { 'o/api#1': { state: 'OPEN', reported: true }, 'o/api#2': { state: 'MERGED', reported: true }, 'o/ui#3': { state: 'CLOSED', reported: false } };
+  assert.deepEqual(watchedPrs({ prs }).map((p) => p.key), ['o/api#1', 'o/ui#3'], 'an open entry is watched whatever its case; a reported MERGED one is not');
+  const tracker = { prs: {
+    'example-org/api#1': { state: 'OPEN' },
+    'example-org/api#2': { state: 'MERGED', reported: false, headSha: '2222222abc' },
+    'example-org/ui#3': { state: 'CLOSED' },
+  } };
+  const dir = tmpRun(t, tracker, { prs: { 'example-org/api#1': { dependsOn: ['example-org/api#2'] } } });
+  const gh = fakeGh({ prs: { 'example-org/api#1': unapproved() } });
+  const poll = await pollOnce({ runDir: dir, gh, config });
+  assert.deepEqual(gh.calls.map((a) => a.find((x) => x.startsWith('number='))), ['number=1'], 'only the open PR is queried');
+  assert.deepEqual(poll.recorded, ['example-org/api#2', 'example-org/ui#3']);
+  assert.deepEqual(poll.digest.prs.map((p) => `${p.key} ${p.verdict}`), ['example-org/api#1 WAIT', 'example-org/ui#3 CLOSED', 'example-org/api#2 MERGED']);
+  assert.doesNotMatch(poll.digest.prs[0].reasons.join(), /deps open/, 'a dependency recorded as MERGED counts as merged');
+  const done = tmpRun(t, { prs: { 'example-org/api#2': tracker.prs['example-org/api#2'], 'example-org/ui#3': tracker.prs['example-org/ui#3'] } });
+  const none = () => assert.fail('no gh call for an upper-case recorded merge');
+  assert.deepEqual((await watch({ runDir: done, gh: none, sleep: none, config })).result, { changed: [], idle: true });
 });
 
 test('watch keeps waiting at start when CI is only pending, or a fix round is running', async (t) => {
