@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.30.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.29.0...brief2app--v0.30.0) (2026-12-28)
+
+
+### Features
+
+* **compliance:** framework applicability from feature facts, SCF control lookup with org overlay, glob/import routing that skips unmatched domains ([#101](https://github.com/flashsprintsolutions/brief2app/issues/101)) ([63e5f26](https://github.com/flashsprintsolutions/brief2app/commit/63e5f26e83d82d913f400b6f028d2f565fc4910a))
+* **delivery:** one GraphQL query per PR, state hash and a built-in digest; Sonar from GitHub checks ([#100](https://github.com/flashsprintsolutions/brief2app/issues/100)) ([3074cdf](https://github.com/flashsprintsolutions/brief2app/commit/3074cdf5297c6cb2e1b3e220c708ade3cac05ffb))
+
+
+### Bug Fixes
+
+* developers never pattern-kill; multi-port reservation; run-local CLI wrapper and live-agent registry for the delivery manager; TPM needs no shell ([#98](https://github.com/flashsprintsolutions/brief2app/issues/98)) ([d32a636](https://github.com/flashsprintsolutions/brief2app/commit/d32a636c3f050e7f9007b16581a8b3701acd10e2))
+
 ## [0.29.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.28.0...brief2app--v0.29.0) (2026-12-27)
 
 
