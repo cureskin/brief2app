@@ -41,7 +41,8 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | review-scope | artifacts/phase-<P>/review-scope.json | – | CLI (review-scope) | – |
 | phase-report | artifacts/phase-<P>/phase-report.md | – | devops-release | qa-report |
 | release-record | artifacts/release-record.json | release-record.schema.json | devops-release | all G3 |
-| retro | artifacts/retro.json | retro.schema.json | retro | run data |
+| retro-inputs | artifacts/retro-inputs.json: metrics from cost-report.json and engine-report.json, engine entries with trends, draft engine proposals (ADR-028) | retro-inputs.schema.json | CLI (retro inputs) | cost-report, engine-report |
+| retro | artifacts/retro.json (metrics, engines stamped by `retro check`) | retro.schema.json | retro | retro-inputs, run data |
 | approvals | approvals.jsonl | approval.schema.json (per line) | CLI only (append-only) | – |
 | ledger | ledger.jsonl (optional `taskId`, `agentId`, `runtime` per entry) | ledger-entry.schema.json (per line) | budget-check hook, CLI | – |
 | agents history | artifacts/agents-log.jsonl: `{ event: start\|stop, agentId, taskId, role, lane, phase, at }` per line, appended by `agents start` and `agents stop` | – (CLI-owned) | CLI | – |

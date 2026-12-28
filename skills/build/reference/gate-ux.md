@@ -23,7 +23,7 @@ Show `phase-report.md`: what was built, exit criteria with QA evidence, coverage
 Show `release-record.json`: tag, changelog, environment, and the CI workflow that will deploy. With a compliance plan, link each `compliance-evidence-<framework>.md` and list its risk-accepted controls first with the human's decision, then the counts of met and not applicable; these files go to the human's audit file. State that agents do not deploy to production. Ask.
 
 ## G5 — self-improvement PR review
-For each prepared proposal (`artifacts/improve-<slug>.json` + `.diff`): show title, body, where it goes (the plugin repo, the org config repo, or for `kind: org-local` the local org config file that will be overwritten; fork if pushing from a fork), the full diff, check results, and pre-checks. For org proposals, call out any change to `locked`, `security` or `licensing`:
+For each prepared proposal (`artifacts/improve-<slug>.json` + `.diff`): show title, body, the metrics it cites and its expected change from `retro.json` (flag `unmeasured` proposals and draft engine proposals such as `engines.impact: off`, with the engine's added, confirmed and contradicted counts), where it goes (the plugin repo, the org config repo, or for `kind: org-local` the local org config file that will be overwritten; fork if pushing from a fork), the full diff, check results, and pre-checks. For org proposals, call out any change to `locked`, `security` or `licensing`:
 - **Secrets** found → hard block: the CLI will refuse; offer only *Edit* or *Cancel*.
 - **Org data** hits → list each highlighted match as a warning.
 - **Sensitive paths** (hooks, .github, CODEOWNERS, org-config schema, new tools/permissions) → flag prominently.

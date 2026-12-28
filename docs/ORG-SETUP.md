@@ -154,6 +154,8 @@ The org config still wins for policy (security, compliance, PR and review rules,
 - `local`: proposals are saved to `~/.brief2app/retros` only.
 - `off`: no proposals.
 
+**Measured proposals (ADR-028).** Before the retro agent runs, `brief2app retro inputs <run>` collects the run's metrics from `cost-report.json` and `engine-report.json` (plus the same metrics from your org's last 10 retros, keyed by the org config's `org` name). Each proposal cites the metrics it targets and the expected change; `brief2app retro check <run>` refuses a value that differs from the measured one. A generic proposal with nothing to measure is shown at G5 as `unmeasured`. For each code-graph engine the retro lists items added, confirmed and contradicted, time, cost and the trend; an engine that only contradicted the scripts gets a proposal to set its `engines.*` key to `off`.
+
 `selfImprove.target` sends plugin PRs to an internal fork instead of upstream. Every proposal is scanned for secrets, which block it, and for org-specific terms, which are highlighted. An org config that is managed by admins, served from an https URL, or pinned with `#sha256=` is never changed by brief2app: its proposals are saved locally. Org proposals never remove `locked` keys or loosen `security` or `licensing`, and G5 calls out any change to those sections.
 
 ## 9. Compliance: SCF lookups and overlay (optional)
