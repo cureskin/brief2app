@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "retro-inputs.schema.json",
+  "title": "R/artifacts/retro-inputs.json, written by `brief2app retro inputs <run>` (ADR-028)",
+  "description": "What the retro measured before it proposes: flat metrics from cost-report.json and engine-report.json, one entry per code-graph engine with its trend against earlier retros of the same org, draft engine proposals and the metrics that could not be computed. The retro agent cites these values; `retro check` refuses a cited value that differs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "runId", "org", "generatedAt", "sources", "metrics", "engines", "draftProposals", "missing"],
+  "$defs": {
+    "source": { "enum": ["cost-report.json", "engine-report.json", "pr-watch-state.json", "qa-report.json", "review-findings.json", "approvals.jsonl", "ledger.jsonl", "previous-retros"] },
+    "metric": {
+      "type": "object", "additionalProperties": false, "required": ["name", "value", "unit", "source"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9_.:@/-]+$", "maxLength": 200, "description": "Dotted name, for example cost.byRole.developer.usd or engines.codegraph.contradicted" },
+        "value": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 20, "description": "usd, ratio, count, ms, percent or another short unit" },
+        "source": { "$ref": "#/$defs/source" },
+        "previous": { "type": "array", "maxItems": 10, "items": { "type": "number" }, "description": "The same metric in earlier retros of the same org, newest first" }
+      }
+    },
+    "engine": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "version", "status", "callSites", "added", "confirmed", "contradicted", "scriptOnly", "timeMs", "costUsd", "trend"],
+      "description": "One code-graph engine across the run's (impact) and the onboarding's (systemMap, flows) engine reports, summed over the call sites that ran",
+      "properties": {
+        "id": { "enum": ["codebase-memory-mcp", "codegraph"] },
+        "version": { "type": "string" },
+        "status": { "$ref": "engine-result.schema.json#/$defs/status" },
+        "reason": { "type": "string" },
+        "callSites": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["scope", "callSite", "status", "added", "confirmed", "contradicted", "timeMs", "costUsd"], "properties": {
+          "scope": { "enum": ["run", "onboarding"] }, "callSite": { "enum": ["systemMap", "flows", "impact"] },
+          "status": { "$ref": "engine-result.schema.json#/$defs/status" },
+          "added": { "type": "integer", "minimum": 0 }, "confirmed": { "type": "integer", "minimum": 0 }, "contradicted": { "type": "integer", "minimum": 0 },
+          "timeMs": { "type": "integer", "minimum": 0 }, "costUsd": { "type": ["number", "null"], "minimum": 0 } } } },
+        "added": { "type": "integer", "minimum": 0 },
+        "confirmed": { "type": "integer", "minimum": 0 },
+        "contradicted": { "type": "integer", "minimum": 0 },
+        "scriptOnly": { "type": "integer", "minimum": 0 },
+        "timeMs": { "type": "integer", "minimum": 0 },
+        "costUsd": { "type": ["number", "null"], "minimum": 0 },
+        "trend": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["runs", "added", "confirmed", "contradicted", "costUsd"],
+          "description": "Means of the same engine's entries in earlier retros of the same org",
+          "properties": {
+            "runs": { "type": "integer", "minimum": 1 },
+            "added": { "type": "number", "minimum": 0 }, "confirmed": { "type": "number", "minimum": 0 }, "contradicted": { "type": "number", "minimum": 0 },
+            "costUsd": { "type": ["number", "null"], "minimum": 0 } } }] }
+      }
+    }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "runId": { "type": "string" },
+    "org": { "type": ["string", "null"] },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "sources": { "type": "object", "additionalProperties": false, "required": ["costReport", "engineReports", "previousRetros"], "properties": {
+      "costReport": { "type": "boolean" },
+      "engineReports": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["scope", "file", "present"], "properties": {
+        "scope": { "enum": ["run", "onboarding"] }, "file": { "type": "string" }, "present": { "type": "boolean" } } } },
+      "previousRetros": { "type": "integer", "minimum": 0 } } },
+    "metrics": { "type": "array", "items": { "$ref": "#/$defs/metric" } },
+    "engines": { "type": "array", "items": { "$ref": "#/$defs/engine" } },
+    "enginesReason": { "type": "string", "description": "Why engines is empty" },
+    "draftProposals": { "type": "array", "items": { "$ref": "retro.schema.json#/$defs/proposal" }, "description": "Engine proposals the script drafted (an engine that ran, contradicted and added nothing: engines.<key>: off). The retro keeps them; the human may drop them at G5" },
+    "missing": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["name", "reason"], "properties": { "name": { "type": "string" }, "reason": { "type": "string" } } }, "description": "Metrics that could not be computed from the run's files" }
+  }
+}

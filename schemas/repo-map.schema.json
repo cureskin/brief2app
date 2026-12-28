@@ -51,6 +51,7 @@
       "install": { "$ref": "#/$defs/command" }, "codegen": { "$ref": "#/$defs/command" }, "lint": { "$ref": "#/$defs/command" },
       "typecheck": { "$ref": "#/$defs/command" }, "unit": { "$ref": "#/$defs/command" }, "integration": { "$ref": "#/$defs/command" },
       "e2e": { "$ref": "#/$defs/command" }, "build": { "$ref": "#/$defs/command" }, "start": { "$ref": "#/$defs/command" } } },
+    "sharedCode": { "type": "array", "maxItems": 100, "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "description": "Optional: repo-relative globs of shared code (config, the DB layer, auth, a test harness, the build). A changed file that matches one makes `brief2app affected` select the whole suite; when absent, its built-in list applies (root manifests, lockfiles, tsconfig, jest/vitest/vite/babel configs, nx.json and its sharedGlobals) (ADR-028)" },
     "affectedTests": { "type": "array", "description": "How to run only the tests and lint affected by a change ({files} is the changed-file list)",
       "items": { "type": "object", "additionalProperties": false, "required": ["kind", "command"], "properties": {
         "kind": { "enum": ["lint", "typecheck", "unit", "integration", "e2e"] },

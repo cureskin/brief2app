@@ -1,0 +1,16 @@
+{
+  "phase": "P1",
+  "passed": true,
+  "coverage": 91.4,
+  "coverageSource": { "selection": "ci", "ci": { "name": "ci / coverage", "workflow": "ci", "conclusion": "SUCCESS", "headSha": "3f9c2a1b7d4e", "pr": "acme/api#42", "runId": 9001 }, "report": "coverage-summary.json artifact of ci / coverage", "min": 85 },
+  "checks": [
+    { "name": "affected: nx lint,test", "command": "node_modules/.bin/nx affected -t lint,test --base=origin/main --head=b2a/run/P1 --outputStyle=static", "passed": true, "selection": "affected", "selector": "nx affected", "output": "Successfully ran targets lint, test for 2 projects" },
+    { "name": "full unit and integration suites", "passed": true, "selection": "ci", "selector": "ci / test", "ci": { "name": "ci / test", "workflow": "ci", "conclusion": "SUCCESS", "headSha": "3f9c2a1b7d4e", "pr": "acme/api#42", "runId": 9001 } },
+    { "name": "e2e happy flows", "passed": true, "selection": "ci", "selector": "ci / e2e", "ci": { "name": "ci / e2e", "conclusion": "SUCCESS", "headSha": "3f9c2a1b7d4e", "pr": "acme/api#42" } },
+    { "name": "licence check", "command": "npx license-checker --production --failOn GPL-3.0", "passed": true, "selection": "full", "selector": "licensing.denylist (no CI job)" }
+  ],
+  "exitCriteria": [
+    { "criterion": "AC-1.1 a reminder is sent 7 days before the due date", "met": true, "evidence": "src/reminders/schedule.test.ts in ci / test, SUCCESS on 3f9c2a1b7d4e", "check": "full unit and integration suites" },
+    { "criterion": "AC-1.2 the reminders page lists upcoming reminders", "met": true, "evidence": "reminders.spec.ts in ci / e2e", "ci": { "name": "ci / e2e", "conclusion": "SUCCESS", "headSha": "3f9c2a1b7d4e", "pr": "acme/api#42" } }
+  ]
+}

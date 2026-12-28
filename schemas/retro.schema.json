@@ -4,16 +4,47 @@
   "type": "object",
   "required": ["runId", "problems", "proposals"],
   "additionalProperties": false,
+  "$defs": {
+    "metric": {
+      "type": "object", "required": ["name", "value", "unit", "source"], "additionalProperties": false,
+      "description": "A measured value a proposal targets, cited from retro-inputs.json (cost-report.json, engine-report.json) or counted from the run's QA, review or approval files",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9_.:@/-]+$", "maxLength": 200 },
+        "value": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 20 },
+        "source": { "$ref": "retro-inputs.schema.json#/$defs/source" }
+      }
+    },
+    "proposal": {
+      "type": "object", "required": ["slug", "title", "scope", "rationale", "files"], "additionalProperties": false,
+      "properties": {
+        "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 50 },
+        "title": { "type": "string", "pattern": "^(feat|fix|docs|refactor|test|chore|perf)(\\([a-z0-9-]+\\))?: .+" },
+        "scope": { "enum": ["generic", "org"] },
+        "rationale": { "type": "string", "maxLength": 300 },
+        "files": { "type": "array", "items": { "type": "string" } },
+        "patch": { "type": "string", "description": "unified diff relative to plugin root" },
+        "metrics": { "type": "array", "items": { "$ref": "#/$defs/metric" }, "description": "The measured values this proposal targets (ADR-028)" },
+        "expected": { "type": "string", "maxLength": 300, "description": "The change in those metrics the proposal expects, for example cost.byRole.integrator.usd down by about a third" },
+        "unmeasured": { "type": "boolean", "description": "Set when no metric measures the problem; the G5 reviewer sees the flag" },
+        "configChange": { "type": "object", "additionalProperties": false, "required": ["key", "value"], "description": "An org-config proposal's one setting, for example engines.impact: off",
+          "properties": { "key": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" }, "value": { "type": ["string", "number", "boolean"] } } }
+      },
+      "allOf": [
+        { "if": { "properties": { "scope": { "const": "generic" } }, "not": { "required": ["unmeasured"], "properties": { "unmeasured": { "const": true } } } },
+          "then": { "required": ["metrics", "expected"], "properties": { "metrics": { "type": "array", "minItems": 1 }, "expected": { "type": "string" } } } },
+        { "if": { "required": ["metrics"], "properties": { "metrics": { "type": "array", "minItems": 1 } } }, "then": { "required": ["expected"], "properties": { "expected": { "type": "string" } } } }
+      ]
+    }
+  },
   "properties": {
     "runId": { "type": "string" },
+    "org": { "type": ["string", "null"], "description": "Org name from the effective config, stamped by retro check; trends compare retros of the same org" },
     "problems": { "type": "array", "items": { "type": "object", "required": ["theme", "evidence"], "properties": {
       "theme": { "type": "string" }, "evidence": { "type": "array", "items": { "type": "string" } } } } },
-    "proposals": { "type": "array", "items": { "type": "object", "required": ["slug", "title", "scope", "rationale", "files"], "additionalProperties": false, "properties": {
-      "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 50 },
-      "title": { "type": "string", "pattern": "^(feat|fix|docs|refactor|test|chore|perf)(\\([a-z0-9-]+\\))?: .+" },
-      "scope": { "enum": ["generic", "org"] },
-      "rationale": { "type": "string", "maxLength": 300 },
-      "files": { "type": "array", "items": { "type": "string" } },
-      "patch": { "type": "string", "description": "unified diff relative to plugin root" } } } }
+    "proposals": { "type": "array", "items": { "$ref": "#/$defs/proposal" } },
+    "metrics": { "type": "array", "items": { "$ref": "#/$defs/metric" }, "description": "The run's measured metrics, stamped from retro-inputs.json by retro check; later retros read them for trends" },
+    "engines": { "type": "array", "items": { "$ref": "retro-inputs.schema.json#/$defs/engine" }, "description": "One entry per code-graph engine, stamped from retro-inputs.json; [] with enginesReason when no engine report exists" },
+    "enginesReason": { "type": "string" }
   }
 }

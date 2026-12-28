@@ -32,6 +32,8 @@ import * as impact from '../lib/impact.mjs';
 import { repoFacts } from '../lib/repo-facts.mjs';
 import { buildSystemIndex } from '../lib/system-index.mjs';
 import { analyzeImpact } from '../lib/impact-analyze.mjs';
+import { affected as affectedSet, ciEvidence } from '../lib/affected.mjs';
+import * as retroMetrics from '../lib/retro-metrics.mjs';
 import * as engines from '../lib/engines/index.mjs';
 import { ENGINE_ENV } from '../lib/tools.mjs';
 import * as adr from '../lib/adr.mjs';
@@ -817,6 +819,34 @@ commands['human-prs'] = async ([runId]) => {
   const result = { checkedAt: new Date().toISOString(), prs, overlaps, errors };
   writeJson(artifactPath(dir, 'human-prs.json'), result);
   out({ file: artifactPath(dir, 'human-prs.json'), prs: prs.length, overlaps, errors });
+};
+
+// ---- affected checks (ADR-028): what a change can break, for QA and developers; CI runs the full suites
+
+/**
+ * `affected <runId> --repo <dir> [--base <ref>] [--head <ref>] [--pr <owner/repo#n>] [--out <file>]`: the changed
+ * files, shared-code check, Nx affected projects, related tests and the commands to run (argument arrays, no
+ * shell). In existing-project mode the repo map of the run's profile names the default branch and shared code.
+ * --pr adds that PR's CI check runs on its head from the watcher's snapshot, the evidence QA cites for full suites.
+ */
+commands.affected = async ([runId, ...args]) => {
+  const usage = 'affected <runId> --repo <dir> [--base <ref>] [--head <ref>] [--pr <owner/repo#n>] [--out <file>]';
+  const { values } = parseArgs({ args, options: { repo: { type: 'string' }, base: { type: 'string' }, head: { type: 'string' }, pr: { type: 'string' }, out: { type: 'string' } } });
+  if (!runId || runId.startsWith('-') || !values.repo) throw new UsageError(usage);
+  const { dir, state } = runCtx(runId);
+  const root = projectRoot();
+  const repoDir = path.resolve(root, values.repo);
+  const entry = (readJsonIfExists(artifactPath(dir, 'project-profile.json'))?.repos ?? []).find((r) => path.resolve(root, r.path) === repoDir);
+  const name = entry?.name ?? path.basename(repoDir);
+  const repoMap = state.profileDir && /^[A-Za-z0-9_.-]+$/.test(name) ? readJsonIfExists(pp.repoMapFile(state.profileDir, name)) : null;
+  const result = { repoName: name, ...affectedSet({ repo: repoDir, base: values.base, head: values.head, repoMap }) };
+  if (values.pr) {
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+$/.test(values.pr)) throw new UsageError('--pr must be <owner/repo#n>');
+    result.ci = ciEvidence(readJsonIfExists(artifactPath(dir, 'pr-watch-state.json')), values.pr)
+      ?? { pr: values.pr, headSha: null, complete: false, checks: [], reason: 'no watcher snapshot of this PR yet (pr-digest or watch-prs writes it)' };
+  }
+  if (values.out) writeJson(path.resolve(root, values.out), result);
+  out(result);
 };
 
 // ---- onboarding an existing project (/brief2app:onboard): steps, profile checks, G0
@@ -1853,6 +1883,40 @@ commands.ci = async ([action, ...rest]) => {
   } else throw new UsageError('ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check|pr-text');
 };
 
+// ---- retro measured before it proposes (ADR-028)
+
+/**
+ * `retro inputs <runId>`: artifacts/retro-inputs.json from cost-report.json, the run's and the onboarding's
+ * engine-report.json and earlier retros of the same org. `retro check <runId>`: stamps the measured data into
+ * retro.json and refuses proposals whose cited metrics differ from the inputs (exit 1 with the reasons).
+ */
+commands.retro = async ([action, runId]) => {
+  const usage = 'retro inputs <runId> | retro check <runId>';
+  if (!['inputs', 'check'].includes(action)) throw new UsageError(usage);
+  const { dir, state } = runCtx(runId);
+  const inputsFile = artifactPath(dir, retroMetrics.INPUTS_FILE);
+  if (action === 'inputs') {
+    const org = effectiveOf(dir)?.config?.org ?? null;
+    const onboarding = state.project ? pp.onboardingDir(projectRoot(), state.project) : null;
+    const engineReports = retroMetrics.engineReportFiles(dir, onboarding);
+    const previous = improve.recentRetros({ limit: 11 }).filter((r) => r.runId !== runId).slice(0, 10);
+    const inputs = retroMetrics.buildInputs({ runId, org, costReport: readJsonIfExists(reportFile(dir)), engineReports, previous });
+    writeJson(inputsFile, assertValid('retro-inputs.schema.json', inputs, retroMetrics.INPUTS_FILE));
+    out({ file: inputsFile, metrics: inputs.metrics.length, engines: inputs.engines.map((e) => ({ id: e.id, status: e.status, added: e.added, confirmed: e.confirmed, contradicted: e.contradicted })),
+      ...(inputs.enginesReason ? { enginesReason: inputs.enginesReason } : {}), draftProposals: inputs.draftProposals.map((p) => p.slug), missing: inputs.missing });
+    return;
+  }
+  const inputs = readJsonIfExists(inputsFile);
+  if (!inputs) throw new Error(`${retroMetrics.INPUTS_FILE} missing: run "retro inputs ${runId}" before the retro agent`);
+  const retroFile = artifactPath(dir, 'retro.json');
+  const { retro, errors, warnings } = retroMetrics.checkRetro(readJson(retroFile), inputs);
+  const v = validate('retro.schema.json', retro);
+  const all = [...errors, ...(v.valid ? [] : v.errors.map((e) => `retro.json: ${e}`))];
+  if (!all.length) writeJson(retroFile, retro);
+  out({ valid: !all.length, errors: all, warnings, proposals: retro.proposals.length, unmeasured: retro.proposals.filter((p) => p.unmeasured || !(p.metrics ?? []).length).map((p) => p.slug) });
+  if (all.length) process.exitCode = 1;
+};
+
 // ---- optional code-graph engines (ADR-029): status and the per-engine report
 
 commands.engines = async ([action, ...args]) => {
@@ -1913,6 +1977,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   plan check|render <runId>            plan batches <runId> <phaseId>
   gate <runId> <G1..G5> [--phase P1] [--headless]   approve <runId> --gate G2 [--phase P1] [--decision ...] [--comment ...] [--sha256 <digest shown by gate>]
   budget status|raise <runId>   budget record <runId> --role R --model M --in N --out N [--phase P] [--task T] [--agent-id A] [--cache-read N] [--cache-write N] [--usd X]
+  affected <runId> --repo <dir> [--base <ref>] [--head <ref>] [--pr <owner/repo#n>] [--out <file>]   (changed files, shared-code check, nx affected projects, jest/vitest related tests and the commands to run; --pr adds the head's CI check runs)
+  retro inputs <runId>   retro check <runId>   (retro-inputs.json: metrics from cost-report.json and engine-report.json, engine entries with trends, draft engine proposals | stamp and check retro.json's cited metrics)
   cost report <runId>   (writes artifacts/cost-report.json: USD and tokens by role, phase, task and model, cache-read share, cost per merged PR, watcher wakes, agent runs per role)
   telemetry env <runId> [--phase P] [--task T] [--role R] [--shell]   (OTel export env for a spawned agent, tagged b2a.run/phase/task/role; {} when telemetry is off or unsupported; never prints the headers value)
   models <runId> [--role R [--phase P]]   (model per role from agents.models, agents.tiers and the profile; with --role also the spend left and the headless launch flags)
