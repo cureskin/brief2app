@@ -11,7 +11,7 @@ brief2app's core is plain Node CLIs, JSON files and AGENTS.md-style Markdown, so
 
 | Adapter method | Claude Code (`lib/runtime/claude.mjs`) | Neutral (`lib/runtime/neutral.mjs`) |
 |---|---|---|
-| `capabilities` | `hooks`, `subagentTranscripts`, `workflows`, `worktreeIsolation`, `otel` | none |
+| `capabilities` | `hooks`, `subagentTranscripts`, `workflows`, `worktreeIsolation`, `otel`, and `claudeSecurity` when the claude-security plugin is installed (`<config>/plugins/installed_plugins.json`) | none |
 | `projectRoot(cwd)` | `B2A_PROJECT_DIR` (set by the run's `R/bin/b2a` wrapper, ADR-022), else `CLAUDE_PROJECT_DIR`, else the working directory | `B2A_PROJECT_DIR`, else the working directory |
 | `dataDir()` | `CLAUDE_PLUGIN_DATA`, else `B2A_DATA_DIR` | `B2A_DATA_DIR` |
 | `sessionId(explicit)` | `--session`, else `B2A_SESSION`. The skills pass `--session "${CLAUDE_SESSION_ID}"` (a skill text substitution, not an env var) | `--session`, else `B2A_SESSION` |
@@ -38,7 +38,7 @@ A command whose feature needs a capability the runtime lacks answers `{ supporte
 | Workflows (`workflows/parallel-review.js`, `workflows/gap-discovery.js`, run by the build skill) | `workflows/` | Not available: the orchestrator runs the same agents itself, as `skills/build/reference/phases.md` describes for a session without workflows |
 | `isolation: worktree` in profile frontmatter | `lib/profiles.mjs` (validated only) | brief2app's own worktrees (one per task branch); native isolation is a later optional adapter |
 | OTel env (`OTEL_*`, `OTEL_RESOURCE_ATTRIBUTES`) | [SECURITY.md](SECURITY.md) | Not available; cost comes from the ledger. PR-03 adds `telemetryEnv` |
-| Claude-only plugins, for example claude-security from `anthropics/claude-plugins-official` | none yet (PR-05) | Each is a capability flag, used only under Claude Code and skipped without failing when absent or off. No core step depends on one |
+| Claude-only plugins, for example claude-security from `anthropics/claude-plugins-official` | `lib/runtime/claude.mjs` (`claudeSecurity` capability); `lib/sarif-map.mjs` `claudeSecurityStatus` with `security.claudeSecurity: auto\|off` | Each is a capability flag, used only under Claude Code and skipped without failing when absent or off. No core step depends on one: the CI scanners' SARIF (ADR-027) is the neutral input, and claude-security's SARIF only adds to it |
 | Skill frontmatter: `allowed-tools`, `user_config` | `skills/*/SKILL.md` | Ignored; the host runtime's own permissions apply |
 | Profile frontmatter: `tools`, `model`, `effort`, `omitClaudeMd`, `isolation`, `color` and the other native fields | `agents/**`, `lib/profiles.mjs` | Ignored by other runtimes, except `model`, which `modelFor` uses for cost forecasts. The `x-brief2app` block (role, tier, inputs, outputs, budget) is neutral |
 | `.claude-plugin/plugin.json` and `marketplace.json` | packaging | The manifest is read for the version only (`lib/deps.mjs`, allowlisted) |
