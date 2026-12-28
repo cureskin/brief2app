@@ -1,0 +1,207 @@
+# brief2app CI scanner template (ADR-027). Copy to .github/workflows/security-scan.yml in the target repo; see
+# templates/ci/README.md. Three free scanners, each its own job with a stable name (b2a-scan-<tool>) so the PR
+# watcher sees its check: Gitleaks (secrets), Trivy (dependency vulnerabilities and IaC/Kubernetes config) and the
+# Semgrep CE engine with the org's own rules only (including personal-data flow rules). Each job writes SARIF to the
+# artifact b2a-sarif-<tool> for `brief2app sarif fetch` / `sarif map`, adds a short summary and a few annotations, and
+# fails only for the levels in B2A_FAIL_ON. Nothing is uploaded to GitHub code scanning (private repos need a paid
+# licence), no registry rules and no Semgrep account are used, and no job retries.
+# Pins: release binaries are verified by sha256, the Semgrep image by digest, actions by full commit sha.
+name: b2a security scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]   # your default branch
+
+permissions:
+  contents: read
+
+env:
+  B2A_FAIL_ON: error                 # security.scanners.failOn: SARIF levels that fail a job (comma separated)
+  B2A_SEMGREP_RULES: .semgrep        # security.scanners.rulesRef when it is a folder in this repo
+  B2A_SEMGREP_RULES_REPO: ''         # or owner/repo of the org rules (rulesRef github:owner/repo/path@ref) ...
+  B2A_SEMGREP_RULES_REF: ''          # ... its ref (a tag or full sha) ...
+  B2A_SEMGREP_RULES_PATH: '.'        # ... and the rules folder inside it
+  B2A_TRIVY_COMPLIANCE: ''           # optional custom Trivy compliance spec (a path in this repo), report only
+  # Summary, annotations and the failOn gate, dependency-free (Python 3 is on the runner and in the Semgrep image).
+  # GitHub keeps at most 10 annotations per level per step, so this is a summary; the SARIF artifact has everything.
+  B2A_SARIF_GATE: |
+    import json, os, sys
+    fail_on = [x.strip() for x in os.environ.get("B2A_FAIL_ON", "error").split(",") if x.strip()]
+    tool = os.environ.get("B2A_TOOL", "scan")
+    def esc(s, prop=False):
+        s = str(s).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        return s.replace(":", "%3A").replace(",", "%2C") if prop else s
+    def cell(s):
+        return str(s).replace("|", "\\|").replace("<", "&lt;").replace("\n", " ")[:200]
+    rows, failing, shown = [], 0, {"error": 0, "warning": 0, "notice": 0}
+    for path in sys.argv[1:]:
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        for run in doc.get("runs", []):
+            rules = {r.get("id"): r for r in (run.get("tool", {}).get("driver", {}).get("rules") or [])}
+            for res in run.get("results") or []:
+                if res.get("suppressions"):
+                    continue
+                rid = res.get("ruleId") or "unknown"
+                level = res.get("level") or ((rules.get(rid) or {}).get("defaultConfiguration") or {}).get("level") or "warning"
+                loc = ((res.get("locations") or [{}])[0].get("physicalLocation") or {})
+                uri = (loc.get("artifactLocation") or {}).get("uri", "")
+                line = (loc.get("region") or {}).get("startLine", 1)
+                msg = ((res.get("message") or {}).get("text") or rid)[:300]
+                rows.append((level, rid, uri, line, msg))
+                if level in fail_on:
+                    failing += 1
+                kind = level if level in ("error", "warning") else "notice"
+                if shown[kind] < 10:
+                    shown[kind] += 1
+                    print(f"::{kind} file={esc(uri, True)},line={line},title={esc(tool + ' ' + rid, True)}::{esc(msg)}")
+    out = [f"### {tool}: {len(rows)} finding(s), {failing} at a failing level ({', '.join(fail_on)})", ""]
+    if rows:
+        out += ["| Level | Rule | Location | Message |", "|---|---|---|---|"]
+        out += [f"| {cell(l)} | {cell(r)} | {cell(u)}:{n} | {cell(m)} |" for l, r, u, n, m in rows[:50]]
+        if len(rows) > 50:
+            out.append(f"\n{len(rows) - 50} more in the SARIF artifact.")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write("\n".join(out) + "\n")
+    sys.exit(1 if failing else 0)
+
+jobs:
+  b2a-scan-gitleaks:
+    name: b2a-scan-gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      B2A_TOOL: gitleaks
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Gitleaks (pinned release, sha256 verified)
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan the new commits for secrets
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir -p b2a-sarif
+          if [ "$EVENT" = pull_request ]; then range="$BASE_SHA..$HEAD_SHA"
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != 0000000000000000000000000000000000000000 ]; then range="$BEFORE_SHA..$GITHUB_SHA"
+          else range="-1 $GITHUB_SHA"; fi
+          baseline=()
+          if [ -f .gitleaks-baseline.json ]; then baseline=(--baseline-path .gitleaks-baseline.json); fi
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --exit-code 0 --log-opts="$range" \
+            --report-format sarif --report-path b2a-sarif/gitleaks.sarif "${baseline[@]}" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: b2a-sarif-gitleaks
+          path: b2a-sarif/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Summary and failOn gate
+        run: python3 -c "$B2A_SARIF_GATE" b2a-sarif/gitleaks.sarif
+
+  b2a-scan-trivy:
+    name: b2a-scan-trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      B2A_TOOL: trivy
+      TRIVY_VERSION: 0.77.0
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy (pinned release, sha256 verified)
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/trivy.tar.gz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
+      - name: Scan dependencies (lockfiles) and IaC/Kubernetes config
+        run: |
+          set -euo pipefail
+          mkdir -p b2a-sarif
+          "$RUNNER_TEMP/trivy" fs --scanners vuln --no-progress --exit-code 0 --format sarif --output b2a-sarif/trivy-fs.sarif .
+          "$RUNNER_TEMP/trivy" config --exit-code 0 --format sarif --output b2a-sarif/trivy-config.sarif .
+          if [ -n "$B2A_TRIVY_COMPLIANCE" ]; then
+            "$RUNNER_TEMP/trivy" config --exit-code 0 --compliance "@$B2A_TRIVY_COMPLIANCE" --format json --output b2a-sarif/trivy-compliance.json .
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: b2a-sarif-trivy
+          path: b2a-sarif/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Summary and failOn gate
+        run: python3 -c "$B2A_SARIF_GATE" b2a-sarif/trivy-fs.sarif b2a-sarif/trivy-config.sarif
+
+  b2a-scan-semgrep:
+    name: b2a-scan-semgrep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Semgrep CE engine (LGPL-2.1) run as a CLI from the pinned official image: no login, no AppSec Platform, no metrics.
+    container:
+      image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+    env:
+      B2A_TOOL: semgrep
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the org rules
+        if: ${{ env.B2A_SEMGREP_RULES_REPO != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.B2A_SEMGREP_RULES_REPO }}
+          ref: ${{ env.B2A_SEMGREP_RULES_REF }}
+          path: .b2a-org-rules
+          token: ${{ secrets.B2A_RULES_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Scan with the org rules only
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rules="$B2A_SEMGREP_RULES"
+          if [ -n "$B2A_SEMGREP_RULES_REPO" ]; then rules=".b2a-org-rules/$B2A_SEMGREP_RULES_PATH"; fi
+          mkdir -p b2a-sarif
+          if [ ! -d "$rules" ] || [ -z "$(find "$rules" -name '*.y*ml' | head -n 1)" ]; then
+            echo "::warning title=b2a-scan-semgrep::no org Semgrep rules in $rules, so Semgrep did not run (registry rules are never used)"
+            exit 0
+          fi
+          # The rule files travel with the SARIF, so sarif map reads their metadata (b2a-domain, category) offline.
+          cp -R "$rules" b2a-sarif/rules
+          baseline=""
+          if [ "$EVENT" = pull_request ]; then baseline="--baseline-commit $BASE_SHA"; fi
+          semgrep scan --config "$rules" --metrics=off --disable-version-check --no-rewrite-rule-ids \
+            --exclude b2a-sarif --exclude .b2a-org-rules $baseline --sarif --output b2a-sarif/semgrep.sarif .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: b2a-sarif-semgrep
+          path: b2a-sarif/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Summary and failOn gate
+        run: python3 -c "$B2A_SARIF_GATE" b2a-sarif/semgrep.sarif

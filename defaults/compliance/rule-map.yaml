@@ -1,0 +1,74 @@
+# Scanner rule map: SARIF findings -> brief2app control ids, a control domain and optionally a severity.
+# Read by lib/sarif-map.mjs (`brief2app sarif map`). These are brief2app's own mappings onto its control library
+# (defaults/compliance/controls/); SCF ids are added at map time from PR-04's SCF lookup, as references only.
+#
+# Each entry matches on `tool` (optional; gitleaks, trivy, semgrep, claude-security) and exactly one of:
+#   ruleId:   the SARIF rule id; `*` is a wildcard ("CVE-*", "*")
+#   metadata: { key: value } on the rule's metadata (SARIF rule properties, `key:value` tags, and for Semgrep the
+#             org rule file's `metadata`); a list value matches when it contains the value
+#   cwe:      a CWE id ("CWE-89") from the rule's properties or tags
+# Precedence: the org's compliance.ruleMap first, then ruleId (exact before wildcard), then metadata, then CWE; within
+# a tier the first entry in file order wins. A finding no entry matches goes to `domain: appsec` with `controls: []`
+# and is listed under `unmapped`.
+version: 1
+
+# Controls a domain gets when a rule names only the domain: the `b2a-domain` metadata key of an org Semgrep rule
+# without `b2a-controls`.
+domainControls:
+  privacy: [PRIV-PURPOSE-01, DATA-MASK-01]
+  appsec: [APPSEC-CODE-01]
+  identity: [IAM-AUTHZ-01]
+  logging: [LOG-EVENTS-01]
+  data: [DATA-SECRETS-01]
+  ops: [OPS-CONFIG-01]
+  thirdparty: [VEND-SUPPLIER-01]
+
+rules:
+  # Secrets: every Gitleaks rule, and Trivy's secret scanner when an org turns it on.
+  - { tool: gitleaks, ruleId: "*", controls: [DATA-SECRETS-01], domain: data, severity: error }
+  - { tool: trivy, metadata: { tags: secret }, controls: [DATA-SECRETS-01], domain: data, severity: error }
+  # Trivy fs: known vulnerabilities in dependencies (lockfiles), and licences.
+  - { tool: trivy, metadata: { tags: vulnerability }, controls: [APPSEC-VULN-01, APPSEC-DEPS-01], domain: appsec }
+  - { tool: trivy, metadata: { tags: license }, controls: [APPSEC-DEPS-01], domain: appsec }
+  # Trivy config: IaC, Dockerfile and Kubernetes misconfigurations.
+  - { tool: trivy, metadata: { tags: misconfiguration }, controls: [OPS-CONFIG-01], domain: ops }
+  # Org Semgrep rules for personal-data flows (personal data to a logger, to a third-party call, ...).
+  - { metadata: { category: personal-data }, controls: [PRIV-PURPOSE-01, DATA-MASK-01], domain: privacy }
+  - { metadata: { tags: personal-data }, controls: [PRIV-PURPOSE-01, DATA-MASK-01], domain: privacy }
+  # CWE fallbacks (Semgrep rules and claude-security findings that carry a CWE).
+  - { cwe: CWE-798, controls: [DATA-SECRETS-01], domain: data }
+  - { cwe: CWE-259, controls: [DATA-SECRETS-01], domain: data }
+  - { cwe: CWE-532, controls: [LOG-EVENTS-01, DATA-MASK-01], domain: logging }
+  - { cwe: CWE-359, controls: [PRIV-PURPOSE-01, DATA-MASK-01], domain: privacy }
+  - { cwe: CWE-200, controls: [DATA-LEAK-01], domain: data }
+  - { cwe: CWE-312, controls: [DATA-ENCRYPT-01], domain: data }
+  - { cwe: CWE-319, controls: [DATA-ENCRYPT-01], domain: data }
+  - { cwe: CWE-326, controls: [DATA-ENCRYPT-01], domain: data }
+  - { cwe: CWE-327, controls: [DATA-ENCRYPT-01], domain: data }
+  - { cwe: CWE-328, controls: [DATA-ENCRYPT-01], domain: data }
+  - { cwe: CWE-287, controls: [IAM-AUTHN-01], domain: identity }
+  - { cwe: CWE-306, controls: [IAM-AUTHN-01], domain: identity }
+  - { cwe: CWE-384, controls: [IAM-AUTHN-01], domain: identity }
+  - { cwe: CWE-285, controls: [IAM-AUTHZ-01], domain: identity }
+  - { cwe: CWE-639, controls: [IAM-AUTHZ-01], domain: identity }
+  - { cwe: CWE-862, controls: [IAM-AUTHZ-01], domain: identity }
+  - { cwe: CWE-863, controls: [IAM-AUTHZ-01], domain: identity }
+  - { cwe: CWE-352, controls: [APPSEC-WEB-01], domain: appsec }
+  - { cwe: CWE-942, controls: [APPSEC-WEB-01], domain: appsec }
+  - { cwe: CWE-434, controls: [APPSEC-UPLOAD-01], domain: appsec }
+  - { cwe: CWE-1104, controls: [APPSEC-VULN-01, APPSEC-DEPS-01], domain: appsec }
+  - { cwe: CWE-1395, controls: [APPSEC-VULN-01, APPSEC-DEPS-01], domain: appsec }
+  - { cwe: CWE-16, controls: [OPS-CONFIG-01], domain: ops }
+  - { cwe: CWE-20, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-22, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-78, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-79, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-89, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-94, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-209, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-502, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-601, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-611, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-918, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-943, controls: [APPSEC-CODE-01], domain: appsec }
+  - { cwe: CWE-1321, controls: [APPSEC-CODE-01], domain: appsec }

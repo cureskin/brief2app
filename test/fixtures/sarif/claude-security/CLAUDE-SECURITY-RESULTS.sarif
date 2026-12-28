@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "claude-security",
+          "version": "0.13.1",
+          "informationUri": "https://github.com/anthropics/claude-plugins-official",
+          "rules": [
+            { "id": "missing-object-authorization", "shortDescription": { "text": "Order lookup without an ownership check" }, "properties": { "tags": ["security", "external/cwe/cwe-639"] } }
+          ]
+        }
+      },
+      "originalUriBaseIds": { "SRCROOT": { "uri": "file:///work/app/" } },
+      "results": [
+        {
+          "ruleId": "missing-object-authorization",
+          "level": "error",
+          "message": { "text": "GET /orders/:id returns any order to any signed-in user" },
+          "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "file:///work/app/src/orders/handler.ts" }, "region": { "startLine": 22, "endLine": 26 } } }],
+          "properties": { "claudeSecurityPluginFindingId": "cs-0001" }
+        }
+      ]
+    }
+  ]
+}

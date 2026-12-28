@@ -1,0 +1,23 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "Semgrep", "semanticVersion": "1.190.0", "rules": [
+        { "id": "rules.org.xss-inner-html", "properties": { "tags": ["external/cwe/cwe-79"] } },
+        { "id": "rules.org.no-cwe" }
+      ] } },
+      "results": [
+        { "ruleIndex": 0, "message": { "text": "innerHTML with user input" }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "/home/runner/work/app/app/web/src/view.js" }, "region": { "startLine": 9 } } }] },
+        { "ruleId": "rules.org.no-cwe", "message": { "text": "no region and no CWE" }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "./web/src/other.js" } } }] },
+        { "ruleId": "rules.org.no-cwe", "message": { "text": "suppressed in source" }, "suppressions": [{ "kind": "inSource" }], "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "web/src/other.js" }, "region": { "startLine": 4 } } }] }
+      ]
+    },
+    {
+      "tool": { "driver": { "name": "gitleaks", "version": "8.30.1", "rules": [{ "id": "aws-access-token" }] } },
+      "results": [
+        { "ruleId": "aws-access-token", "message": { "text": "aws-access-token has detected secret for file web/src/aws.js." }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "file:///home/runner/work/app/app/web/src/aws%20keys.js" }, "region": { "startLine": 3, "endLine": 3 } } }] },
+        { "ruleId": "aws-access-token", "message": { "text": "duplicate of the line above" }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "web/src/aws keys.js" }, "region": { "startLine": 3, "endLine": 3 } } }] }
+      ]
+    }
+  ]
+}

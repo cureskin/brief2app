@@ -7,6 +7,12 @@ quality: { coverageMin: 80 }
 security:
   secretsScan: gitleaks
   threatModel: stride
+  scanners:   # CI scanner template (templates/ci/security-scan.yml) and sarif map: org Semgrep rules only, SARIF artifacts, no code-scanning upload
+    enabled: [gitleaks, trivy, semgrep]
+    rulesRef: .semgrep
+    failOn: [error]
+    workflow: security-scan.yml
+  claudeSecurity: auto   # optional Claude adapter (claude-security scan-changes), used only under Claude Code with the plugin installed
 licensing:
   allow: [MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, MPL-2.0]
   denylist: [AGPL-3.0, AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0, BUSL-1.1]
@@ -17,7 +23,7 @@ agents:
 discovery: {}
 budgets: { maxParallelDevelopers: 4, parallelism: { mode: adaptive } }   # no USD caps by default; set perRunUsdMax/perPhaseUsdMax to opt in. adaptive: developer count follows CPU and memory (maxParallelDevelopers applies only to mode: fixed)
 cache: { ttlMinutes: 60 }
-compliance: { frameworks: [], blockOn: [blocking], scf: { release: "2026.4" } }   # catalogue ids the org follows (see defaults/compliance/frameworks/); empty = no compliance step. lock: true stops a project or brief from changing the section. scf.release: the pinned SCF release for control lookups (off disables them); overlay: the org's SCF overlay ref
+compliance: { frameworks: [], blockOn: [blocking], scf: { release: "2026.4" } }   # catalogue ids the org follows (see defaults/compliance/frameworks/); empty = no compliance step. lock: true stops a project or brief from changing the section. scf.release: the pinned SCF release for control lookups (off disables them); overlay: the org's SCF overlay ref; ruleMap: the org's scanner rule map ref (wins over defaults/compliance/rule-map.yaml)
 cicd:
   prWatch:   # PR watcher and digest (watch-prs, pr-digest); Sonar is read only from its GitHub check run and bot comment
     ignoredChecks: [claude-review]   # status ignored by the merge rule; their comments still count
