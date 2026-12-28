@@ -151,9 +151,13 @@ const LAUNCHERS = {
   sudo: { arg: ['-u', '-g', '-C', '-h', '-p', '-U', '-r', '-t', '-D'], flag: ['-E', '-H', '-n', '-S', '-b', '-k', '-P', '-A'] },
 };
 const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/** Reserved words that may come before a command in a segment (`do gh ...`, `then git push ...`, `! git ...`). */
+export const RESERVED_PREFIX = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!']);
+/** Reserved words that start or continue a loop: the commands in it may run many times with changing variables. */
+export const LOOP_WORDS = new Set(['while', 'until', 'for', 'select', 'do']);
 
 /**
- * Strip leading env assignments (FOO=bar cmd) and launchers like `env -i A=1`, `nice -n 5`,
+ * Strip leading reserved words (`do`, `then`, `!`, ...), env assignments (FOO=bar cmd) and launchers like `env -i A=1`, `nice -n 5`,
  * `timeout 10`, `command`, `exec`, `time`, `nohup`, `sudo -u x`, including `--`.
  * Throws on launcher options it does not know (fail closed), e.g. `env -S`, `sudo -s`.
  * `command -v/-V` only looks a name up; the segment is returned starting at `command`.
@@ -162,7 +166,7 @@ export function stripPrefix(seg) {
   seg = splitRedirs(seg).words; // a redirection is never a command word or an option value
   let i = 0;
   for (;;) {
-    while (i < seg.length && ASSIGN.test(seg[i])) i++;
+    while (i < seg.length && (ASSIGN.test(seg[i]) || RESERVED_PREFIX.has(seg[i]))) i++;
     const name = seg[i]?.split('/').pop();
     const spec = Object.hasOwn(LAUNCHERS, name) ? LAUNCHERS[name] : null;
     if (!spec) return seg.slice(i);
