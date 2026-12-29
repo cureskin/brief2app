@@ -19,6 +19,11 @@
         "complete": { "type": "boolean", "description": "Every reporter (checks, ignored checks such as review bots, Sonar) has reported on this head." },
         "waitingFor": { "type": "array", "items": { "enum": ["checks", "sonar", "ignored checks"] } },
         "agent": { "type": ["string", "null"], "description": "Owner agent (merge-order.json agent or the tracker's developer)." },
+        "threads": { "type": "object", "description": "Unresolved review threads: open = needsReply (last comment not the run's; these are the thread items) + awaitingReviewer (last comment is the run's; never blocks).", "required": ["open", "needsReply", "awaitingReviewer"], "additionalProperties": false, "properties": {
+          "open": { "type": "integer", "minimum": 0 },
+          "needsReply": { "type": "integer", "minimum": 0 },
+          "awaitingReviewer": { "type": "integer", "minimum": 0 }
+        } },
         "items": { "type": "array", "items": {
           "type": "object",
           "required": ["kind", "id", "path", "line", "title", "rule"],
@@ -33,7 +38,10 @@
             "replyTo": { "type": "string", "description": "thread <id>, no thread, PR-level comment <id>, or review <id>." },
             "runId": { "type": ["integer", "null"], "description": "Workflow run id of a failed check (for gh run rerun)." },
             "step": { "type": ["string", "null"], "description": "The failing step." },
-            "attempt": { "type": "integer", "minimum": 1, "description": "Run attempt of an infra flake." }
+            "attempt": { "type": "integer", "minimum": 1, "description": "Run attempt of an infra flake." },
+            "lastId": { "type": ["integer", "null"], "description": "Review-comment id of a thread's last comment (the follow-up to read before replying; the root id when it has no reply)." },
+            "lastAuthor": { "type": ["string", "null"], "description": "Author of a thread's last comment." },
+            "outdated": { "type": "boolean", "description": "The thread is outdated (its code changed) but still unresolved." }
           }
         } }
       }

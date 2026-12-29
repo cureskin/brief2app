@@ -148,7 +148,7 @@ test('moving into WAIT never wakes; coming back to ROUTE does', async (t) => {
   assert.deepEqual([fixing.changed, fixing.wrote, fixing.digest.prs[0].reasons], [[], true, ['fix round running']]);
   fs.writeFileSync(artifact(dir, 'pr-tracker.json'), JSON.stringify(tracker));
   const back = await pollOnce({ runDir: dir, gh, now: clock.now, config });
-  assert.deepEqual(back.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 4 unanswered', 'bot findings: 1 open'] }]);
+  assert.deepEqual(back.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 3 unanswered', 'bot findings: 1 open'] }]);
 });
 
 test('an infra flake reads the run attempt once per check run and wakes with RERUN', async (t) => {
@@ -195,7 +195,7 @@ test('a new head the tracker already records does not wake by itself; a new reas
   assert.deepEqual(await poll(), [], 'the recorded push alone does not wake it');
   assert.deepEqual(await poll(), []);
   world.prs['example-org/api#1'] = pr('threads.json', (n) => { n.headRefOid = '3333333333333333333333333333333333333333'; const t = n.reviewThreads.nodes[2]; t.root.totalCount = 1; t.last.nodes = t.root.nodes; });
-  assert.deepEqual(await poll(), [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 5 unanswered', 'bot findings: 1 open'] }]);
+  assert.deepEqual(await poll(), [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 4 unanswered', 'bot findings: 1 open'] }]);
 });
 
 test('watch wakes when CI never starts on an open head', async (t) => {
@@ -296,7 +296,7 @@ test('watch exits at start, before any sleep, when a PR already has a red head',
 
 test('watch exits at start on unanswered review threads, even when the saved state already shows them', async (t) => {
   const { r } = await watchAtStart(t, gql('threads.json'), { baseline: true });
-  assert.deepEqual(r.result.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 4 unanswered', 'bot findings: 1 open'] }]);
+  assert.deepEqual(r.result.changed, [{ pr: 'example-org/api#1', verdict: 'ROUTE', reasons: ['threads: 3 unanswered', 'bot findings: 1 open'] }]);
   assert.equal(r.result.reason, 'actionable-at-start');
 });
 
