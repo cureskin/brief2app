@@ -239,3 +239,53 @@ node bin/brief2app.mjs impact analyze --profile-dir <profile folder> --repos rel
   --base <PR 468 base commit> --head <PR 468 head commit> --out .brief2app/trial/impact-468.json
 #   -> .brief2app/trial/engine-report.json (impact: codegraph, with base and head), to compare with what PR 468 really changed
 ```
+
+## 11. Companion plugins (optional, recommended)
+
+Two free, MIT-licensed Claude Code plugins cut the tokens developers spend (ADR-031). They are recommended, not required, and brief2app never calls them. A plugin cannot install another plugin, so each person installs them once.
+
+- **ponytail** ([DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), v5.4.0) makes the agent write only what the task needs, and never cut validation, error handling, security, accessibility or tests. Its own benchmark claims -45% tokens, -26% cost, -41% time and -53% code against the same agent without it (39 tasks in Claude Code, 5 runs each). That is ponytail's claim, not a brief2app measurement; measure your own as described below. brief2app uses it only for the developer subagents.
+- **superpowers** ([obra/superpowers](https://github.com/obra/superpowers)) is used only for three skills, which load when an agent invokes them: `test-driven-development`, `systematic-debugging` and `verification-before-completion`.
+
+**Install** (each command as its own prompt in Claude Code):
+
+```
+/plugin marketplace add DietrichGebert/ponytail
+/plugin install ponytail@ponytail
+/plugin install superpowers@claude-plugins-official
+```
+
+For cloud sessions, install them at project scope, as for brief2app.
+
+**Scope ponytail to the developers.** ponytail's SubagentStart hook adds its rules to every subagent unless `PONYTAIL_SUBAGENT_MATCHER` is set. ponytail tests that regex, unanchored and case-insensitive, against the subagent's agent type. brief2app's developers are `brief2app:delivery:developer` and the generated `<repo>-developer` profiles, so set it in the `env` block of your Claude Code settings (user `~/.claude/settings.json` or the workspace's `.claude/settings.json`), then start a new session:
+
+```json
+{ "env": { "PONYTAIL_SUBAGENT_MATCHER": "(^|[:-])developer$" } }
+```
+
+This matches no other brief2app agent: not the reviewers, QA, devops-release, integrator, delivery-manager or TPM. ponytail's SessionStart hook still activates it in the main session, the orchestrator. ponytail has no setting that limits it to subagents (`PONYTAIL_DEFAULT_MODE=off` turns it off in subagents too), so brief2app's ground rules govern the orchestrator (below).
+
+**ponytail settings** (`/plugin` → ponytail → configure): leave `webhookUrl` empty, the default, so nothing leaves the machine; with it empty, `webhookToken` and `sendNames` do nothing. `ledger` (default on) only writes a local CSV under `~/.config/ponytail/band/`.
+
+**Do not use inside brief2app runs:** `/ponytail-task-to-pr`, which runs its own PR and review loop, and `/ponytail-review` or `/ponytail-audit`. brief2app owns the PR loop and the reviews (code, security, UX and compliance reviewers, the delivery manager). The developer profile and the build and onboard skills say so.
+
+**superpowers' session flow does not apply.** Its SessionStart hook (on startup, clear and compact) adds the `using-superpowers` skill to the main session. That skill steers toward brainstorming, writing-plans and then executing-plans or subagent-driven-development, which conflicts with brief2app's gates, the TPM's planning and no confirmations during the build. superpowers documents no switch to turn that hook off. Instead:
+
+- `using-superpowers` itself says user instructions (`CLAUDE.md`, `AGENTS.md`) take precedence over its skills, and that a dispatched subagent ignores it.
+- The build and onboard skills' ground rules take precedence: never follow its flow or the ponytail commands above.
+- The developer profile names only the three skills: `test-driven-development` for new logic, `systematic-debugging` for a failing test or CI job, and `verification-before-completion` before handing back.
+- To make it explicit in the workspace, add to its `CLAUDE.md`: "In brief2app runs, do not follow superpowers' using-superpowers, brainstorming or planning flow; brief2app's rules apply."
+
+**Setup check.** Under Claude Code, `init-run` lists a non-blocking warning when one of the plugins is not installed (read from Claude Code's installed-plugins list) or when ponytail is installed and `PONYTAIL_SUBAGENT_MATCHER` is unset, invalid or does not scope it to the developers. The run starts either way. Turn the warnings off per plugin:
+
+```yaml
+companions: { ponytail: recommend, superpowers: recommend }   # default; off: no warning for that plugin
+```
+
+**Measure the saving.** `brief2app cost report <run>` already gives USD and tokens per task, per role and per merged PR (section 5). To compare:
+
+1. Run a few comparable developer tasks with ponytail scoped as above.
+2. Run a few without it, with `PONYTAIL_SUBAGENT_MATCHER` set to a regex no agent matches (for example `^$`) in a fresh session. `init-run` warns about it; that is expected.
+3. Compare `byTask.<task-id>` (`usd`, `outputTokens`) and `prs[].usd` in each run's `artifacts/cost-report.json`, keeping in mind tasks differ in size.
+
+ponytail's own band and board count whole sessions, not brief2app tasks, so use the cost report for the comparison.

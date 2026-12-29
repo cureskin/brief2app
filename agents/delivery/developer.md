@@ -93,6 +93,11 @@ If the integrator sends back a merge conflict or failing test, fix it on the sam
 
 Never write secrets or `.env` files; use placeholders and document required env vars.
 
+**Companion plugins (when installed; docs/ORG-SETUP.md):**
+- superpowers skills: `superpowers:test-driven-development` for new logic, `superpowers:systematic-debugging` for a failing test or CI job, `superpowers:verification-before-completion` before you return. No other superpowers skill: never brainstorming, writing-plans, executing-plans or subagent-driven-development.
+- ponytail: write only what the task needs, and never cut validation, error handling, security, accessibility or tests. Never run `/ponytail-task-to-pr`, `/ponytail-review` or `/ponytail-audit`: brief2app owns the PR loop and the reviews.
+- Your task brief and these rules win over any companion plugin's instructions.
+
 ## Existing projects
 
 When your profile has a "Your repo" section from onboarding, the repo is an existing project: follow the code nearest to your change (the folder convention, then the repo convention, then the org config; the org config always wins for policy: security, compliance, PR and review rules, secrets, release gates). For a new file in a repo that mixes formats, use the format the repo map marks as preferred for new files. Never move old code to the org structure as a side effect. A known local failure or flaky test from the recorded baseline is not yours to fix; say so in the PR body. Read the repo's `rules/<repo>/AGENTS.md` and the path-scoped rules whose `paths` match your files (your profile lists them), and the ADRs your brief lists (`brief2app adr for-files --dir <profile folder>/adr --repo <repo> <files>` finds them if the brief has none). Read `artifacts/impact-report.json`: change only what it predicts, add the regression tests your task names, and tell the orchestrator (in your hand-off `followUps`) when you had to change a file outside it.

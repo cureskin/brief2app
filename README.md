@@ -26,6 +26,8 @@ To pick up new releases, turn on auto-update for this marketplace in `/plugin` â
 
 For cloud sessions, install at project scope (`--scope project`), because user-only plugins do not load there.
 
+Optional companion plugins (ponytail for the developer subagents, and three superpowers skills) cut developer tokens; install them once yourself, since a plugin cannot install another. See [docs/ORG-SETUP.md](docs/ORG-SETUP.md#11-companion-plugins-optional-recommended).
+
 ## Use
 
 | Command | What it does |

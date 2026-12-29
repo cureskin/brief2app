@@ -110,6 +110,11 @@
       "properties": {
         "systemMap": { "enum": ["auto", "off", "codebase-memory-mcp"], "description": "Engine for onboard system-index: cross-repo HTTP links and route-to-handler edges (codebase-memory-mcp; auto = install and use; off = opt out)" },
         "impact": { "enum": ["auto", "off", "codegraph"], "description": "Engine for impact analyze (impact/affected set) and for the router flow map of UI repos (codegraph; auto = install and use; off = opt out)" } } },
+    "companions": { "type": "object", "additionalProperties": false,
+      "description": "Optional Claude Code companion plugins that save tokens (ADR-031, docs/ORG-SETUP.md). Recommended, never required: brief2app cannot install plugins, so the human installs each once. recommend (default): init-run warns when one is missing (and when ponytail is not scoped to the developers); off: no warning. Other runtimes never warn.",
+      "properties": {
+        "ponytail": { "enum": ["recommend", "off"], "description": "ponytail (DietrichGebert/ponytail) for the developer subagents, scoped with PONYTAIL_SUBAGENT_MATCHER" },
+        "superpowers": { "enum": ["recommend", "off"], "description": "superpowers (obra/superpowers), used only for its test-driven-development, systematic-debugging and verification-before-completion skills" } } },
     "guidelines": { "type": "string", "maxLength": 4000 }
   }
 }

@@ -35,6 +35,7 @@ cicd:
     intervalSec: 120
     minRateRemaining: 100
 engines: { systemMap: auto, impact: auto }   # code-graph engines (codebase-memory-mcp, codegraph), required: auto = brief2app installs the pinned version into its data dir and uses it, and onboarding/impact stop if it cannot; off = the org's explicit opt-out; the scripts win on any disagreement
+companions: { ponytail: recommend, superpowers: recommend }   # optional Claude Code plugins that save tokens (docs/ORG-SETUP.md): recommend = init-run warns when one is missing; off = no warning; never required
 merge: { requireApprovalOnHead: false }   # true: merge only with a human approval of the head commit; false: reviewDecision APPROVED is enough (an approval before later fix commits counts)
 selfImprove:
   mode: on

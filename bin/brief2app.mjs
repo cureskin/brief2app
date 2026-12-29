@@ -28,6 +28,7 @@ import * as agentHealth from '../lib/agent-health.mjs';
 import { isUiFile } from '../lib/ui-files.mjs';
 import * as compliance from '../lib/compliance.mjs';
 import * as sarif from '../lib/sarif-map.mjs';
+import { companionWarnings } from '../lib/companions.mjs';
 import * as pp from '../lib/project-profile.mjs';
 import * as impact from '../lib/impact.mjs';
 import { repoFacts } from '../lib/repo-facts.mjs';
@@ -206,7 +207,7 @@ commands['init-run'] = async (argv) => {
     return run;
   });
   logEvent(path.join(dir, 'logs'), { runId, stage: 'intake', role: 'orchestrator', event: 'run-created', sources: effective.sources.map((s) => s.layer) });
-  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? []), ...(engineSetup?.warnings ?? [])], next: st.nextStep(st.loadState(dir), order(dir)),
+  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? []), ...(engineSetup?.warnings ?? []), ...companionWarnings(effective.config, runtime())], next: st.nextStep(st.loadState(dir), order(dir)),
     ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved, complianceProfile: existing.complianceProfile, engineInstall: engineSetup.engines } : {}) });
 };
 
