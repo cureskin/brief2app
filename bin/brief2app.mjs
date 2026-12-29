@@ -1510,14 +1510,25 @@ commands['pr-digest'] = async ([runId, ...rest]) => {
   else process.stdout.write(`${prDigest.digestLines(digest).join('\n')}\n`);
 };
 
+/** The run's GitHub account: `cicd.prWatch.selfLogin`, else `merge-order.json` `selfLogin`. */
+const runSelfLogin = (dir) => prWatchConfigOf(dir).prWatch?.selfLogin ?? readJsonIfExists(artifactPath(dir, 'merge-order.json'))?.selfLogin ?? null;
+
 commands['pr-threads'] = async ([runId, key, ...rest]) => {
   const usage = 'pr-threads <runId> <owner/repo#n>';
   if (!key || rest.length || !prThreads.parsePrKey(key)) throw new UsageError(usage);
   const { dir } = runCtx(runId);
-  const selfLogin = prWatchConfigOf(dir).prWatch?.selfLogin ?? readJsonIfExists(artifactPath(dir, 'merge-order.json'))?.selfLogin ?? null;
-  const r = await prThreads.checkThreads({ runDir: dir, key, selfLogin });
+  const r = await prThreads.checkThreads({ runDir: dir, key, selfLogin: runSelfLogin(dir) });
   out(r);
-  if (r.unanswered.length || !r.complete) process.exitCode = prThreads.EXIT_UNANSWERED;
+  if (r.open || !r.complete) process.exitCode = prThreads.EXIT_UNANSWERED;
+};
+
+commands['resolve-thread'] = async ([runId, key, target, ...rest]) => {
+  const usage = 'resolve-thread <runId> <owner/repo#n> <threadId|rootCommentId> --reason "<accepted: ...>"';
+  if (!key || !target || target.startsWith('-') || !prThreads.parsePrKey(key)) throw new UsageError(usage);
+  const { values } = parseArgs({ args: rest, options: { reason: { type: 'string' } } });
+  if (!values.reason?.trim()) throw new UsageError(usage);
+  const { dir } = runCtx(runId);
+  out(await prThreads.resolveThread({ runDir: dir, key, target, reason: values.reason, selfLogin: runSelfLogin(dir) }));
 };
 
 // ---- budget
@@ -2074,7 +2085,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   port <runId> <taskId> [--name api --name e2e] [--avoid 4200,4201] [--release]   (reserve dev/e2e server ports for a task, one per --name)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 when the digest gains a MERGE/ROUTE/RERUN/CLOSED/MERGED line or already has one at start (reason actionable-at-start), a new stall or idle, 8 on timeout)
   pr-digest <runId> [--json]           (one read-only poll of the open PRs (merged/closed tracker entries listed without a gh call): a verdict line per tracked PR, its items, NEXT_MERGE; writes artifacts/pr-digest.json)
-  pr-threads <runId> <owner/repo#n>    (read-only GraphQL: every unresolved review thread of the PR, all pages, authors and files, outdated included; one needs a reply when its last comment is not the run's; prints {pr, checkedAt, complete, open, answered, resolved, unanswered: [{id, path, line, author, title, outdated, status, lastId, lastAuthor, lastText}], awaitingReviewer: [...]}, writes artifacts/pr-threads/<owner>__<repo>__<n>.json; exits 2 when any needs a reply or not every page was read)
+  pr-threads <runId> <owner/repo#n>    (read-only GraphQL: every review thread of the PR, all pages; a thread is done only when resolved; prints {pr, checkedAt, complete, open, resolved, replyOrResolve, wait, unresolved: [{id, threadId, path, line, author, title, outdated, lastId, lastAuthor, lastText, action: reply_or_resolve|wait}], unanswered: <the reply_or_resolve ones>}, writes artifacts/pr-threads/<owner>__<repo>__<n>.json; exits 2 while any thread is unresolved or not every page was read)
+  resolve-thread <runId> <owner/repo#n> <threadId|rootCommentId> --reason "<accepted: ...>"    (resolves one review thread of a tracked PR after the reviewer accepted the change: refused when the thread is resolved or its last comment is ours; logged to logs/orchestrator.jsonl)
   sarif fetch <runId> --pr <owner/repo#n> [--workflow security-scan.yml]   (read-only gh: the b2a-sarif-* artifacts of the PR head's scan run)
   sarif map <runId> --task <id> --sarif <dir> [--phase <P>] [--base <ref> --head <ref>] [--repo <dir>]   (findings with controls, domain and SCF ids; hunks holding finding lines)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells, registered agents of unknown liveness)

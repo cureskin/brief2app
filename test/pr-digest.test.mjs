@@ -193,19 +193,19 @@ test('classifyFailure reads the failing step', () => {
   assert.deepEqual(classifyFailure({ steps: [s('Run tests', 'SUCCESS')], conclusion: 'FAILURE' }), { type: 'test', step: null });
 });
 
-test('threads: an unresolved thread needs a reply when its last comment is not ours; guide findings without a thread keep the PR-level rule', () => {
+test('threads: only a resolved thread is done; reply_or_resolve threads route, wait threads keep the PR from MERGE; guide findings keep the PR-level rule', () => {
   const e = digest(snap('threads.json'));
   assert.equal(e.verdict, 'ROUTE');
   assert.deepEqual(e.reasons, ['threads: 3 unanswered', 'bot findings: 1 open']);
-  const t = (id, line, title) => ({ kind: 'thread', id, path: 'src/retry.ts', line, title, rule: null, replyTo: `thread ${id}`, lastId: id, lastAuthor: id === 302 ? 'human-reviewer' : 'review-bot[bot]', outdated: false });
+  const t = (id, line, title) => ({ kind: 'thread', id, path: 'src/retry.ts', line, title, rule: null, replyTo: `thread ${id}`, threadId: `PRRT_${id}`, action: 'reply_or_resolve', lastId: id, lastAuthor: id === 302 ? 'human-reviewer' : 'review-bot[bot]', outdated: false });
   assert.deepEqual(e.items, [
     t(301, 11, '`retryCount` is never reset after a successful call'),
     t(302, 12, 'Please add a timeout here.'),
     t(305, 15, 'Missing timeout on fetch'),
     { kind: 'thread', id: null, path: null, line: null, title: 'Prefer const for limit', rule: 'Nit', replyTo: 'no thread, PR-level comment 705' },
   ]);
-  assert.deepEqual(e.threads, { open: 4, needsReply: 3, awaitingReviewer: 1 }, '303 ends with our reply: open but awaiting the reviewer, never blocking');
-  // 301: the run comment 704 quotes its title, but a PR-level comment never answers a thread; 304: resolved, left out;
+  assert.deepEqual(e.threads, { unresolved: 4, replyOrResolve: 3, wait: 1 }, '303 ends with our reply: wait, no item, but still unresolved');
+  // 301: the run comment 704 quotes its title, but a PR-level comment never answers a thread; 304: resolved, done;
   // "Prefer const for limit" has no inline thread, so the PR-level answer rule still applies to it.
   const guideAnswered = digest(snap('threads.json', (n) => n.comments.nodes.push({ databaseId: 706, author: { login: 'run-agent' }, body: '"Prefer const for limit" Not changed: the value is reassigned' })));
   assert.deepEqual(guideAnswered.reasons, ['threads: 3 unanswered'], 'a guide finding without a thread is answered by a PR comment');
@@ -219,8 +219,8 @@ test('threads: an unresolved thread needs a reply when its last comment is not o
   };
   // a bot follow-up after our reply reopens the thread, with the follow-up's id (cureskin/releasebook#496)
   const botFollowUp = digest(snap('threads.json', lastIs(2, { databaseId: 3032, author: { login: 'review-bot[bot]' }, body: 'The reply does not cover the retry path.' })));
-  assert.deepEqual(botFollowUp.items.find((i) => i.id === 303), { kind: 'thread', id: 303, path: 'src/retry.ts', line: 13, title: 'Rename this.', rule: null, replyTo: 'thread 303', lastId: 3032, lastAuthor: 'review-bot[bot]', outdated: false });
-  assert.deepEqual([botFollowUp.reasons[0], botFollowUp.threads], ['threads: 4 unanswered', { open: 4, needsReply: 4, awaitingReviewer: 0 }]);
+  assert.deepEqual(botFollowUp.items.find((i) => i.id === 303), { kind: 'thread', id: 303, path: 'src/retry.ts', line: 13, title: 'Rename this.', rule: null, replyTo: 'thread 303', threadId: 'PRRT_303', action: 'reply_or_resolve', lastId: 3032, lastAuthor: 'review-bot[bot]', outdated: false });
+  assert.deepEqual([botFollowUp.reasons[0], botFollowUp.threads], ['threads: 4 unanswered', { unresolved: 4, replyOrResolve: 4, wait: 0 }]);
   // a human follow-up after our reply, too; our second reply answers it again
   assert.equal(digest(snap('threads.json', lastIs(2, { databaseId: 3032, author: { login: 'human-reviewer' }, body: 'Still not renamed' }))).items.some((i) => i.id === 303), true);
   assert.equal(digest(snap('threads.json', lastIs(2, { databaseId: 3033, author: { login: 'run-agent' }, body: 'renamed in def5678' }))).items.some((i) => i.id === 303), false);
@@ -232,6 +232,7 @@ test('threads: an unresolved thread needs a reply when its last comment is not o
   assert.equal(outdated.items.find((i) => i.id === 303).line, 13);
   const outdatedDigest = buildDigest([outdated], { generatedAt: '2026-12-29T00:00:00.000Z' });
   assert.ok(digestLines(outdatedDigest).includes('thread example-org/api#7 303 src/retry.ts:13 "Rename this." reply=thread 303 last=3032 by review-bot[bot] outdated'), 'the line names the follow-up to read');
+  assert.equal(outdated.verdict, 'ROUTE', 'an outdated unresolved thread whose last comment is the reviewer\'s routes');
   assert.deepEqual(validate('pr-digest.schema.json', outdatedDigest), { valid: true, errors: [] });
   // a resolved thread with a follow-up stays out
   assert.equal(digest(snap('threads.json', lastIs(3, { databaseId: 3042, author: { login: 'human-reviewer' }, body: 'one more thing' }))).items.some((i) => i.id === 304), false);
@@ -240,9 +241,12 @@ test('threads: an unresolved thread needs a reply when its last comment is not o
   assert.equal(unknown.items.some((i) => i.id === 306), true);
   // with selfLogin, another account's plain reply does not count
   assert.equal(digest(snap('threads.json', lastIs(1, { databaseId: 3021, author: { login: 'someone-else' }, body: 'flake' }))).items.some((i) => i.id === 302), true);
-  // only awaiting-reviewer threads left: no thread item, nothing blocks
-  const awaiting = digest(snap('open-green.json', (n) => { n.reviewThreads = { nodes: [{ isResolved: false, isOutdated: false, path: 'src/a.ts', line: 1, root: { totalCount: 2, nodes: [{ databaseId: 401, author: { login: 'review-bot[bot]' }, body: 'nit' }] }, last: { nodes: [{ databaseId: 402, author: { login: 'run-agent' }, body: 'Fixed in abc1234: done' }] } }] }; }));
-  assert.deepEqual([awaiting.verdict, awaiting.threads], ['MERGE', { open: 1, needsReply: 0, awaitingReviewer: 1 }]);
+  // an approved, green PR whose only thread ends with our reply: no item, but never MERGE until the thread is resolved
+  const ourLast = (o = {}) => (n) => { n.reviewThreads = { nodes: [{ id: 'PRRT_401', isResolved: false, isOutdated: false, path: 'src/a.ts', line: 1, root: { totalCount: 2, nodes: [{ databaseId: 401, author: { login: 'review-bot[bot]' }, body: 'nit' }] }, last: { nodes: [{ databaseId: 402, author: { login: 'run-agent' }, body: 'Fixed in abc1234: done' }] }, ...o }] }; };
+  const waiting = digest(snap('open-green.json', ourLast()));
+  assert.deepEqual([waiting.verdict, waiting.reasons, waiting.items, waiting.threads], ['WAIT', ['threads: 1 unresolved, waiting for the reviewer'], [], { unresolved: 1, replyOrResolve: 0, wait: 1 }]);
+  assert.equal(digest(snap('open-green.json', ourLast({ isOutdated: true, line: null, originalLine: 1 }))).verdict, 'WAIT', 'an outdated unresolved thread blocks too');
+  assert.equal(digest(snap('open-green.json', ourLast({ isResolved: true }))).verdict, 'MERGE', 'a resolved thread is done');
 });
 
 test('changes requested on this head is a ROUTE item; on an older head it waits for re-review', () => {
@@ -316,7 +320,7 @@ test('digestLines prints one line per PR and per item, then NEXT_MERGE; the dige
     'thread example-org/api#7 302 src/retry.ts:12 "Please add a timeout here." reply=thread 302',
     'thread example-org/api#7 305 src/retry.ts:15 "Missing timeout on fetch" reply=thread 305',
     'thread example-org/api#7 - - "Prefer const for limit" rule=Nit reply=no thread, PR-level comment 705',
-    'threads example-org/api#7 open=4 needs-reply=3 awaiting-reviewer=1',
+    'threads example-org/api#7 unresolved=4 reply-or-resolve=3 wait=1',
     'RERUN example-org/api#8 1111111 infra flake: ci / test failed in Setup Node, attempt 1',
     'check example-org/api#8 5001 - "infra flake: ci / test failed in Setup Node" rule=rerun run=9001 attempt=1',
     'check example-org/api#8 5001 - "root-cause fix: ci / test failed in setup step Setup Node" rule=infra-fix run=9001',

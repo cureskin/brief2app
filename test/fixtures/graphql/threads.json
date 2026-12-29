@@ -39,6 +39,7 @@
           },
           "nodes": [
             {
+              "id": "PRRT_301",
               "isResolved": false,
               "isOutdated": false,
               "path": "src/retry.ts",
@@ -68,6 +69,7 @@
               }
             },
             {
+              "id": "PRRT_302",
               "isResolved": false,
               "isOutdated": false,
               "path": "src/retry.ts",
@@ -97,6 +99,7 @@
               }
             },
             {
+              "id": "PRRT_303",
               "isResolved": false,
               "isOutdated": false,
               "path": "src/retry.ts",
@@ -126,6 +129,7 @@
               }
             },
             {
+              "id": "PRRT_304",
               "isResolved": true,
               "isOutdated": false,
               "path": "src/retry.ts",
@@ -155,6 +159,7 @@
               }
             },
             {
+              "id": "PRRT_305",
               "isResolved": false,
               "isOutdated": false,
               "path": "src/retry.ts",
@@ -206,7 +211,7 @@
               "author": {
                 "login": "review-bot[bot]"
               },
-              "body": "<b>Code Review</b>\n<details><summary>💡 <b>Bug:</b> Missing timeout on fetch</summary>x</details>\n<details><summary>ℹ️ <b>Nit:</b> Prefer const for limit</summary>y</details>\n<details><summary>✅ <b>Bug:</b> Old finding</summary>z</details>"
+              "body": "<b>Code Review</b>\n<details><summary>\ud83d\udca1 <b>Bug:</b> Missing timeout on fetch</summary>x</details>\n<details><summary>\u2139\ufe0f <b>Nit:</b> Prefer const for limit</summary>y</details>\n<details><summary>\u2705 <b>Bug:</b> Old finding</summary>z</details>"
             }
           ]
         },

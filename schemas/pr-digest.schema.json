@@ -19,10 +19,10 @@
         "complete": { "type": "boolean", "description": "Every reporter (checks, ignored checks such as review bots, Sonar) has reported on this head." },
         "waitingFor": { "type": "array", "items": { "enum": ["checks", "sonar", "ignored checks"] } },
         "agent": { "type": ["string", "null"], "description": "Owner agent (merge-order.json agent or the tracker's developer)." },
-        "threads": { "type": "object", "description": "Unresolved review threads: open = needsReply (last comment not the run's; these are the thread items) + awaitingReviewer (last comment is the run's; never blocks).", "required": ["open", "needsReply", "awaitingReviewer"], "additionalProperties": false, "properties": {
-          "open": { "type": "integer", "minimum": 0 },
-          "needsReply": { "type": "integer", "minimum": 0 },
-          "awaitingReviewer": { "type": "integer", "minimum": 0 }
+        "threads": { "type": "object", "description": "Unresolved review threads, every one of which keeps the PR from MERGE: unresolved = replyOrResolve (last comment not the run's; these are the thread items) + wait (last comment is the run's; the reviewer answers next).", "required": ["unresolved", "replyOrResolve", "wait"], "additionalProperties": false, "properties": {
+          "unresolved": { "type": "integer", "minimum": 0 },
+          "replyOrResolve": { "type": "integer", "minimum": 0 },
+          "wait": { "type": "integer", "minimum": 0 }
         } },
         "items": { "type": "array", "items": {
           "type": "object",
@@ -39,6 +39,8 @@
             "runId": { "type": ["integer", "null"], "description": "Workflow run id of a failed check (for gh run rerun)." },
             "step": { "type": ["string", "null"], "description": "The failing step." },
             "attempt": { "type": "integer", "minimum": 1, "description": "Run attempt of an infra flake." },
+            "threadId": { "type": ["string", "null"], "description": "GraphQL node id of a review thread (for brief2app resolve-thread)." },
+            "action": { "enum": ["reply_or_resolve"], "description": "What the agent does with the thread: read its last comment, then reply in it or resolve it when the reviewer accepted." },
             "lastId": { "type": ["integer", "null"], "description": "Review-comment id of a thread's last comment (the follow-up to read before replying; the root id when it has no reply)." },
             "lastAuthor": { "type": ["string", "null"], "description": "Author of a thread's last comment." },
             "outdated": { "type": "boolean", "description": "The thread is outdated (its code changed) but still unresolved." }
