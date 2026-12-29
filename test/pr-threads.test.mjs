@@ -73,6 +73,23 @@ test('checkThreads: an unresolved thread needs a reply when its last comment is 
   assert.equal(byId[312], undefined, 'resolved with a follow-up: excluded');
 });
 
+test('GraphQL drops the [bot] suffix: a Bot author is still never ours, and x equals x[bot]', async () => {
+  const bot = (id, body) => ({ databaseId: id, author: { __typename: 'Bot', login: 'pr-agent-csk' }, body });
+  const user = (id, login, body) => ({ databaseId: id, author: { __typename: 'User', login }, body });
+  const quoting = th(bot(401, '**Bug:** Lost write'), bot(4012, 'Fixed in abc1234 covers the adoption, not the result write.'));
+  const ours = th(bot(402, 'Missing await'), user(4022, 'Run-Agent', 'awaited it in def5678'));
+  for (const selfLogin of ['run-agent', null]) {
+    const r = await checkThreads({ key: KEY, selfLogin, gh: gh1([quoting, ours]) });
+    assert.deepEqual(r.unanswered.map((u) => [u.id, u.status, u.author, u.lastAuthor]), [[401, 'needs_reply', BOT, BOT]], `selfLogin ${selfLogin}: a Bot quoting Fixed in needs a reply`);
+    assert.deepEqual(r.awaitingReviewer.map((u) => u.id), [402], 'logins compare case-insensitively');
+  }
+  // a run that posts as a GitHub App: selfLogin with or without [bot] matches the Bot author
+  const app = th(user(403, 'ana', 'Why?'), { databaseId: 4032, author: { __typename: 'Bot', login: 'run-app' }, body: 'because' });
+  for (const selfLogin of ['run-app', 'run-app[bot]']) {
+    assert.deepEqual((await checkThreads({ key: KEY, selfLogin, gh: gh1([app]) })).awaitingReviewer.map((u) => [u.id, u.lastAuthor]), [[403, 'run-app[bot]']], selfLogin);
+  }
+});
+
 test('threadStatus and isOurs: who counts as us', () => {
   const t = (author, last) => ({ id: 1, author, body: 'x', last });
   // without selfLogin: a reply by someone other than the root author, never a [bot]
