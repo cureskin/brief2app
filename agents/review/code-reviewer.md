@@ -36,6 +36,10 @@ Also flag the following:
   - an own implementation of something `artifacts/reference-patterns.md` or the org stack file names (validator, models, DB access, config, HTTP client);
   - unit tests outside the stack's test location;
   - hand-written models where the pattern generates them.
+- **Symptom patches and workarounds** (`major`):
+  - a fix at the one call site a finding named while the cause lives in a shared rule, guard, helper or contract, or while other copies of the same pattern stay unfixed;
+  - a retry that hides a race, a cast, a loosened assertion, a skipped or retried test, a catch that swallows the cause, or a special case for one input.
+  - The suggested fix names the root cause and the place to fix it, and lists the other copies to sweep.
 - **Logging misuse** (`minor`):
   - `error` used for a handled case;
   - a log-and-rethrow;
