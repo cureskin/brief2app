@@ -162,7 +162,20 @@ test('onboarding: missing repos, approver list, approve with changes, reject, re
   const miss = b2a('onboard', 'init', '--project', 'shop', '--repos', 'api,web,mobile');
   assert.deepEqual([miss.json.missing, miss.json.next], [['mobile'], 'repos']);
   assert.match(b2a('onboard', 'step', 'shop', 'repos', 'done').stderr, /missing mobile/);
-  assert.match(b2a('onboard', 'init', '--project', 'shop', '--repos', 'api').stderr, /already being onboarded/);
+  // The same init command resumes (no state rewritten); a different repo list is refused.
+  b2a('onboard', 'step', 'shop', 'repos', 'running');
+  const resumed = b2a('onboard', 'init', '--project', 'shop');
+  assert.equal(resumed.code, 0, resumed.stderr);
+  assert.deepEqual([resumed.json.resumed, resumed.json.repos, resumed.json.missing, resumed.json.interrupted, resumed.json.next], [true, ['api', 'web', 'mobile'], ['mobile'], ['repos'], 'repos']);
+  assert.equal(b2a('onboard', 'init', '--project', 'shop', '--repos', 'web,mobile,api').json.resumed, true);
+  assert.match(b2a('onboard', 'init', '--project', 'shop', '--repos', 'api').stderr, /already being onboarded with repos api, web, mobile/);
+  // Preflight reads only: the engines (off here) and the companion plugins; it reports the onboarding in progress.
+  const pre = b2a('onboard', 'preflight', '--project', 'shop');
+  assert.equal(pre.code, 0, pre.stderr);
+  assert.deepEqual(pre.json.engines.map((e) => [e.id, e.status]), [['codebase-memory-mcp', 'off'], ['codegraph', 'off']]);
+  assert.deepEqual(pre.json.companions.map((c) => c.name), ['ponytail', 'superpowers']);
+  assert.equal(pre.json.onboarding.next, 'repos');
+  assert.equal(b2a('onboard', 'preflight').code, 0);
   assert.match(b2a('onboard', 'gate', 'shop').json.errors[0], /missing repos: mobile/);
   mkRepo(root, 'mobile', { 'a.txt': 'a' });
   assert.deepEqual(b2a('onboard', 'init', '--project', 'shop', '--recheck').json.missing, []);

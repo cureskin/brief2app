@@ -28,7 +28,7 @@ import * as agentHealth from '../lib/agent-health.mjs';
 import { isUiFile } from '../lib/ui-files.mjs';
 import * as compliance from '../lib/compliance.mjs';
 import * as sarif from '../lib/sarif-map.mjs';
-import { companionWarnings } from '../lib/companions.mjs';
+import { companionWarnings, companionStatus } from '../lib/companions.mjs';
 import * as pp from '../lib/project-profile.mjs';
 import * as impact from '../lib/impact.mjs';
 import { repoFacts } from '../lib/repo-facts.mjs';
@@ -922,7 +922,7 @@ function conventionOut(dir, [, repo, file], values) {
 }
 
 commands.onboard = async ([action, ...rest]) => {
-  const usage = 'onboard init --project <name> --repos a,b [--profile-dir <dir>] [--org-config <ref>] [--restart|--refresh|--recheck] | onboard status|next|compliance|agents|gate|stale <project> | onboard check <project> [--step <step>] | '
+  const usage = 'onboard preflight [--project <name>] [--org-config <ref>] | onboard init --project <name> --repos a,b [--profile-dir <dir>] [--org-config <ref>] [--restart|--refresh|--recheck] | onboard status|next|compliance|agents|gate|stale <project> | onboard check <project> [--step <step>] | '
     + 'onboard snapshot <project> [<repo>...] [--fetch|--remove] | onboard facts <project> [<repo>...] | onboard facts --dir <repo folder> | onboard system-index <project> | '
     + 'onboard step <project> <step> <status> | onboard record-repo <project> <repo> | onboard smoke <project> <repo> --status passed|failed | onboard approve <project> [--decision ...] [--steps a,b] | onboard convention <project> <repo> <file> [--new]';
   const root = projectRoot();
@@ -935,9 +935,47 @@ commands.onboard = async ([action, ...rest]) => {
   } });
   const split = (s) => (s || '').split(',').map((x) => x.trim()).filter(Boolean);
 
+  if (action === 'preflight') {
+    // Before onboarding starts: what it needs (the pinned engines) and what the org recommends (companion plugins),
+    // so the human can install them first. Reads only; nothing is installed or written. A plugin cannot install
+    // another plugin, so missing companions come with the commands the human runs, then a new session.
+    const project = values.project ? pp.assertProjectName(values.project) : null;
+    const exists = project ? fs.existsSync(pp.onboardingStatePath(root, project)) : false;
+    const saved = exists ? pp.loadOnboarding(root, project).configSources ?? {} : {};
+    const effective = await resolveConfig({ projectRoot: root, flag: values['org-config'] ?? saved.orgConfig, userConfigPath: values['user-org-config'] ?? saved.userOrgConfig });
+    const config = effective.config;
+    const enginesDir = engines.engineDataDir(runtime().dataDir());
+    const pins = engineInstall.enginePins();
+    const keyOf = Object.fromEntries(Object.entries(engines.ENGINE_KEYS).flatMap(([k, ids]) => ids.map((id) => [id, k])));
+    const engineList = Object.values(pins).map((pin) => {
+      const setting = engines.settingOf(config, keyOf[pin.id]);
+      return { id: pin.id, version: pin.version, status: setting === 'off' ? 'off' : engineInstall.installed(enginesDir, pin) ? 'present' : 'will-install' };
+    });
+    const companions = companionStatus(config, runtime());
+    const state = exists ? pp.loadOnboarding(root, project) : null;
+    out({ ...(project ? { project } : {}), engines: engineList, companions: companions.plugins, missingCompanions: companions.missing,
+      ...(state ? { onboarding: { status: state.status, next: pp.nextStep(state) } } : {}),
+      note: companions.missing.length
+        ? 'ask the human to install the missing companion plugins (or continue without them); after installing, start a new session and run the same onboard command: it resumes'
+        : 'nothing to install first' });
+    return;
+  }
+
   if (action === 'init') {
     const project = pp.assertProjectName(values.project);
     const exists = fs.existsSync(pp.onboardingStatePath(root, project));
+    if (exists && !values.restart && !values.refresh && !values.recheck) {
+      // The same init command resumes: no state is rewritten. A different repo list needs --restart.
+      const state = pp.loadOnboarding(root, project);
+      const repos = split(values.repos);
+      const same = !repos.length || (repos.length === state.repos.length && repos.every((r) => state.repos.includes(r)));
+      if (!same) throw new Error(`project ${project} is already being onboarded with repos ${state.repos.join(', ')}: resume with the same repos (or none), refresh with "onboard init --refresh", or start over with --restart`);
+      const engineSetup = await ensureEnginesFor(onboardEffective(root, project)?.config ?? null, `resuming onboarding ${project} (onboard init)`);
+      const interrupted = pp.ONBOARD_STEPS.filter((s) => state.steps[s]?.status === 'running');
+      out({ project, resumed: true, status: state.status, profileDir: state.profileDir, repos: state.repos, missing: state.missing,
+        ...(interrupted.length ? { interrupted } : {}), warnings: engineSetup.warnings, engineInstall: engineSetup.engines, next: pp.nextStep(state) });
+      return;
+    }
     // --recheck and --refresh continue with the org config sources onboarding started with, unless replaced:
     // re-resolving without them could drop the approver list and the compliance frameworks.
     const saved = (values.recheck || values.refresh) && exists ? pp.loadOnboarding(root, project).configSources ?? {} : {};
@@ -2053,7 +2091,8 @@ commands.help = async () => {
   process.stdout.write(`brief2app ${pluginVersion()}
 Usage: node bin/brief2app.mjs <command> [...]
   init-run --brief <file> [--org-config <ref>] [--headless] [--project <name> [--profile-dir <dir>] [--fetch]]   (--project: existing-project mode; needs an approved, current profile)
-  onboard init --project <name> --repos a,b [--profile-dir <dir>] [--restart|--refresh [--fetch]|--recheck]   (onboard an existing project)
+  onboard preflight [--project <name>]   (before onboarding: engines and companion plugins to install first)
+  onboard init --project <name> --repos a,b [--profile-dir <dir>] [--restart|--refresh [--fetch]|--recheck]   (onboard an existing project; the same command resumes)
   onboard status|next|compliance|agents|gate|stale <project>   onboard check <project> [--step <step>]   onboard step <project> <step> <status>   onboard record-repo|smoke <project> <repo>
   onboard snapshot <project> [<repo>...] [--fetch|--remove]   onboard facts <project> [<repo>...] | --dir <repo folder>   onboard system-index <project>   (script-first onboarding: pinned snapshots, repo facts, dependency index)
   onboard approve <project> [--decision approve|approve_with_changes|reject] [--steps read-repos,system-map] [--comment ...]   onboard convention <project> <repo> <file> [--new]

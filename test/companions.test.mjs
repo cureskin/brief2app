@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as claude from '../lib/runtime/claude.mjs';
 import * as neutral from '../lib/runtime/neutral.mjs';
-import { companionWarnings, matcherProblem, DEVELOPER_MATCHER, SUPERPOWERS_SKILLS } from '../lib/companions.mjs';
+import { companionWarnings, companionStatus, COMPANION_INSTALL, matcherProblem, DEVELOPER_MATCHER, SUPERPOWERS_SKILLS } from '../lib/companions.mjs';
 import { resolveConfig, validateLayer } from '../lib/resolve-config.mjs';
 import { tmpProject, cli, FIX, ROOT, write } from './helpers.mjs';
 
@@ -78,4 +78,21 @@ test('the developer base profile names only the three superpowers skills and for
   const text = fs.readFileSync(path.join(ROOT, 'agents', 'delivery', 'developer.md'), 'utf8');
   for (const s of SUPERPOWERS_SKILLS) assert.ok(text.includes(`superpowers:${s}`), s);
   for (const s of ['brainstorming', 'writing-plans', 'executing-plans', 'subagent-driven-development', '/ponytail-task-to-pr', '/ponytail-review', '/ponytail-audit']) assert.ok(text.includes(s), s);
+});
+
+test('companionStatus: the onboarding preflight lists missing recommended plugins with their install commands', () => {
+  const rt = (caps) => ({ id: 'claude-code', capabilities: new Set(caps) });
+  const none = companionStatus({}, rt([]), {});
+  assert.deepEqual(none.missing, ['ponytail', 'superpowers']);
+  assert.deepEqual(none.plugins.map((p) => [p.name, p.mode, p.installed]), [['ponytail', 'recommend', false], ['superpowers', 'recommend', false]]);
+  assert.deepEqual(none.plugins[0].install, [...COMPANION_INSTALL.ponytail]);
+  const off = companionStatus({ companions: { ponytail: 'off' } }, rt(['superpowers']), {});
+  assert.deepEqual(off.missing, []);
+  const both = companionStatus({}, rt(['ponytail', 'superpowers']), {});
+  assert.deepEqual(both.missing, []);
+  assert.match(both.plugins[0].matcher.problem, /not set/);
+  assert.equal(both.plugins[0].matcher.set, DEVELOPER_MATCHER);
+  assert.equal(companionStatus({}, rt(['ponytail']), { PONYTAIL_SUBAGENT_MATCHER: DEVELOPER_MATCHER }).plugins[0].matcher, undefined);
+  const neutralRt = companionStatus({}, { id: 'neutral', capabilities: new Set() }, {});
+  assert.deepEqual([neutralRt.missing, neutralRt.plugins[0].installed], [[], null]);
 });
