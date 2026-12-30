@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.35.0...brief2app--v0.36.0) (2026-12-30)
+
+
+### Features
+
+* **onboard:** preflight for engines and companion plugins; the same init command resumes ([#121](https://github.com/flashsprintsolutions/brief2app/issues/121)) ([73f8b11](https://github.com/flashsprintsolutions/brief2app/commit/73f8b11c73bd4152b9a69470a1fb72685529a003))
+
 ## [0.35.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.34.0...brief2app--v0.35.0) (2026-12-29)
 
 
