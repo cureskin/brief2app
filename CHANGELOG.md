@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.38.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.37.0...brief2app--v0.38.0) (2026-12-31)
+
+
+### Features
+
+* **agents:** migration developer profile and lessons developer agents keep from reviews ([#128](https://github.com/flashsprintsolutions/brief2app/issues/128)) ([b122644](https://github.com/flashsprintsolutions/brief2app/commit/b12264468be131a664bc9a4d71086ee6018e5884))
+* one project folder for Claude Code and opencode, with versioned setup migrations ([#129](https://github.com/flashsprintsolutions/brief2app/issues/129)) ([42380c7](https://github.com/flashsprintsolutions/brief2app/commit/42380c774e6490ae191baf5d437115838f01a2c4))
+* update generated profiles that record no plugin version, with migration 002 ([#131](https://github.com/flashsprintsolutions/brief2app/issues/131)) ([8b50b6f](https://github.com/flashsprintsolutions/brief2app/commit/8b50b6f0e3b8b955c3c2f0909be99a8a1858882d))
+
+
+### Bug Fixes
+
+* reply in review threads on plugin PRs, readable bot thread titles, fetch in the worktree ([#132](https://github.com/flashsprintsolutions/brief2app/issues/132)) ([9746f7c](https://github.com/flashsprintsolutions/brief2app/commit/9746f7c0389b034ff120e9d97f23c1da016e1ae6))
+
 ## [0.37.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.36.0...brief2app--v0.37.0) (2026-12-31)
 
 
