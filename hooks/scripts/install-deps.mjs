@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SessionStart: installed plugins do not ship node_modules. Install pinned runtime
 // dependencies into ${CLAUDE_PLUGIN_DATA} when package-lock.json changes, then bring the project's generated agents
-// up to date with the plugin (lib/agent-sync.mjs, ADR-033; after the install, since it needs the dependencies).
+// up to date with the plugin (lib/agent-sync.mjs, ADR-034; after the install, since it needs the dependencies).
 import { fileURLToPath } from 'node:url';
 import { ensureDeps } from '../../lib/deps-install.mjs';
 import { projectRootOf, readInput } from './_hook.mjs';

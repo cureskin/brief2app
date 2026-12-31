@@ -1,6 +1,6 @@
 # Keeping generated agents and skills current after a plugin update
 
-A run writes agent profiles into your project, and `brief2app opencode install` writes agents, skills and commands into `.opencode/`. They are built from the plugin (the base profiles, the generators, the skill texts), the org config and the run's data. When the plugin updates, they go stale: a new rule in the base `developer` profile never reached `releasebook-developer`, and an installed skill kept pointing at the old plugin folder. brief2app now records what each generated file came from, tells you when a source changed, and regenerates it (ADR-033). Nothing here calls a model or the network.
+A run writes agent profiles into your project, and `brief2app opencode install` writes agents, skills and commands into `.opencode/`. They are built from the plugin (the base profiles, the generators, the skill texts), the org config and the run's data. When the plugin updates, they go stale: a new rule in the base `developer` profile never reached `releasebook-developer`, and an installed skill kept pointing at the old plugin folder. brief2app now records what each generated file came from, tells you when a source changed, and regenerates it (ADR-034). Nothing here calls a model or the network.
 
 ## What is generated, and from what
 

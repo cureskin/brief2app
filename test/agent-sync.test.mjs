@@ -1,4 +1,4 @@
-// Detect and refresh generated agents after a plugin update (ADR-033): the provenance record, status (up to date, stale
+// Detect and refresh generated agents after a plugin update (ADR-034): the provenance record, status (up to date, stale
 // with the source that changed, hand-edited, orphaned, unchecked), refresh (idempotent, `.new` beside a hand-edited
 // file, never a file it did not generate, nothing under a running agent), under Claude Code and opencode, the session
 // start and the PR digest warning. "An old plugin" is a file generated from an older base profile and stamped with an

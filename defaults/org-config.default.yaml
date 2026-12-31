@@ -19,7 +19,7 @@ licensing:
 accessibility: { standard: "WCAG 2.2 AA" }
 observability: { tracing: opentelemetry, metrics: opentelemetry, logs: structured-json, logger: { node: logger4node } }
 agents:
-  autoRefresh: true   # regenerate generated agents, skills and commands a plugin update left stale and nobody edited, at session start (ADR-033); false only reports them
+  autoRefresh: true   # regenerate generated agents, skills and commands a plugin update left stale and nobody edited, at session start (ADR-034); false only reports them
   models: {}   # per role; wins over tiers
   tiers: { planning: opus, build: sonnet, review: opus, status: haiku }   # model per x-brief2app.modelTier (ADR-026); reviewers stay on opus (human decision); set status: sonnet if Haiku misses findings
 discovery: {}

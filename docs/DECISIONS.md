@@ -198,8 +198,8 @@ Human decision 2026-12-31: "can we update plugin so it can be used both opencode
 - **Boundary.** `test/core-neutral.test.mjs` also forbids `OPENCODE` env names and `.opencode` paths outside `lib/runtime/opencode*.mjs`.
 - **No new dependency.**
 
-### ADR-033: Generated agents and skills record their provenance, and refresh after a plugin update
-Human decision 2026-12-31: "also the plugin add the ability to update the agents after plugin if there are plugin changes which impact them". Guide: [AGENT-REFRESH.md](AGENT-REFRESH.md). (If the proof-artifacts PR also took ADR-033, one of the two is renumbered at merge.)
+### ADR-034: Generated agents and skills record their provenance, and refresh after a plugin update
+Human decision 2026-12-31: "also the plugin add the ability to update the agents after plugin if there are plugin changes which impact them". Guide: [AGENT-REFRESH.md](AGENT-REFRESH.md).
 - **Problem.** `<repo>-developer`, `compliance-<domain>` and the opencode install's agents, skills and commands are generated from the plugin, the org config and a run. Nothing noticed that a base profile, a generator or a skill had changed since.
 - **Provenance in a YAML comment.** One `# brief2app-provenance: {json}` line in the frontmatter: kind, role, `ref` (what is needed to render it again), the plugin version, hashes of the base profile, the generator code and its inputs, and the hash of the content. Options considered: (a) an `x-brief2app` key (opencode logs a warning per unknown key); (b) a sidecar manifest per folder (breaks when a file is copied or moved, and a second file to keep); (c) a comment. (c) is tolerated by both runtimes, travels with the file and is read with hashes only. The opencode install keeps its facts in its manifest, which already tracks every file it writes (additive keys `inputs` and `provenance`).
 - **Detection, cheap and exact.** `agents status` compares the recorded hashes with the current ones; only when one differs does it render the file again, so a refactor of a generator that leaves the output alone is not reported as stale. Statuses: up-to-date, stale (with the source), hand-edited, orphaned, unchecked.

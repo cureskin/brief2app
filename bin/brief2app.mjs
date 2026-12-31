@@ -1494,7 +1494,7 @@ commands['agents-health'] = async ([runId, ...rest]) => {
 const AGENTS_USAGE = 'agents start <runId> <taskId> --agent-id <id> --role <role> [--lane <l>] [--phase <p>] [--worktree <dir>] | agents stop <runId> --agent-id <id> | agents list <runId>'
   + ' | agents status [<runId>] [--global] | agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global] | agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--force]';
 
-/** `agents status|refresh|write-developer`: generated agents and skills against the plugin and the run (ADR-033). */
+/** `agents status|refresh|write-developer`: generated agents and skills against the plugin and the run (ADR-034). */
 async function agentsSync(action, positionals, values) {
   const root = projectRoot();
   const run = positionals[0] ?? null;
@@ -2195,7 +2195,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   sarif map <runId> --task <id> --sarif <dir> [--phase <P>] [--base <ref> --head <ref>] [--repo <dir>]   (findings with controls, domain and SCF ids; hunks holding finding lines)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells, registered agents of unknown liveness)
   agents start <runId> <taskId> --agent-id <id> --role <r> [--lane --phase --worktree] | agents stop <runId> --agent-id <id> | agents list <runId>   (registry of running agents, agents-running.json)
-  agents status [<runId>] [--global]   agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global]   (generated agents, skills and commands against the plugin: up-to-date, stale, hand-edited, orphaned; refresh regenerates the stale ones, a .new beside a hand-edited one; ADR-033)
+  agents status [<runId>] [--global]   agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global]   (generated agents, skills and commands against the plugin: up-to-date, stale, hand-edited, orphaned; refresh regenerates the stale ones, a .new beside a hand-edited one; ADR-034)
   agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--force]   (the <repo>-developer of the continuous flow, with its provenance)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
