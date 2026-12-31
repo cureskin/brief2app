@@ -69,7 +69,7 @@ test('toPermissions: a bare Bash covers its patterns, a list form works, duplica
 });
 
 test('exportProfile: every plugin profile becomes a valid opencode agent that checkProfile accepts, with its x-brief2app block', () => {
-  assert.equal(BUILT_IN.length, 26);
+  assert.equal(BUILT_IN.length, 27);
   for (const file of BUILT_IN) {
     const text = fs.readFileSync(file, 'utf8');
     const exported = op.exportProfile(text);

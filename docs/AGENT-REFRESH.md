@@ -9,6 +9,7 @@ A run writes agent profiles into your project, and `brief2app opencode install` 
 | `onboard-developer` | `<repo>-developer` written by `brief2app onboard agents` | the base `developer` profile, `lib/project-profile.mjs`, the repo map, the rules files, the onboarding's org config |
 | `compliance-agent` | `compliance-<domain>` written by `brief2app compliance agents <run>` | the base `compliance-reviewer`, `lib/compliance.mjs` and `defaults/compliance`, the run's `compliance-scope.json`, `compliance-plan.json`, `compliance-profile.json` and effective config |
 | `lane-developer` | `<repo>-developer` of the continuous flow, written by `brief2app agents write-developer` | the base `developer` profile, `lib/agent-lane.mjs`, the run's effective config, and the "Your repo" section, which is yours |
+| `lane-migration-developer` | `<repo>-migration-developer`, written by `brief2app agents write-developer --kind migration` | the base `migration-developer` profile, `lib/agent-lane.mjs`, the run's effective config, and the "Your repo" section, which is yours |
 | install files (opencode) | `.opencode/agents`, `skills`, `commands`, `plugins/brief2app.js` | the plugin's profiles and skills, the notes template, the plugin and data folders, the install options |
 
 Files in a runtime's folder that brief2app did not generate (no provenance, no generated-by marker) are never listed or touched.
@@ -62,6 +63,10 @@ agents:
 ```
 
 The session start reads the config from the active run or from local files and caches, never the network. `watch-prs` and `pr-digest` run `agents status` and add a `WARN agents: ...` line (and a `warnings` entry in `pr-digest.json`) when something is stale, so a long run learns about it without a restart; refresh then runs when you call it, and defers the running roles.
+
+## Lessons are not part of a profile
+
+What developer agents learn from reviews lives in `.brief2app/lessons/<role>.json` (ADR-035, [LESSONS.md](LESSONS.md)), read by the agent at its start with `brief2app lessons show <role>`. No generated profile contains it, so a lesson never makes a profile stale or hand-edited, and `agents refresh` can neither drop nor change one.
 
 ## Limits
 

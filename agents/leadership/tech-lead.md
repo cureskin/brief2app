@@ -29,7 +29,8 @@ Write `artifacts/plan.json`:
 
 - `phases[0]` (P1) is the MVP: it must include every `must` requirement and no `could`/`wont` items. Later phases add `should` then `could`.
 - Each phase: `goal`, `scope` (requirement ids), `deliverables`, testable `exitCriteria`, `risks`, `previewEnv`.
-- Tasks: `ownerRole` is a brief2app role (`developer`, `designer-ux`, `devops-release`, `observability`, or a custom role that exists), `filesOwned` are globs, `dependsOn` only references tasks in the same phase, `estimateTokens` is realistic (a typical developer task is 80k-250k tokens).
+- Tasks: `ownerRole` is a brief2app role (`developer`, `migration-developer`, `designer-ux`, `devops-release`, `observability`, or a custom role that exists), `filesOwned` are globs, `dependsOn` only references tasks in the same phase, `estimateTokens` is realistic (a typical developer task is 80k-250k tokens).
+- **Migration tasks:** a structural change that keeps behaviour the same (moving code from an old structure to a new one, making structure consistent across folders or repos, a rename, splitting or merging modules) is its own task with `migration` in its title and `ownerRole` `migration-developer` (or `<repo>-migration-developer` when the lane has one), never folded into a feature task. Its `filesOwned` lists the old and the new paths, its acceptance names the old pattern whose zero leftovers prove it done, and it depends on nothing that is still changing those paths.
 
 **Continuous delivery flow** (`cicd.deliveryFlow: continuous` in the effective config):
 - P1 is the **walking skeleton**: per repo, the minimum that builds, deploys through every environment to production and reports healthy (API health endpoints, UI shell on mock data, client package released, deploy playbooks and webhooks). No feature work in P1.
