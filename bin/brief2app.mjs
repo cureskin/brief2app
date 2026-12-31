@@ -1636,13 +1636,25 @@ commands['pr-threads'] = async ([runId, key, ...rest]) => {
   if (r.open || !r.complete) process.exitCode = prThreads.EXIT_UNANSWERED;
 };
 
+/** Lowercase owner/repo of the improvement target and fork: improve.json, else the selfImprove target of the run's config. */
+function improveReposOf(dir) {
+  const repos = new Set();
+  const imp = readJsonIfExists(path.join(dir, 'improve.json')) || {};
+  for (const r of [imp.target, imp.fork]) if (r) repos.add(String(r).toLowerCase());
+  const si = effectiveOf(dir)?.config?.selfImprove;
+  if (si && (si.mode ?? 'on') === 'on') {
+    try { const r = resolveTarget({ orgTarget: si.target }).repo; if (r) repos.add(r.toLowerCase()); } catch { /* no target resolved */ }
+  }
+  return repos;
+}
+
 commands['resolve-thread'] = async ([runId, key, target, ...rest]) => {
   const usage = 'resolve-thread <runId> <owner/repo#n> <threadId|rootCommentId> --reason "<accepted: ...>"';
   if (!key || !target || target.startsWith('-') || !prThreads.parsePrKey(key)) throw new UsageError(usage);
   const { values } = parseArgs({ args: rest, options: { reason: { type: 'string' } } });
   if (!values.reason?.trim()) throw new UsageError(usage);
   const { dir } = runCtx(runId);
-  out(await prThreads.resolveThread({ runDir: dir, key, target, reason: values.reason, selfLogin: runSelfLogin(dir) }));
+  out(await prThreads.resolveThread({ runDir: dir, key, target, reason: values.reason, selfLogin: runSelfLogin(dir), improveRepos: improveReposOf(dir) }));
 };
 
 // ---- proof of a change (ADR-033, docs/PROOF.md): a verification-report pull request artifact for the PR head
@@ -2276,7 +2288,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   pr-digest <runId> [--json]           (one read-only poll of the open PRs (merged/closed tracker entries listed without a gh call): a verdict line per tracked PR, its items, NEXT_MERGE; writes artifacts/pr-digest.json)
   proof template --type ui,api,ci | proof install | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,ci [--attach <file>]... [--repo <worktree>]   (a verification-report pull request artifact for the PR head: validated for the change type, scrubbed, published with gh pr-artifact, recorded in proof-records.json)   proof check <runId> [<owner/repo#n>] [--head <sha>]   (read-only: is there a report for the head? exit 4 missing or stale, 5 unavailable or unreadable)
   pr-threads <runId> <owner/repo#n>    (read-only GraphQL: every review thread of the PR, all pages; a thread is done only when resolved; prints {pr, checkedAt, complete, open, resolved, replyOrResolve, wait, unresolved: [{id, threadId, path, line, author, title, outdated, lastId, lastAuthor, lastText, action: reply_or_resolve|wait}], unanswered: <the reply_or_resolve ones>}, writes artifacts/pr-threads/<owner>__<repo>__<n>.json; exits 2 while any thread is unresolved or not every page was read)
-  resolve-thread <runId> <owner/repo#n> <threadId|rootCommentId> --reason "<accepted: ...>"    (resolves one review thread of a tracked PR after the reviewer accepted the change: refused when the thread is resolved or its last comment is ours; logged to logs/orchestrator.jsonl)
+  resolve-thread <runId> <owner/repo#n> <threadId|rootCommentId> --reason "<accepted: ...>"    (resolves one review thread of a tracked PR, or of an improve/* PR on the improvement target, after the reviewer accepted the change: refused when the thread is resolved or its last comment is ours; logged to logs/orchestrator.jsonl)
   sarif fetch <runId> --pr <owner/repo#n> [--workflow security-scan.yml]   (read-only gh: the b2a-sarif-* artifacts of the PR head's scan run)
   sarif map <runId> --task <id> --sarif <dir> [--phase <P>] [--base <ref> --head <ref>] [--repo <dir>]   (findings with controls, domain and SCF ids; hunks holding finding lines)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells, registered agents of unknown liveness)

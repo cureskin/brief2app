@@ -208,6 +208,27 @@ test('checkCommand: gh pr comment / edit on the improvement target only for impr
   assert.match(checkCommand('gh pr edit 65 --repo other/brief2app --title x', ctx), /not allowed/);
 });
 
+test('checkCommand: review replies on the improvement target only for improve/* PRs; nothing else there', () => {
+  const heads = { 65: 'improve/20261207-one-pr-per-feature', 7: 'feature/someone-else' };
+  const exec = (cmd, args) => { if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return heads[args[2]] ?? ''; throw new Error('unexpected'); };
+  const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(), improveTarget: 'up/brief2app', exec };
+  assert.equal(checkCommand('gh api repos/up/brief2app/pulls/65/comments/4789/replies -f body="Fixed in abc1234: done"', ctx), null);
+  assert.equal(checkCommand('gh api -X POST repos/Up/Brief2App/pulls/65/comments/4789/replies -f body=ok', ctx), null);
+  assert.equal(checkCommand('gh api repos/fork/brief2app/pulls/65/comments/4789/replies -f body=ok', { ...ctx, improveRepos: new Set(['fork/brief2app']) }), null);
+  // a PR that is not an improve/* PR, an unknown PR and a failing lookup stay denied
+  assert.match(checkCommand('gh api repos/up/brief2app/pulls/7/comments/1/replies -f body=x', ctx), /workspace repos only; on the improvement target only review replies on improve\/\* PRs/);
+  assert.match(checkCommand('gh api repos/up/brief2app/pulls/99/comments/1/replies -f body=x', ctx), /workspace repos only/);
+  assert.match(checkCommand('gh api repos/up/brief2app/pulls/65/comments/1/replies -f body=x', { ...ctx, exec: () => { throw new Error('gh failed'); } }), /workspace repos only/);
+  // an issue comment on the target, and a reply on any other non-workspace repo, stay denied
+  assert.match(checkCommand('gh api repos/up/brief2app/issues/65/comments -f body=x', ctx), /workspace repos only/);
+  assert.match(checkCommand('gh api repos/evil/brief2app/pulls/65/comments/1/replies -f body=x', ctx), /workspace repos only/);
+  // without a resolved improvement target nothing changes
+  assert.match(checkCommand('gh api repos/up/brief2app/pulls/65/comments/1/replies -f body=x', { ...ctx, improveTarget: '' }), /workspace repos only/);
+  // the reply shape rules still apply on the target
+  assert.match(checkCommand('gh api repos/up/brief2app/pulls/65/comments/1/replies -F body=@x', ctx), /review reply: use exactly/);
+  assert.match(checkCommand('gh api repos/up/brief2app/pulls/65/comments/1/replies -f body=x -f event=y', ctx), /got 2 fields/);
+});
+
 test('checkCommand: improve/* pushes go to the selfImprove target or a GitHub fork of it, before improve.json exists', () => {
   const urls = { origin: 'git@github.com:cureskin/brief2app.git', up: 'https://github.com/up/brief2app.git', other: 'git@github.com:evil/brief2app.git' };
   const parents = { 'cureskin/brief2app': 'up/brief2app', 'evil/brief2app': 'someone/else' };

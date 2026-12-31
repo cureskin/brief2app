@@ -284,6 +284,12 @@ test('answer matching: verbatim title or every code token, with an answer word',
   assert.equal(findingTitle('<b>Nit:</b> rename'), 'rename');
   assert.equal(findingTitle('retryCount: never reset'), 'retryCount: never reset', 'no bold label: kept');
   assert.equal(findingTitle(undefined), '');
+  const codeRabbit = '<!-- coderabbit-ai-generated:v1 -->\n_⚠️ Potential issue_ | _🟠 Major_\n\n**Missing timeout on fetch.**\n\n<details>\n<summary>🧩 Analysis chain</summary>\n\nlong text\n</details>';
+  assert.equal(findingTitle(codeRabbit), '**Missing timeout on fetch.**');
+  assert.equal(findingTitle('<!-- a\nmulti-line marker -->\n\n## Heading here\nmore'), 'Heading here');
+  assert.equal(findingTitle('<details>\n<summary>Prompt for AI agents</summary>\n\nIn src/a.ts fix it\n</details>'), 'Prompt for AI agents');
+  assert.equal(findingTitle('<!-- marker only -->'), '');
+  assert.equal(findingTitle('---\n> - **Bug:** quoted label'), 'quoted label');
   assert.deepEqual(summaryFindings('<summary>✅ <b>Bug:</b> done</summary><summary>⚠️ <b>Bug:</b> open one · <a>#1</a></summary>'), [{ kind: 'Bug', title: 'open one' }]);
 });
 
