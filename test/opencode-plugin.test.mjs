@@ -261,7 +261,7 @@ test('definition.setup: pins the runtime, makes the dependencies resolvable, reg
   const ensured = [];
   const synced = [];
   const def = op.definition({ root: '/plugin', loadGuardsImpl: async () => ({ ...(await guardsPromise), budget: () => ({ stdout: '' }), artifact: () => ({ stdout: '' }) }), ensure: (a) => ensured.push(a), syncAgents: async (dir) => { synced.push(dir); return []; } });
-  assert.equal(def.id, 'brief2app');
+  assert.equal(def.id, 'brief2app.install');
   const cleanup = await def.setup(ctx);
   await gate;
   assert.equal(process.env.B2A_RUNTIME, 'opencode');

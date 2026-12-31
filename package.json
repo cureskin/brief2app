@@ -1,6 +1,6 @@
 {
   "name": "brief2app",
-  "version": "0.0.0-private",
+  "version": "0.38.0",
   "private": true,
   "description": "Claude Code and opencode plugin: brief -> researched requirements -> approved phased plan -> built, reviewed, released app.",
   "type": "module",
@@ -10,6 +10,11 @@
   },
   "bin": {
     "brief2app": "bin/brief2app.mjs"
+  },
+  "exports": {
+    ".": "./opencode/server.js",
+    "./server": "./opencode/server.js",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "test": "node --test --experimental-test-coverage --test-coverage-include='lib/**' --test-coverage-include='hooks/scripts/**' --test-coverage-lines=90 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info 'test/**/*.test.mjs'",

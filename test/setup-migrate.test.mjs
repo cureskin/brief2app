@@ -45,7 +45,7 @@ function installCopy(root, profileFile, name) {
 
 test('the shipped migrations are named NNN-<name>.mjs with matching ids and a check, plan and apply', async () => {
   const all = await setup.loadMigrations();
-  assert.deepEqual(all.map((m) => [m.id, m.name]), [[1, 'shared-agent-layout'], [2, 'adopt-legacy-profiles']]);
+  assert.deepEqual(all.map((m) => [m.id, m.name]), [[1, 'shared-agent-layout'], [2, 'adopt-legacy-profiles'], [3, 'opencode-package-plugin']]);
   const dir = tmpProject({ after() {} });
   write(path.join(dir, 'bad-name.mjs'), 'export default {};');
   await assert.rejects(setup.loadMigrations(dir), /named NNN-<name>\.mjs/);
@@ -59,22 +59,22 @@ test('the shipped migrations are named NNN-<name>.mjs with matching ids and a ch
 test('a fresh project: nothing to migrate, no .brief2app folder from a session start, the version recorded by an explicit run', async (t) => {
   const root = tmpProject(t);
   const auto = await setup.migrate({ root, auto: true, now: NOW });
-  assert.deepEqual([auto.status, auto.skipped.map((s) => s.name), fs.existsSync(path.join(root, '.brief2app'))], ['up-to-date', ['shared-agent-layout', 'adopt-legacy-profiles'], false]);
+  assert.deepEqual([auto.status, auto.skipped.map((s) => s.name), fs.existsSync(path.join(root, '.brief2app'))], ['up-to-date', ['shared-agent-layout', 'adopt-legacy-profiles', 'opencode-package-plugin'], false]);
   assert.equal(await setup.blocker({ root }), null);
   assert.deepEqual(await setup.warningLines({ root, now: NOW }), []);
   const explicit = await setup.migrate({ root, now: NOW });
-  assert.equal(explicit.to, 2);
-  assert.deepEqual([setup.readSetup(root).version, fs.existsSync(setup.backupsDir(root))], [2, false], 'no backup when nothing was touched');
+  assert.equal(explicit.to, 3);
+  assert.deepEqual([setup.readSetup(root).version, fs.existsSync(setup.backupsDir(root))], [3, false], 'no backup when nothing was touched');
   assert.equal((await setup.migrate({ root, now: NOW })).status, 'up-to-date');
 });
 
 test('migration 001: every generated profile is written for the other CLI too, with a backup and the version recorded; a second run is a no-op', async (t) => {
   const { root, cc, oc } = oldLayout(t);
   const before = await setup.status({ root });
-  assert.deepEqual([before.version, before.latest, before.pending.map((p) => p.name)], [0, 2, ['shared-agent-layout']]);
+  assert.deepEqual([before.version, before.latest, before.pending.map((p) => p.name)], [0, 3, ['shared-agent-layout']]);
   assert.match((await setup.warningLines({ root, now: NOW }))[0], /^WARN setup: 1 migration pending \(shared-agent-layout\): run "brief2app setup migrate"/);
   const r = await setup.migrate({ root, now: NOW });
-  assert.deepEqual([r.status, r.from, r.to, r.migrated.map((m) => [m.id, m.name, m.steps])], ['migrated', 0, 2, [[1, 'shared-agent-layout', 2]]]);
+  assert.deepEqual([r.status, r.from, r.to, r.migrated.map((m) => [m.id, m.name, m.steps])], ['migrated', 0, 3, [[1, 'shared-agent-layout', 2]]]);
   for (const n of ['api-developer', 'web-developer']) {
     const copy = prov.read(read(oc(n)));
     const source = prov.read(read(cc(n)));
@@ -84,9 +84,9 @@ test('migration 001: every generated profile is written for the other CLI too, w
   const manifest = JSON.parse(read(path.join(setup.backupsDir(root), r.backup, 'manifest.json')));
   assert.deepEqual([manifest.from, manifest.to, manifest.migrations[0].files.map((f) => [f.file, f.existed])], [0, 1, [['.opencode/agents/api-developer.md', false], ['.opencode/agents/web-developer.md', false]]]);
   assert.match(read(path.join(root, '.gitignore')), /^\.brief2app\/backups\/$/m);
-  assert.deepEqual([setup.readSetup(root).version, setup.readSetup(root).last.to], [2, 2]);
-  assert.match(setup.summary(r)[0], /^setup: migrated from v0 to v2 \(shared-agent-layout\); backup \.brief2app\/backups\/.*"brief2app setup rollback /);
-  assert.match((await setup.warningLines({ root, now: NOW + 1000 }))[0], /^setup: migrated from v0 to v2 \(shared-agent-layout\) at 2026-12-31T10:00:00.000Z$/);
+  assert.deepEqual([setup.readSetup(root).version, setup.readSetup(root).last.to], [3, 3]);
+  assert.match(setup.summary(r)[0], /^setup: migrated from v0 to v3 \(shared-agent-layout\); backup \.brief2app\/backups\/.*"brief2app setup rollback /);
+  assert.match((await setup.warningLines({ root, now: NOW + 1000 }))[0], /^setup: migrated from v0 to v3 \(shared-agent-layout\) at 2026-12-31T10:00:00.000Z$/);
   assert.deepEqual(await setup.warningLines({ root, now: NOW + 25 * 3600 * 1000 }), [], 'the digest shows it for a day');
   const again = await setup.migrate({ root, now: NOW });
   assert.deepEqual([again.status, fs.readdirSync(setup.backupsDir(root)).length], ['up-to-date', 1]);
@@ -195,7 +195,7 @@ test('migrations are deferred while any run has an agent running, then run when 
   await stopAgent(file, 'a1');
   const started = cli(root, ['agents', 'start', run.runId, 'T2', '--agent-id', 'a2', '--role', 'web-developer'], CLAUDE);
   assert.equal(started.code, 0, started.stderr);
-  assert.equal(setup.readSetup(root).version, 2, 'the gate migrated before the agent started');
+  assert.equal(setup.readSetup(root).version, 3, 'the gate migrated before the agent started');
   assert.ok(fs.existsSync(path.join(root, '.opencode', 'agents', 'api-developer.md')));
 });
 
@@ -231,7 +231,7 @@ test('rollback restores the backed-up files, removes what the migration created,
   assert.equal(fs.existsSync(oc('api-developer')), true);
   assert.deepEqual(setup.backups(root).map((b) => [b.ts, b.from, b.to, b.migrations]), [[r.backup, 0, 1, ['shared-agent-layout']]]);
   const back = setup.rollback({ root, ts: r.backup, now: NOW + 5 });
-  assert.deepEqual([back.from, back.to, back.warnings, fs.existsSync(oc('api-developer')), fs.existsSync(oc('web-developer'))], [2, 0, [], false, false]);
+  assert.deepEqual([back.from, back.to, back.warnings, fs.existsSync(oc('api-developer')), fs.existsSync(oc('web-developer'))], [3, 0, [], false, false]);
   assert.deepEqual([setup.readSetup(root).version, !!setup.readSetup(root).hold], [0, true]);
   const held = await setup.migrate({ root, auto: true });
   assert.equal(held.status, 'held');
@@ -259,13 +259,13 @@ test('both runtimes run the migrations at session start: the Claude Code hook an
   const a = oldLayout(t);
   const r = hook('install-deps', { cwd: a.root }, { CLAUDE_PROJECT_DIR: a.root });
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.json.systemMessage, /setup: migrated from v0 to v2 \(shared-agent-layout\)/);
+  assert.match(r.json.systemMessage, /setup: migrated from v0 to v3 \(shared-agent-layout\)/);
   assert.ok(fs.existsSync(a.oc('api-developer')));
   assert.equal(hook('install-deps', { cwd: a.root }, { CLAUDE_PROJECT_DIR: a.root }).stdout, '', 'nothing to say the second time');
 
   const b = oldLayout(t);
   const lines = await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(b.root);
-  assert.match(lines.join('\n'), /setup: migrated from v0 to v2/);
+  assert.match(lines.join('\n'), /setup: migrated from v0 to v3/);
   assert.ok(fs.existsSync(b.oc('web-developer')));
   assert.deepEqual(await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(b.root), []);
 });
@@ -286,7 +286,7 @@ test('CLI: setup status lists the version, the pending migrations and the backup
   const { root } = oldLayout(t);
   const status = cli(root, ['setup', 'status'], OPENCODE);
   assert.equal(status.code, 0, status.stderr);
-  assert.deepEqual([status.json.version, status.json.latest, status.json.pending.map((p) => p.name), status.json.autoMigrate, status.json.running], [0, 2, ['shared-agent-layout'], true, []]);
+  assert.deepEqual([status.json.version, status.json.latest, status.json.pending.map((p) => p.name), status.json.autoMigrate, status.json.running], [0, 3, ['shared-agent-layout'], true, []]);
   const plan = cli(root, ['setup', 'migrate', '--dry-run'], OPENCODE);
   assert.deepEqual([plan.json.status, plan.json.plans[0].needed, plan.json.plans[0].steps.map((s) => s.file)], ['planned', true, ['.opencode/agents/api-developer.md', '.opencode/agents/web-developer.md']]);
   assert.equal(fs.existsSync(path.join(root, '.opencode')), false);
@@ -317,10 +317,10 @@ const repoOf = (text) => text.slice(text.indexOf('## Your repo'), text.indexOf(l
 test('migration 002 adopts profiles that recorded no plugin version: the plugin part regenerated, the repo section byte for byte, the version stamped, both CLIs written', async (t) => {
   const { root, files, oc } = legacyLanes(t);
   const dry = await setup.migrate({ root, dryRun: true });
-  assert.deepEqual(dry.plans.map((p) => [p.name, p.needed]), [['shared-agent-layout', false], ['adopt-legacy-profiles', true]]);
+  assert.deepEqual(dry.plans.map((p) => [p.name, p.needed]), [['shared-agent-layout', false], ['adopt-legacy-profiles', true], ['opencode-package-plugin', false]]);
   assert.equal(read(files['shop-developer'].file), files['shop-developer'].text, 'a dry run writes nothing');
   const r = await setup.migrate({ root, now: NOW });
-  assert.deepEqual([r.status, r.to, r.migrated.map((m) => [m.name, m.detail])], ['migrated', 2, [['adopt-legacy-profiles', `adopted 2 legacy profiles (plugin v${pluginVersion()})`]]]);
+  assert.deepEqual([r.status, r.to, r.migrated.map((m) => [m.name, m.detail])], ['migrated', 3, [['adopt-legacy-profiles', `adopted 2 legacy profiles (plugin v${pluginVersion()})`]]]);
   assert.ok(setup.summary(r).includes(`setup: adopted 2 legacy profiles (plugin v${pluginVersion()})`));
   for (const [role, { file, text }] of Object.entries(files)) {
     for (const f of [file, oc(role)]) {
@@ -440,4 +440,40 @@ test('a goal that names a repo the "Your repo" section does not mention is kept 
   assert.match(r.warnings[0], /shop-developer\.md: the goal "Implement it in other\/place only" names a repo that the "Your repo" section does not mention: kept as it was/);
   assert.match(read(file), /Implement it in other\/place only/);
   assert.ok(prov.read(read(file)));
+});
+
+// ---- recheck: a migration for a layout that can come back is checked at every start, never recorded as done while unneeded
+
+test('a recheck migration is skipped while it is not needed without being recorded as done, runs when it becomes needed, and never lowers the version', async (t) => {
+  const root = tmpProject(t);
+  const flag = path.join(root, 'flag');
+  const seen = path.join(root, 'seen.txt');
+  const migrations = [
+    { id: 1, name: 'once', check: () => ({ needed: false }), plan: () => ({ steps: [] }), apply() {} },
+    {
+      id: 2, name: 'comes-back', recheck: true,
+      check: () => ({ needed: fs.existsSync(flag), reasons: ['the flag is there'] }),
+      plan: () => ({ steps: [{ op: 'write', file: path.join(root, '.opencode', 'agents', 'x.md'), text: 'x', guard: null, reason: 'x' }] }),
+      apply(ctx, plan) { ctx.applySteps(plan.steps); fs.appendFileSync(seen, 'ran\n'); },
+    },
+  ];
+  const first = await setup.migrate({ root, migrations, now: NOW });
+  assert.deepEqual([first.status, first.to, first.skipped.map((s) => s.name)], ['up-to-date', 2, ['once', 'comes-back']]);
+  assert.equal(setup.readSetup(root).version, 2);
+  assert.deepEqual((await setup.status({ root, migrations })).pending, []);
+  assert.equal((await setup.migrate({ root, migrations, now: NOW, auto: true })).status, 'up-to-date');
+  fs.writeFileSync(flag, '');
+  const status = await setup.status({ root, migrations });
+  assert.deepEqual(status.pending.map((p) => [p.name, p.reasons]), [['comes-back', ['the flag is there']]]);
+  assert.match(await setup.blocker({ root, migrations }), /setup migration pending \(comes-back\)/);
+  const dry = await setup.migrate({ root, migrations, dryRun: true });
+  assert.deepEqual(dry.plans.map((p) => [p.name, p.needed]), [['comes-back', true]]);
+  const run = await setup.migrate({ root, migrations, now: NOW + 1, auto: true });
+  assert.deepEqual([run.status, run.from, run.to, run.migrated.map((m) => m.name)], ['migrated', 2, 2, ['comes-back']]);
+  assert.equal(fs.readFileSync(seen, 'utf8'), 'ran\n');
+  assert.equal(setup.readSetup(root).version, 2, 'the recorded version never goes down');
+  assert.ok(setup.backups(root).at(-1).migrations.includes('comes-back'));
+  fs.rmSync(path.join(root, '.opencode'), { recursive: true });
+  fs.rmSync(flag);
+  assert.equal((await setup.migrate({ root, migrations, now: NOW + 2 })).status, 'up-to-date');
 });

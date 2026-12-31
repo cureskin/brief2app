@@ -753,7 +753,7 @@ test('CLI: pr-digest and watch-prs show the stale agents as a WARN line', (t) =>
   assert.match(read(api), /an older plugin/, 'autoRefresh: false leaves the file alone');
   const j = cli(root, ['pr-digest', init.json.runId, '--json'], CLAUDE);
   assert.equal(j.json.warnings.filter((w) => /stale/.test(w)).length, 1);
-  assert.ok(j.json.warnings.some((w) => /^setup: migrated from v0 to v2 \(shared-agent-layout\)/.test(w)), 'init-run migrated the old one-folder layout, and the digest says so');
+  assert.ok(j.json.warnings.some((w) => /^setup: migrated from v0 to v3 \(shared-agent-layout\)/.test(w)), 'init-run migrated the old one-folder layout, and the digest says so');
   assert.ok(fs.existsSync(path.join(root, '.opencode', 'agents', 'api-developer.md')));
 });
 

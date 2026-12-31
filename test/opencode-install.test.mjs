@@ -9,7 +9,7 @@ import path from 'node:path';
 import { ROOT, tmpProject, write, cli } from './helpers.mjs';
 import { parseFrontmatter } from '../lib/frontmatter.mjs';
 import { sha256 } from '../lib/fsutil.mjs';
-import { ensureDeps } from '../lib/deps-install.mjs';
+import { ensureDeps, resolvableFrom } from '../lib/deps-install.mjs';
 import * as inst from '../lib/runtime/opencode-install.mjs';
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort();
@@ -175,4 +175,17 @@ test('ensureDeps: nothing in a checkout, the stamp makes a second run a no-op, a
   assert.equal(ensureDeps({ root, data, run }), 'installed');
   assert.equal(calls.length, 2);
   assert.ok(os.tmpdir());
+});
+
+test('resolvableFrom and ensureDeps: dependencies a package manager installed beside the plugin folder count as present', (t) => {
+  const dir = tmpProject(t);
+  const root = path.join(dir, 'node_modules', 'brief2app');
+  write(path.join(root, 'package.json'), '{"name":"brief2app"}');
+  write(path.join(root, 'package-lock.json'), '{"lock":1}');
+  assert.equal(resolvableFrom(root, 'ajv'), false);
+  write(path.join(dir, 'node_modules', 'ajv', 'package.json'), '{"name":"ajv","main":"index.js"}');
+  write(path.join(dir, 'node_modules', 'ajv', 'index.js'), 'module.exports = {};');
+  assert.equal(resolvableFrom(root, 'ajv'), true, 'hoisted next to the plugin folder');
+  const run = () => assert.fail('no install: the dependency is already resolvable');
+  assert.equal(ensureDeps({ root, data: path.join(dir, 'data'), run }), 'present');
 });
