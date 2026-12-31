@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { RUNTIMES } from '../lib/runtime/index.mjs';
 import * as claude from '../lib/runtime/claude.mjs';
 import * as neutral from '../lib/runtime/neutral.mjs';
@@ -135,7 +136,7 @@ test('opencode: companions are detected from the global config, the project conf
   assert.deepEqual(detectCompanions(opencodeRt(global), { directory: global.dir }), { ponytail: true, superpowers: true });
   const project = opencodeWorld(t, { project: '// project config\n{ "plugins": [["github:DietrichGebert/ponytail#main", { "x": 1 }], ], /* trailing */ }' });
   assert.deepEqual(detectCompanions(opencodeRt(project), { directory: project.dir }), { ponytail: true, superpowers: false });
-  const files = opencodeWorld(t, { files: { '.opencode/plugins/superpowers.js': 'export default {}' } });
+  const files = opencodeWorld(t, { files: { '.opencode/plugins/superpowers/index.js': 'export default {}', '.opencode/plugins/superpowers/package.json': '{ "name": "superpowers" }' } });
   assert.deepEqual(detectCompanions(opencodeRt(files), { directory: files.dir }), { ponytail: false, superpowers: true });
   const status = companionStatus({}, opencodeRt(none), {}, none.dir);
   assert.deepEqual([status.missing, status.plugins[0].install], [['ponytail', 'superpowers'], ['opencode plugin add @dietrichgebert/ponytail']]);
@@ -289,18 +290,57 @@ test('onboard preflight and init: required companions block with the install ste
 
 test('opencode plugin folders follow the loader: .js and .ts files, plugin folders and links to them; a disabled file, a stray file and a project-root plugins folder do not count', (t) => {
   const w = opencodeWorld(t, { files: {
-    '.opencode/plugins/ponytail.js.disabled': 'x', '.opencode/plugins/notes.txt': 'x', '.opencode/plugins/superpowers/index.js': 'x',
+    '.opencode/plugins/ponytail.js.disabled': 'x', '.opencode/plugins/notes.txt': 'x', '.opencode/plugins/superpowers/index.js': 'x', '.opencode/plugins/superpowers/package.json': '{ "name": "superpowers" }',
     'plugins/ponytail.js': 'x',
   } });
   const found = () => companionsInstalled({ directory: w.dir, env: w.env });
   assert.deepEqual(found(), { ponytail: false, superpowers: true }, 'a folder counts, a .disabled file and a root plugins folder do not');
   write(path.join(w.dir, '.opencode', 'plugins', 'target.ts'), 'x');
   fs.symlinkSync(path.join(w.dir, '.opencode', 'plugins', 'target.ts'), path.join(w.dir, '.opencode', 'plugins', 'ponytail.ts'));
-  assert.equal(found().ponytail, true, 'a link to a .ts file counts');
+  assert.equal(found().ponytail, null, 'a link to a .ts file named ponytail is ambiguous: nothing says it is ponytail');
   fs.rmSync(path.join(w.dir, '.opencode', 'plugins', 'ponytail.ts'));
   fs.symlinkSync(path.join(w.dir, 'missing.js'), path.join(w.dir, '.opencode', 'plugins', 'ponytail.js'));
   assert.equal(found().ponytail, false, 'a broken link is skipped alone, the rest still lists');
   assert.equal(found().superpowers, true);
+});
+
+test('a local plugin is the plugin its package.json names, never the plugin its path or file name suggests', (t) => {
+  const stray = opencodeWorld(t, { global: ['file:///home/ponytail/index.js'] });
+  assert.deepEqual(companionsInstalled({ directory: stray.dir, env: stray.env }), { ponytail: null, superpowers: false }, 'the issue case: a path with a ponytail folder is not ponytail, it is unknown');
+  assert.equal(detectCompanions(opencodeRt(stray), { directory: stray.dir }).ponytail, null, 'so it never satisfies companions.ponytail: require');
+  const other = opencodeWorld(t, { files: { 'tools/ponytail/index.js': 'x', 'tools/ponytail/package.json': '{ "name": "@acme/unrelated" }' } });
+  other.setPlugins = (list) => write(path.join(other.dir, 'opencode.jsonc'), JSON.stringify({ plugins: list }));
+  other.setPlugins([pathToFileURL(path.join(other.dir, 'tools', 'ponytail', 'index.js')).href]);
+  assert.deepEqual(companionsInstalled({ directory: other.dir, env: other.env }), { ponytail: false, superpowers: false }, 'a package.json that names another plugin settles it: not ponytail');
+  const bare = opencodeWorld(t, { files: { 'tools/ponytail/index.js': 'x' } });
+  write(path.join(bare.dir, 'opencode.jsonc'), JSON.stringify({ plugins: [pathToFileURL(path.join(bare.dir, 'tools', 'ponytail', 'index.js')).href, './tools/superpowers'] }));
+  fs.mkdirSync(path.join(bare.dir, 'tools', 'superpowers'));
+  assert.deepEqual(companionsInstalled({ directory: bare.dir, env: bare.env }), { ponytail: null, superpowers: null }, 'named like a companion, nothing confirms it: unknown');
+  write(path.join(bare.dir, 'tools', 'ponytail', 'package.json'), '{ "name": "@dietrichgebert/ponytail" }');
+  assert.deepEqual(companionsInstalled({ directory: bare.dir, env: bare.env }), { ponytail: true, superpowers: null }, 'its package.json confirms it');
+  write(path.join(bare.dir, 'tools', 'superpowers', 'package.json'), '{ not json');
+  assert.equal(companionsInstalled({ directory: bare.dir, env: bare.env }).superpowers, null, 'a package.json that cannot be read stays unknown');
+  write(path.join(bare.dir, 'tools', 'superpowers', 'package.json'), '{ "name": "superpowers" }');
+  assert.equal(companionsInstalled({ directory: bare.dir, env: bare.env }).superpowers, true, 'a relative entry is read from the config file folder');
+  const dist = opencodeWorld(t, { files: { 'vendor/pt/dist/main.js': 'x', 'vendor/pt/package.json': '{ "name": "ponytail" }' } });
+  write(path.join(dist.dir, 'opencode.jsonc'), JSON.stringify({ plugins: ['./vendor/pt/dist/main.js'] }));
+  assert.equal(companionsInstalled({ directory: dist.dir, env: dist.env }).ponytail, true, 'the nearest package.json above the file names it, whatever the path is called');
+});
+
+test('a plugin file in a plugins folder never takes the name of the project package.json above the config folder', (t) => {
+  const w = opencodeWorld(t, { files: { 'package.json': '{ "name": "ponytail" }', '.opencode/plugins/ponytail.js': 'x', '.opencode/plugins/mine.js': 'x' } });
+  assert.deepEqual(companionsInstalled({ directory: w.dir, env: w.env }), { ponytail: null, superpowers: false }, 'a project that happens to be called ponytail does not make its plugin files ponytail');
+});
+
+test('an ambiguous local ponytail is unknown, which counts as missing under require and the refusal still says how to install it', (t) => {
+  const w = opencodeWorld(t, { files: { '.opencode/plugins/ponytail.js': 'x' } });
+  const status = companionStatus({ companions: { ponytail: 'require' } }, opencodeRt(w), {}, w.dir);
+  assert.deepEqual([status.required, status.unknown.includes('ponytail')], [['ponytail'], true]);
+  const refusal = requiredCompanionsProblem({ companions: { ponytail: 'require' } }, opencodeRt(w), {}, w.dir);
+  assert.match(refusal, /ponytail could not be detected in opencode/);
+  assert.match(refusal, /"name": "ponytail"/, 'names the package.json fix');
+  assert.match(refusal, /Install it once: opencode plugin add @dietrichgebert\/ponytail/);
+  assert.match(refusal, /restart opencode/);
 });
 
 test('pluginNameOf matches the plugin\'s identity, never text elsewhere in a path', () => {
