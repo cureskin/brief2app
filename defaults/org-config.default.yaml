@@ -22,6 +22,8 @@ agents:
   autoRefresh: true   # regenerate generated agents, skills and commands a plugin update left stale and nobody edited, at session start (ADR-034); false only reports them
   models: {}   # per role; wins over tiers
   tiers: { planning: opus, build: sonnet, review: opus, status: haiku }   # model per x-brief2app.modelTier (ADR-026); reviewers stay on opus (human decision); set status: sonnet if Haiku misses findings
+setup:
+  autoMigrate: true   # run the setup migrations a plugin update brought, before any new task starts (ADR-036); false only warns and blocks new tasks until `brief2app setup migrate`
 discovery: {}
 budgets: { maxParallelDevelopers: 4, parallelism: { mode: adaptive } }   # no USD caps by default; set perRunUsdMax/perPhaseUsdMax to opt in. adaptive: developer count follows CPU and memory (maxParallelDevelopers applies only to mode: fixed)
 telemetry: { source: auto, logToolDetails: false, exporters: { metrics: true, logs: true, traces: false } }   # OTel export is off until the org sets otlp: { endpoint, protocol, headersEnv } (docs/ORG-SETUP.md); reporting only, never a budget enforcer
