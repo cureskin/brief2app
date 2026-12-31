@@ -128,7 +128,7 @@ test('git-guard: allowed and blocked command table', () => {
   const allowed = [
     'git status', 'git add -A && git commit -m "feat: x"', 'git checkout -b b2a/r/T1', 'git merge --no-ff b2a/r/T1', 'git worktree list',
     'git fetch origin', 'git rebase main', 'git diff main...HEAD', 'git -C sub log', 'git push -u origin b2a/r/T1',
-    'git push fork improve/20261202-x', 'git push up improve/20261202-x:improve/20261202-x', 'gh pr create --repo up/brief2app --title x',
+    'git push fork improve/20261202-x', 'git push up improve/20261202-x:improve/20261202-x', 'gh pr create --repo up/brief2app --title x --label brief2app',
     'gh pr view 12', 'gh auth status', 'gh api repos/up/brief2app --jq .permissions.push', 'gh repo fork up/brief2app --clone=false', 'ls | grep git',
     'git clean -fdx', 'git branch -D b2a/x',
   ];

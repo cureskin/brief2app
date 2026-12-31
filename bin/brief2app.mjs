@@ -2211,7 +2211,7 @@ commands.improve = async ([action, ...rest]) => {
     if (improve.digest(current) !== approvedSha) throw new Error('the change differs from what was approved at G5; re-run improve prepare and review again');
     const labels = rec.kind === 'org-pr' ? ['self-improvement', 'scope:org'] : undefined;
     const url = improve.openPr({ dir: rec.workdir, branch: rec.branch, target: rec.target, fork: rec.fork, title: rec.title, body: rec.body, creds: detectCredentials(), state: rec, save: (s) => writeJson(recFile, s), labels });
-    out({ url });
+    out({ url, ...(rec.droppedLabels?.length ? { droppedLabels: rec.droppedLabels, warning: `the ${rec.droppedLabels.join(', ')} label(s) could not be applied; the brief2app label is on the PR` } : {}) });
   } else if (action === 'org-source') {
     // The top-level org config text, for the retro agent to write scope:org patches against.
     const t = improve.orgTarget(eff?.sources, root);

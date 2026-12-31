@@ -36,8 +36,8 @@ test('gh label create/edit: allowed on a run repo, by --repo or the cwd repo', (
 test('gh label create/edit: refused for another repo, delete, --force and bad shapes', () => {
   const ctx = ctxFor({ '/ws/api': ['git@github.com:cureskin/releasebook.git'], '/ws/other': ['git@github.com:evil/repo.git'] });
   for (const [bad, re] of [
-    ['gh label create x --repo evil/repo --color 0e8a16', /against evil\/repo is not allowed \(the run's repos only/],
-    ['gh label edit x --repo up/brief2app --color 0e8a16', /against up\/brief2app is not allowed/],
+    ['gh label create x --repo evil/repo --color 0e8a16', /against evil\/repo is not allowed \(the repos where pull requests may be opened/],
+    ['gh label edit x --repo up/brief2app --color 0e8a16', /gh label edit x on up\/brief2app is not allowed: outside the run's repos only/],
     ['gh label create x --repo ghe.example.com/cureskin/releasebook', /is not allowed/],
     ['cd /ws/other && gh label create x', /remotes include evil\/repo is not allowed/],
     ['gh label delete x --repo cureskin/releasebook --yes', /gh label delete is not allowed/],
@@ -68,7 +68,7 @@ test('gh label create/edit: refused when the target repo cannot be determined', 
     assert.match(checkCommand(bad, ctx) || '', re, bad);
   }
   assert.match(checkCommand('gh label create x', { ...ctx, env: { GH_REPO: 'evil/repo' } }), /GH_REPO is set in the environment/);
-  assert.match(checkCommand('gh label create x', { ...ctx, projectRepos: new Set() }), /not allowed \(the run's repos only: none resolved\)/);
+  assert.match(checkCommand('gh label create x', { ...ctx, projectRepos: new Set() }), /not allowed \(the repos where pull requests may be opened: up\/brief2app\)/);
   // An explicit run repo does not depend on the cwd or GH_REPO.
   assert.equal(checkCommand('cd /ws/notarepo && gh label create x --repo cureskin/releasebook', ctx), null);
 });
@@ -121,4 +121,104 @@ test('gh api: attached -X and field forms count as writes', () => {
   assert.match(checkCommand('gh api -XDELETE repos/cureskin/releasebook/git/refs/heads/x', ctx), /method DELETE is not allowed/);
   assert.match(checkCommand('gh api repos/cureskin/releasebook/labels -fname=x', ctx), /implicit POST/);
   assert.equal(checkCommand('gh api -X GET repos/cureskin/releasebook/labels --jq ".[].name"', ctx), null);
+});
+
+const prCtx = () => ctxFor({
+  '/ws/api': ['git@github.com:cureskin/releasebook.git'],
+  '/ws/brief2app': ['https://github.com/up/brief2app.git'],
+  '/ws/mixed': ['git@github.com:cureskin/releasebook.git', 'https://github.com/up/brief2app.git'],
+});
+
+test('gh pr create: refused without the brief2app label, the reason gives the fix', () => {
+  const ctx = prCtx();
+  for (const bad of [
+    'gh pr create --repo cureskin/releasebook --title t --body-file b.md',
+    'gh pr create --repo up/brief2app --head me:improve/x --title t --body-file b.md --label self-improvement',
+    'gh pr create --repo cureskin/releasebook --title t --label brief2apps',
+    'gh pr create --repo cureskin/releasebook --title t --label Brief2App',
+    'gh pr create --repo cureskin/releasebook --title t --body-file b.md -l bug',
+    'gh pr create --repo cureskin/releasebook --title t --body "--label brief2app"',
+  ]) {
+    const reason = checkCommand(bad, ctx) || '';
+    assert.match(reason, /must carry the brief2app label/, bad);
+    assert.match(reason, /add --label brief2app/, bad);
+    assert.match(reason, /gh label create brief2app --repo (cureskin\/releasebook|up\/brief2app) --color 5319e7/, bad);
+  }
+  assert.match(checkCommand('gh pr create --title t --body-file b.md', ctx), /gh label create brief2app --repo <owner\/repo>/);
+});
+
+test('gh pr create: every spelling of the brief2app label is accepted', () => {
+  const ctx = prCtx();
+  for (const ok of [
+    'gh pr create --repo cureskin/releasebook --title t --label brief2app',
+    'gh pr create --repo cureskin/releasebook --title t --label=brief2app',
+    'gh pr create --repo cureskin/releasebook --title t -l brief2app',
+    'gh pr create --repo cureskin/releasebook --title t -lbrief2app',
+    'gh pr create --repo cureskin/releasebook --title t -l=brief2app',
+    'gh pr create --repo cureskin/releasebook --title t --label bug,brief2app',
+    'gh pr create --repo cureskin/releasebook --title t --label bug --label brief2app',
+    'gh pr create --repo up/brief2app --head me:improve/x --title t --label self-improvement,scope:generic,brief2app',
+    'gh pr create --label brief2app --title t',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  assert.match(checkCommand('gh pr create --repo evil/repo --title t --label brief2app', ctx), /against evil\/repo is not allowed/);
+});
+
+test('gh label create brief2app: allowed on the improvement target and fork, nothing else there', () => {
+  const ctx = prCtx();
+  for (const ok of [
+    'gh label create brief2app --repo up/brief2app --color 5319e7 --description "Opened through brief2app"',
+    'gh label create brief2app -R up/brief2app',
+    'cd /ws/brief2app && gh label create brief2app --color 5319e7',
+    'gh label create brief2app --repo cureskin/releasebook',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  assert.equal(checkCommand('gh label create brief2app --repo me/brief2app', { ...ctx, improveRepos: new Set(['up/brief2app', 'me/brief2app']) }), null);
+  assert.equal(checkCommand('gh label create brief2app --repo org/brief2app', { ...ctx, improveTarget: 'org/brief2app' }), null);
+  for (const [bad, re] of [
+    ['gh label create other --repo up/brief2app', /gh label create other on up\/brief2app is not allowed: outside the run's repos only `gh label create brief2app`/],
+    ['gh label edit brief2app --repo up/brief2app --color 0e8a16', /gh label edit brief2app on up\/brief2app is not allowed/],
+    ['cd /ws/brief2app && gh label create bug', /gh label create bug on up\/brief2app is not allowed/],
+    ['cd /ws/mixed && gh label create bug', /gh label create bug on up\/brief2app is not allowed/],
+    ['gh label create brief2app --repo me/brief2app', /against me\/brief2app is not allowed/],
+    ['gh label create brief2app --repo up/brief2app --force', /--force is not allowed/],
+  ]) {
+    assert.match(checkCommand(bad, ctx) || '', re, bad);
+  }
+});
+
+test('gh label list: read-only, explicit --repo on a repo where pull requests may be opened', () => {
+  const ctx = prCtx();
+  for (const ok of [
+    'gh label list --repo cureskin/releasebook',
+    'gh label list -R up/brief2app --json name --jq ".[].name"',
+    'gh label list --repo=cureskin/releasebook --search brief2app --limit 200',
+    'gh label list --repo cureskin/releasebook --json name -q ".[].name"',
+  ]) {
+    assert.equal(checkCommand(ok, ctx), null, ok);
+  }
+  for (const [bad, re] of [
+    ['gh label list', /needs an explicit --repo/],
+    ['gh label list --repo evil/repo', /against evil\/repo is not allowed/],
+    ['gh label list --repo cureskin/releasebook --web', /option --web is not allowed/],
+    ['gh label list --repo cureskin/releasebook extra', /takes no argument/],
+    ['gh label list --repo', /--repo takes a value/],
+    ['gh -R cureskin/releasebook label list', /is not allowed/],
+  ]) {
+    assert.match(checkCommand(bad, ctx) || '', re, bad);
+  }
+});
+
+test('gh pr edit --add-label: only brief2app, on a PR the run may edit', () => {
+  const ctx = prCtx();
+  assert.equal(checkCommand('gh pr edit 7 --repo cureskin/releasebook --add-label brief2app', ctx), null);
+  assert.equal(checkCommand('gh pr edit 7 --repo cureskin/releasebook --add-label=brief2app', ctx), null);
+  assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook --add-label bug', ctx), /allowed only for brief2app, not bug/);
+  assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook --add-label brief2app,bug', ctx), /allowed only for brief2app/);
+  assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook --add-label', ctx), /allowed only for brief2app, not nothing/);
+  assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook --remove-label brief2app', ctx), /--remove-label is not allowed/);
+  assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook', ctx), /--add-label brief2app/);
+  assert.match(checkCommand('gh pr comment 7 --repo cureskin/releasebook --add-label brief2app', ctx), /--add-label is not allowed/);
 });

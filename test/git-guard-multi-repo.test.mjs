@@ -79,7 +79,7 @@ test('checkCommand: projectRepos wins over the legacy projectRepo', () => {
 test('checkCommand: gh pr create/view/list against workspace repos only; gh repo view is read-only', () => {
   const ctx = { cwd: '/ws', projectRepos: new Set(['acme/api']), improveRepos: new Set(['up/brief2app']), exec: () => '' };
   for (const ok of [
-    'gh pr create --repo acme/api --base main --head b2a/r/T1 --title t --body b',
+    'gh pr create --repo acme/api --base main --head b2a/r/T1 --title t --body b --label brief2app',
     'gh pr list --repo acme/api --head b2a/r/T1 --state open',
     'gh pr view b2a/r/T1 --repo up/brief2app',
     'gh repo view acme/api --json name',
@@ -183,7 +183,7 @@ test('checkCommand: gh pr comment / edit only on workspace repos, explicit --rep
     ['gh pr comment 6 --body x', /explicit --repo/],
     ['gh pr comment 6 --repo evil/api --body x', /not allowed/],
     ['gh pr edit 6 --repo acme/api --base main', /--base is not allowed/],
-    ['gh pr edit 6 --repo acme/api --add-label x', /--add-label is not allowed/],
+    ['gh pr edit 6 --repo acme/api --add-label x', /--add-label is allowed only for brief2app/],
     ['gh pr edit 6 --repo acme/api --add-reviewer bob', /--add-reviewer is not allowed/],
     ['gh pr comment 6 --repo acme/api --title x', /--title is not allowed/],
     ['gh pr comment 6 --repo acme/api --edit-last --body x', /--edit-last is not allowed/],
@@ -204,7 +204,7 @@ test('checkCommand: gh pr comment / edit on the improvement target only for impr
   assert.equal(checkCommand('gh pr comment 65 --repo up/brief2app --body "Updated"', ctx), null);
   assert.match(checkCommand('gh pr edit 7 --repo up/brief2app --title x', ctx), /only for improve\/\* PRs/);
   assert.match(checkCommand('gh pr edit 99 --repo up/brief2app --title x', ctx), /only for improve\/\* PRs/);
-  assert.match(checkCommand('gh pr edit 65 --repo up/brief2app --add-label x', ctx), /--add-label is not allowed/);
+  assert.match(checkCommand('gh pr edit 65 --repo up/brief2app --add-label x', ctx), /--add-label is allowed only for brief2app/);
   assert.match(checkCommand('gh pr edit 65 --repo other/brief2app --title x', ctx), /not allowed/);
 });
 
@@ -243,7 +243,7 @@ test('checkCommand: improve/* pushes go to the selfImprove target or a GitHub fo
   assert.equal(checkCommand('git push up improve/20261203-fix', ctx), null);
   assert.match(checkCommand('git push other improve/20261203-fix', ctx), /improvement target or your fork/);
   assert.match(checkCommand('git push origin improve/x', { ...ctx, improveTarget: '' }), /improvement target or your fork/);
-  assert.equal(checkCommand('gh pr create --repo up/brief2app --base main --head cureskin:improve/x --title t --body b', ctx), null);
+  assert.equal(checkCommand('gh pr create --repo up/brief2app --base main --head cureskin:improve/x --title t --body b --label brief2app', ctx), null);
   assert.match(checkCommand('gh pr close 3 --repo up/brief2app', ctx), /not allowed/);
   assert.match(checkCommand('git push -f origin improve/x', ctx), /not allowed/);
 });

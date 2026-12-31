@@ -45,20 +45,96 @@ test('openPr: direct push to target', () => {
   assert.ok(calls.find((c) => c.args[0] === 'pr').args.includes('up:improve/x'));
 });
 
-test('openPr: fork push with --head owner:branch, retries without labels', () => {
+const labelsOf = (args) => args.flatMap((a, i) => (a === '--label' ? [args[i + 1]] : []));
+
+/** gh fake: `pr create` fails with a label error while a --label names one of `missing`; `label create` follows `labelCreate`. */
+function labelRecorder({ missing = [], labelCreate = () => 'ok', prCreate } = {}) {
   const calls = [];
+  const created = new Set();
   const exec = (cmd, args) => {
     calls.push(args);
+    if (cmd === 'gh' && args[0] === 'label') {
+      const r = labelCreate(args[2]);
+      if (r !== 'ok') { const e = new Error(r); e.stderr = r; throw e; }
+      created.add(args[2]);
+      return 'ok';
+    }
     if (cmd === 'gh' && args[0] === 'pr') {
-      if (args.includes('--label')) throw new Error('label not found');
+      if (prCreate) return prCreate(args);
+      const bad = labelsOf(args).find((l) => missing.includes(l) && !created.has(l));
+      if (bad) throw new Error(`could not add label: '${bad}' not found`);
       return 'url\n';
     }
     return 'ok';
   };
-  assert.equal(openPr({ dir: '/w', branch: 'improve/x', target: 'up/brief2app', fork: 'me/brief2app', title: 't', body: 'b', creds: {}, exec }), 'url');
+  return { exec, calls };
+}
+const open = (exec, extra = {}) => openPr({ dir: '/w', branch: 'improve/x', target: 'up/brief2app', fork: null, title: 't', body: 'b', creds: {}, exec, ...extra });
+const prCalls = (calls) => calls.filter((a) => a[0] === 'pr');
+
+test('openPr: fork push with --head owner:branch', () => {
+  const { exec, calls } = labelRecorder();
+  assert.equal(open(exec, { fork: 'me/brief2app' }), 'url');
   assert.ok(calls.some((a) => a[0] === 'repo' && a[1] === 'fork'));
   assert.ok(calls.some((a) => a.includes('https://github.com/me/brief2app.git')));
-  assert.ok(calls.filter((a) => a[0] === 'pr').at(-1).includes('me:improve/x'));
+  assert.ok(prCalls(calls).at(-1).includes('me:improve/x'));
+});
+
+test('openPr: brief2app is always the first label, with the caller labels after it, never twice', () => {
+  const { exec, calls } = labelRecorder();
+  open(exec);
+  assert.deepEqual(labelsOf(prCalls(calls)[0]), ['brief2app', 'self-improvement', 'scope:generic']);
+  const org = labelRecorder();
+  open(org.exec, { labels: ['self-improvement', 'scope:org', 'brief2app'] });
+  assert.deepEqual(labelsOf(prCalls(org.calls)[0]), ['brief2app', 'self-improvement', 'scope:org']);
+  const none = labelRecorder();
+  open(none.exec, { labels: [] });
+  assert.deepEqual(labelsOf(prCalls(none.calls)[0]), ['brief2app']);
+});
+
+test('openPr: a missing label is created, then the PR opens with every label', () => {
+  const { exec, calls } = labelRecorder({ missing: ['brief2app', 'scope:generic'] });
+  const state = {};
+  assert.equal(open(exec, { state }), 'url');
+  const creates = calls.filter((a) => a[0] === 'label');
+  assert.deepEqual(creates.map((a) => a[2]), ['brief2app', 'self-improvement', 'scope:generic']);
+  assert.deepEqual(creates[0].slice(3), ['--repo', 'up/brief2app', '--color', '5319e7', '--description', 'Opened through brief2app']);
+  assert.deepEqual(prCalls(calls).map(labelsOf), [['brief2app', 'self-improvement', 'scope:generic'], ['brief2app', 'self-improvement', 'scope:generic']]);
+  assert.equal(state.droppedLabels, undefined);
+});
+
+test('openPr: a label that already exists is not an error when it is created again', () => {
+  let first = true;
+  const { exec, calls } = labelRecorder({ prCreate: () => { if (first) { first = false; throw new Error('label problem'); } return 'url\n'; }, labelCreate: () => 'label already exists' });
+  assert.equal(open(exec), 'url');
+  assert.deepEqual(labelsOf(prCalls(calls).at(-1)), ['brief2app', 'self-improvement', 'scope:generic']);
+});
+
+test('openPr: labels that cannot be created are dropped, brief2app stays and the drop is recorded', () => {
+  const { exec, calls } = labelRecorder({
+    missing: ['self-improvement', 'scope:generic'],
+    labelCreate: (name) => (name === 'brief2app' ? 'ok' : 'HTTP 403: Resource not accessible'),
+  });
+  const state = {};
+  assert.equal(open(exec, { state }), 'url');
+  assert.deepEqual(labelsOf(prCalls(calls).at(-1)), ['brief2app']);
+  assert.deepEqual(state.droppedLabels, ['self-improvement', 'scope:generic']);
+});
+
+test('openPr: when brief2app cannot be applied it throws and never opens an unlabelled PR', () => {
+  const { exec, calls } = labelRecorder({ missing: ['brief2app'], labelCreate: () => 'HTTP 403: Resource not accessible' });
+  const state = {};
+  assert.throws(() => open(exec, { state }), /could not open the pull request with the brief2app label on up\/brief2app.*gh label create brief2app --repo up\/brief2app.*never opened without it/s);
+  assert.ok(prCalls(calls).every((a) => labelsOf(a).includes('brief2app')), 'every create attempt names brief2app');
+  assert.equal(state.url, undefined);
+  assert.deepEqual([state.commit, state.pushed], ['ok', true]);
+});
+
+test('openPr: an error that is not about a label is thrown at once, with no label created', () => {
+  const { exec, calls } = labelRecorder({ prCreate: () => { throw new Error('network down'); } });
+  assert.throws(() => open(exec), /network down/);
+  assert.equal(calls.filter((a) => a[0] === 'label').length, 0);
+  assert.equal(prCalls(calls).length, 1);
 });
 
 test('prepare: patch-controlled checks run without credentials', (t) => {
