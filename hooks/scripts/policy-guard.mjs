@@ -4,7 +4,8 @@
 // code edits outside .brief2app/ before a valid G2 approval; secret files; edits to the
 // append-only approvals log; mutating shell commands before G2; denylisted/unapproved packages;
 // background commands and polling loops in developer and integrator subagents (foreground rule);
-// pattern kills (pkill, killall, kill $(pgrep ...), fuser -k) in those subagents.
+// pattern kills (pkill, killall, kill $(pgrep ...), fuser -k) in those subagents;
+// writes to .brief2app/lessons and, for developer agents, to agent profiles (lessons-guard.mjs, ADR-035).
 // Fails closed on error.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,7 @@ import { isApproved } from '../../lib/approvals.mjs';
 import { isInside } from '../../lib/fsutil.mjs';
 import { findSecrets } from '../../lib/redact.mjs';
 import { check } from '../../lib/budget.mjs';
+import { bashReason, editReason } from './lessons-guard.mjs';
 import { isPollingLoop, isBlindSleep, isForegroundRole, isPatternKill } from '../../lib/agent-health.mjs';
 
 export const FOREGROUND_RULE = 'developers and integrators run every command in the foreground: set the Bash timeout to 600000 ms, '
@@ -203,7 +205,11 @@ export function decide(input, { env = process.env, pluginRoot = fileURLToPath(ne
   const g2 = () => isApproved(run.dir, 'G2');
   const cwd = path.resolve(input.cwd || projectRoot);
 
+  const lessonsCtx = { root: projectRoot, cwd, agentType: input.agent_type, env };
+
   if (EDIT_TOOLS.has(tool)) {
+    const lessonsReason = editReason(editTargets(ti), lessonsCtx);
+    if (lessonsReason) return blocked(lessonsReason);
     for (const t of editTargets(ti)) {
       const abs = path.resolve(cwd, t);
       if (isSecretPath(abs)) return blocked(`writing ${t} is blocked: it matches a secret file pattern. Use the secret manager.`);
@@ -220,6 +226,8 @@ export function decide(input, { env = process.env, pluginRoot = fileURLToPath(ne
     const fg = foregroundReason(input);
     if (fg) return blocked(fg);
     const command = String(ti.command || '');
+    const lessonsReason = bashReason(command, lessonsCtx);
+    if (lessonsReason) return blocked(lessonsReason);
     const pkgReason = checkPackages(command, { effective, architecture });
     if (pkgReason) return blocked(pkgReason);
     if (/(^|[\s/])\.brief2app\/runs\/[^\s]*approvals\.jsonl/.test(command) && />/.test(command)) {

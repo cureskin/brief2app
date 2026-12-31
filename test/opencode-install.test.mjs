@@ -117,7 +117,7 @@ test('CLI: opencode install writes into the project, is idempotent, never touche
   assert.equal(r1.code, 0, r1.stderr);
   assert.equal(r1.json.base, path.join(project, '.opencode'));
   assert.equal(r1.json.deps, 'present');
-  assert.ok(r1.json.created.length > 40 && r1.json.created.filter((f) => f.startsWith('agents/')).length === 26);
+  assert.ok(r1.json.created.length > 40 && r1.json.created.filter((f) => f.startsWith('agents/')).length === 27);
   assert.deepEqual([r1.json.updated, r1.json.kept, r1.json.removed], [[], [], []]);
   assert.match(r1.json.next, /opencode debug agents --standalone/);
   const skill = fs.readFileSync(path.join(project, '.opencode', 'skills', 'brief2app-build', 'SKILL.md'), 'utf8');

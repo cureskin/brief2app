@@ -9,6 +9,7 @@ A run writes agent profiles into your project, and `brief2app opencode install` 
 | `onboard-developer` | `<repo>-developer` written by `brief2app onboard agents` | the base `developer` profile, `lib/project-profile.mjs`, the repo map, the rules files, the onboarding's org config |
 | `compliance-agent` | `compliance-<domain>` written by `brief2app compliance agents <run>` | the base `compliance-reviewer`, `lib/compliance.mjs` and `defaults/compliance`, the run's `compliance-scope.json`, `compliance-plan.json`, `compliance-profile.json` and effective config |
 | `lane-developer` | `<repo>-developer` of the continuous flow, written by `brief2app agents write-developer` | the base `developer` profile, `lib/agent-lane.mjs`, the run's effective config, and the "Your repo" section, which is yours |
+| `lane-migration-developer` | `<repo>-migration-developer`, written by `brief2app agents write-developer --kind migration` | the base `migration-developer` profile, `lib/agent-lane.mjs`, the run's effective config, and the "Your repo" section, which is yours |
 | install files (opencode) | `.opencode/agents`, `skills`, `commands`, `plugins/brief2app.js` | the plugin's profiles and skills, the notes template, the plugin and data folders, the install options |
 
 Files in a runtime's folder that brief2app did not generate (no provenance, no generated-by marker) are never listed or touched; a file the runtime mirror copied (kind `mirror`) belongs to `runtimes sync`, not to the refresh.
@@ -82,6 +83,10 @@ A release that changes what brief2app puts on disk ships a migration (`migration
 ## Both CLIs
 
 A generated profile is written to `.claude/agents` and `.opencode/agents` with the same provenance, so `status` lists both copies (the warnings count one profile once) and `refresh` regenerates each in its own format. A file you add by hand to one CLI's folder is mirrored by `brief2app runtimes sync` ([OPENCODE.md](OPENCODE.md#using-both-clis-in-one-project)); mirrored copies have a provenance line of kind `mirror` and are not listed here.
+
+## Lessons are not part of a profile
+
+What developer agents learn from reviews lives in `.brief2app/lessons/<role>.json` (ADR-035, [LESSONS.md](LESSONS.md)), read by the agent at its start with `brief2app lessons show <role>`. No generated profile contains it, so a lesson never makes a profile stale or hand-edited, and `agents refresh` can neither drop nor change one.
 
 ## Limits
 

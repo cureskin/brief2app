@@ -40,6 +40,8 @@ Agents and skills a run generates (`<repo>-developer`, `compliance-<domain>`, th
 
 One project folder serves Claude Code and opencode: generated agents are written for both, and agents, commands and skills you add to one are mirrored to the other (`brief2app runtimes sync`, automatic at session start; [docs/OPENCODE.md](docs/OPENCODE.md#using-both-clis-in-one-project)). A plugin update that changes what is on disk ships a versioned migration that runs, with a backup, before the next task starts (`brief2app setup status|migrate|rollback`, org config `setup.autoMigrate`; [docs/AGENT-REFRESH.md](docs/AGENT-REFRESH.md#after-a-plugin-update)).
 
+Developer agents learn from reviews: a `migration-developer` profile covers structural changes that keep behaviour (moves, renames, consistency), and every developer-type agent reads and records short lessons in one file under `.brief2app/lessons/` that Claude Code and opencode share. Agents never edit profiles; `brief2app lessons add|list|show|remove` validates what is stored, and `pr-digest` lists new lessons. See [docs/LESSONS.md](docs/LESSONS.md).
+
 Optional companion plugins (ponytail for the developer subagents, and three superpowers skills) cut developer tokens; install them once yourself, since a plugin cannot install another. See [docs/ORG-SETUP.md](docs/ORG-SETUP.md#11-companion-plugins-optional-recommended).
 
 ## Use
@@ -107,6 +109,7 @@ Every task PR carries a `verification-report` [pull request artifact](https://do
 - [docs/PROOF.md](docs/PROOF.md): proof of each change (pull request artifacts), per change type
 - [docs/SECURITY.md](docs/SECURITY.md): threat model, sandboxing, observability
 - [docs/ADAPTERS.md](docs/ADAPTERS.md): neutral core and the Claude Code adapter (running on other agent terminals)
+- [docs/LESSONS.md](docs/LESSONS.md): the migration developer and the lessons developer agents keep from reviews (`brief2app lessons`)
 - [docs/AGENT-REFRESH.md](docs/AGENT-REFRESH.md): generated agents and skills after a plugin update (`brief2app agents status|refresh`)
 - [docs/DECISIONS.md](docs/DECISIONS.md): open-question defaults and ADRs
 - [docs/DEVIATIONS.md](docs/DEVIATIONS.md): where the implementation differs from the spec

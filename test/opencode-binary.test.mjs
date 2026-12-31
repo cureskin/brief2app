@@ -37,7 +37,7 @@ test('opencode debug agents lists every installed agent in subagent mode with it
   const agents = JSON.parse(r.stdout.slice(r.stdout.indexOf('[\n')));
   const byId = Object.fromEntries(agents.map((a) => [a.id, a]));
   const roles = fs.readdirSync(path.join(ROOT, 'agents'), { recursive: true }).filter((f) => f.endsWith('.md')).map((f) => path.basename(f, '.md'));
-  assert.equal(roles.length, 26);
+  assert.equal(roles.length, 27);
   for (const role of roles) {
     assert.ok(byId[role], `${role} is listed`);
     assert.equal(byId[role].mode, 'subagent', role);

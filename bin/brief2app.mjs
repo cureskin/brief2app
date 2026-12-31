@@ -53,6 +53,8 @@ import * as agentSync from '../lib/agent-sync.mjs';
 import * as runtimesSync from '../lib/runtimes-sync.mjs';
 import { sessionStart as startSession, warningLines as sessionWarnings } from '../lib/session-start.mjs';
 import * as setup from '../lib/setup-migrate.mjs';
+import * as lessons from '../lib/lessons.mjs';
+import * as lane from '../lib/agent-lane.mjs';
 import { DEFAULT_TIERS, MODEL_TIERS, modelTable } from '../lib/models.mjs';
 import { selectSources, telemetryEnvFor } from '../lib/cost/index.mjs';
 import { headersEnvName, shellLines } from '../lib/cost/otlp.mjs';
@@ -415,7 +417,7 @@ commands.plan = async ([action, runId, ...rest]) => {
   } else if (action === 'batches') {
     const phase = plan.phases.find((p) => p.id === rest[0]);
     if (!phase) throw new UsageError(`plan batches <runId> <phaseId>; phases: ${plan.phases.map((p) => p.id).join(', ')}`);
-    out({ phase: phase.id, batches: parallelBatches(phase.tasks, eff?.config?.budgets?.maxParallelDevelopers ?? 4) });
+    out({ phase: phase.id, batches: parallelBatches(phase.tasks, eff?.config?.budgets?.maxParallelDevelopers ?? 4), roles: Object.fromEntries(phase.tasks.map((t) => [t.id, t.ownerRole])) });
   } else throw new UsageError('plan check|render|batches <runId>');
 };
 
@@ -1500,7 +1502,7 @@ commands['agents-health'] = async ([runId, ...rest]) => {
 // ---- running-agents registry (runtime-neutral): who runs which task, for the delivery manager and agents-health
 
 const AGENTS_USAGE = 'agents start <runId> <taskId> --agent-id <id> --role <role> [--lane <l>] [--phase <p>] [--worktree <dir>] | agents stop <runId> --agent-id <id> | agents list <runId>'
-  + ' | agents status [<runId>] [--global] | agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global] | agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--force]';
+  + ' | agents status [<runId>] [--global] | agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global] | agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--kind developer|migration] [--force]';
 
 /** `agents status|refresh|write-developer`: generated agents and skills against the plugin and the run (ADR-034). */
 async function agentsSync(action, positionals, values) {
@@ -1510,9 +1512,13 @@ async function agentsSync(action, positionals, values) {
   const config = dir ? effectiveOf(dir)?.config ?? null : await agentSync.loadConfig({ root });
   if (action === 'write-developer') {
     if (!run || !values.repo || !values.description || !values['preamble-file']) throw new UsageError(AGENTS_USAGE);
-    const role = impact.developerRole(values.repo);
+    const kind = values.kind ?? 'developer';
+    if (!Object.hasOwn(lane.LANES, kind)) throw new UsageError(`--kind must be developer or migration; ${AGENTS_USAGE}`);
+    const role = kind === 'migration' ? impact.migrationRole(values.repo) : impact.developerRole(values.repo);
+    const collision = impact.roleCollisions([values.repo])[0];
+    if (collision) throw new Error(collision);
     const r = agentSync.writeLaneDeveloper({
-      root, run, role, description: values.description, preamble: fs.readFileSync(path.resolve(root, values['preamble-file']), 'utf8'), config, rt: runtime(), force: values.force,
+      root, run, role, description: values.description, preamble: fs.readFileSync(path.resolve(root, values['preamble-file']), 'utf8'), config, rt: runtime(), force: values.force, laneId: kind, repo: values.repo,
     });
     out({ ...r, role, next: r.errors ? undefined : 'run "profiles validate"; if the session does not list the new agent type, ask the human to reload agents (/agents) once' });
     if (r.errors) process.exitCode = 1;
@@ -1526,12 +1532,55 @@ async function agentsSync(action, positionals, values) {
   if (r.errors.length) process.exitCode = 1;
 }
 
+// ---- lessons: what developer-type agents learned from reviews (ADR-035); the only writer of .brief2app/lessons
+
+commands.lessons = async ([action, ...rest]) => {
+  const usage = 'lessons add <role> --lesson "<one rule>" --evidence <PR thread URL | finding:<id> | run:<run-id>> [--evidence ...] | lessons list [<role>] [--retired] | lessons show <role> | lessons remove <role> <lessonId> [--reason <text>] | lessons ack <role>   (a person accepts a lessons file that was edited outside this command)';
+  if (!['ack', 'add', 'list', 'show', 'remove'].includes(action)) throw new UsageError(usage);
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
+    lesson: { type: 'string' }, evidence: { type: 'string', multiple: true }, reason: { type: 'string' }, retired: { type: 'boolean', default: false },
+  } });
+  const root = projectRoot();
+  const [role, id] = positionals;
+  if (action === 'list') {
+    if (positionals.length > 1) throw new UsageError(usage);
+    out({ lessons: lessons.list(root, role ?? null).map((d) => (values.retired ? d : { ...d, retired: d.retired.length })) });
+    return;
+  }
+  if (!role) throw new UsageError(usage);
+  if (action === 'show') {
+    if (id) throw new UsageError(usage);
+    process.stdout.write(lessons.render(root, role));
+    return;
+  }
+  if (action === 'ack') {
+    if (id) throw new UsageError(usage);
+    out({ role, ...await lessons.acknowledge(root, role) });
+    return;
+  }
+  if (action === 'remove') {
+    if (!id || positionals.length > 2) throw new UsageError(usage);
+    out(await lessons.remove(root, role, id, { reason: values.reason }));
+    return;
+  }
+  if (positionals.length > 1 || !values.lesson) throw new UsageError(usage);
+  try {
+    const added = await lessons.add(root, role, { lesson: values.lesson, evidence: values.evidence ?? [] });
+    st.ensureGitignore(root);
+    out({ role, ...added });
+  } catch (err) {
+    if (!(err instanceof lessons.LessonRejected)) throw err;
+    out({ role, action: 'rejected', errors: err.errors, next: 'reword the lesson as one concise rule of coding practice with evidence, or leave it out' });
+    process.exitCode = 1;
+  }
+};
+
 commands.agents = async ([action, ...rest]) => {
   if (!['start', 'stop', 'list', 'status', 'refresh', 'write-developer'].includes(action)) throw new UsageError(AGENTS_USAGE);
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
     'agent-id': { type: 'string' }, role: { type: 'string' }, lane: { type: 'string' }, phase: { type: 'string' }, worktree: { type: 'string' },
     global: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false }, force: { type: 'boolean', default: false }, prune: { type: 'boolean', default: false },
-    repo: { type: 'string' }, description: { type: 'string' }, 'preamble-file': { type: 'string' },
+    repo: { type: 'string' }, description: { type: 'string' }, 'preamble-file': { type: 'string' }, kind: { type: 'string' },
   } });
   if (['status', 'refresh', 'write-developer'].includes(action)) return agentsSync(action, positionals, values);
   const { dir } = runCtx(positionals[0]);
@@ -1589,8 +1638,20 @@ function prWatchConfigOf(dir) {
   return { prWatch: config.cicd?.prWatch, requireApprovalOnHead: config.merge?.requireApprovalOnHead === true, proof: config.proof };
 }
 
+/**
+ * `lessons:` lines for the watcher and the digest: lessons added after the last digest of this run (the run's start before the
+ * first one) up to a cutoff taken before they are read. `markSeen()` records that cutoff as the new point; the digest calls it
+ * only after it has been shown, so a failed poll shows the same lessons next time and one added meanwhile is never skipped.
+ */
+function lessonLines(dir, state) {
+  const seen = artifactPath(dir, 'lessons-seen.json');
+  const until = new Date().toISOString();
+  const r = lessons.digestLines(projectRoot(), { since: readJsonIfExists(seen)?.at ?? state?.createdAt ?? null, until });
+  return { lines: r.lines, markSeen: () => writeJson(seen, { at: until }) };
+}
+
 commands['watch-prs'] = async ([runId, ...rest]) => {
-  const { dir } = runCtx(runId);
+  const { dir, state } = runCtx(runId);
   const usage = 'watch-prs <runId> [--interval-sec 120] [--max-minutes 360] [--max-failures 5] [--no-agents-health] [--stale-minutes 30]';
   const config = prWatchConfigOf(dir);
   const { values } = parseArgs({ args: rest, options: {
@@ -1607,7 +1668,7 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
   const hOpts = healthOptions(dir, values, usage);
   const health = values['no-agents-health'] ? null : () => runtime().agentsHealth(hOpts);
-  const warnings = await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null });
+  const warnings = [...await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null }), ...lessonLines(dir, state).lines];
   for (const w of warnings) log(w);
   const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health, config, warnings });
   out(result);
@@ -1615,13 +1676,15 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
 };
 
 commands['pr-digest'] = async ([runId, ...rest]) => {
-  const { dir } = runCtx(runId);
+  const { dir, state } = runCtx(runId);
   const { values } = parseArgs({ args: rest, options: { json: { type: 'boolean', default: false } } });
-  const warnings = await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null });
+  const lesson = lessonLines(dir, state);
+  const warnings = [...await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null }), ...lesson.lines];
   const poll = await prWatch.pollOnce({ runDir: dir, config: prWatchConfigOf(dir), warnings });
   const digest = poll.digest ?? { generatedAt: new Date().toISOString(), prs: [], nextMerge: [], ...(warnings.length ? { warnings } : {}) };
   if (values.json) out(digest);
   else process.stdout.write(`${prDigest.digestLines(digest).join('\n')}\n`);
+  lesson.markSeen();
 };
 
 /** The run's GitHub account: `cicd.prWatch.selfLogin`, else `merge-order.json` `selfLogin`. */
@@ -2161,9 +2224,9 @@ commands.retro = async ([action, runId]) => {
     const onboarding = state.project ? pp.onboardingDir(projectRoot(), state.project) : null;
     const engineReports = retroMetrics.engineReportFiles(dir, onboarding);
     const previous = improve.recentRetros({ limit: 11 }).filter((r) => r.runId !== runId).slice(0, 10);
-    const inputs = retroMetrics.buildInputs({ runId, org, costReport: readJsonIfExists(reportFile(dir)), engineReports, previous });
+    const inputs = retroMetrics.buildInputs({ runId, org, costReport: readJsonIfExists(reportFile(dir)), engineReports, previous, lessons: lessons.retroInputs(projectRoot()) });
     writeJson(inputsFile, assertValid('retro-inputs.schema.json', inputs, retroMetrics.INPUTS_FILE));
-    out({ file: inputsFile, metrics: inputs.metrics.length, engines: inputs.engines.map((e) => ({ id: e.id, status: e.status, added: e.added, confirmed: e.confirmed, contradicted: e.contradicted })),
+    out({ file: inputsFile, metrics: inputs.metrics.length, lessons: inputs.lessons?.length ?? 0, engines: inputs.engines.map((e) => ({ id: e.id, status: e.status, added: e.added, confirmed: e.confirmed, contradicted: e.contradicted })),
       ...(inputs.enginesReason ? { enginesReason: inputs.enginesReason } : {}), draftProposals: inputs.draftProposals.map((p) => p.slug), missing: inputs.missing });
     return;
   }
@@ -2294,7 +2357,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells, registered agents of unknown liveness)
   agents start <runId> <taskId> --agent-id <id> --role <r> [--lane --phase --worktree] | agents stop <runId> --agent-id <id> | agents list <runId>   (registry of running agents, agents-running.json)
   agents status [<runId>] [--global]   agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global]   (generated agents, skills and commands against the plugin: up-to-date, stale, update-required (no plugin version), hand-edited, orphaned; refresh regenerates the stale and update-required ones, a .new beside a hand-edited one; ADR-034, ADR-036)
-  agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--force]   (the <repo>-developer of the continuous flow, with its provenance)
+  agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--kind developer|migration] [--force]   (the <repo>-developer or <repo>-migration-developer of the continuous flow, with its provenance)
+  lessons add <role> --lesson <rule> --evidence <url|finding:id|run:id> | lessons list [<role>] [--retired] | lessons show <role> | lessons remove <role> <id> | lessons ack <role>   (what developer agents learned from reviews, ADR-035; the only writer; ack is for a person who has read an edited file)
   setup status|migrate [--dry-run]|rollback <backup>   (the project's setup layout version against the plugin's migrations/; migrations run at session start, init-run and before an agent starts, with a backup under .brief2app/backups; ADR-036)
   runtimes sync [--dry-run]|status   (mirror agents, commands and skills added by hand to one CLI's folder (Claude Code or opencode) to the other's, converted; reports what it will not mirror and why)
   config show|validate [file]|init|migrate <file>
