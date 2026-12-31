@@ -406,3 +406,38 @@ test('migration 002 waits for a running agent like every migration, and leaves a
   assert.match(read(mine), /a phrase I like/);
   assert.equal(prov.read(read(mine)), null);
 });
+
+test('adoption keeps what ties the profile to its repo: the description and the goal that names the repo survive, the plugin\'s own header keys are regenerated', async (t) => {
+  const { root, files } = legacyLanes(t, ['shop-developer']);
+  const { file, text } = files['shop-developer'];
+  const customized = text
+    .replace('    - Implement the task\'s acceptance criteria with tests\n', '    - Implement the task\'s acceptance criteria with tests in acme/shop only\n')
+    .replace(/^ {4}- The affected checks.*$/m, '    - Tests and lint pass locally before returning done');
+  assert.notEqual(customized, text);
+  fs.writeFileSync(file, customized);
+  const r = await setup.migrate({ root, now: NOW });
+  assert.deepEqual(r.warnings, [], 'the repo is named in the "Your repo" section, so the goal is derived without a warning');
+  const now = read(file);
+  const fm = (await import('../lib/frontmatter.mjs')).parseFrontmatter(now).frontmatter;
+  assert.equal(fm.description, 'shop-developer of shop.');
+  assert.deepEqual(fm['x-brief2app'].goals, ['Implement the task\'s acceptance criteria with tests in acme/shop only', 'Touch only files matching the task\'s filesOwned', fm['x-brief2app'].goals[2]]);
+  assert.match(fm['x-brief2app'].goals[2], /^The affected checks \(lint, type-check, related tests\)/, 'the plugin\'s other goals are the current ones');
+  assert.equal(fm['x-brief2app'].modelTier, 'build', 'plugin-owned keys come from the plugin');
+  assert.equal(fm['x-brief2app'].goals.length, 3);
+  const next = await setup.migrate({ root, now: NOW + 9 });
+  assert.equal(next.status, 'up-to-date');
+  const refreshed = cli(root, ['agents', 'refresh'], CLAUDE);
+  assert.deepEqual([refreshed.json.refreshed, refreshed.json.adopted], [[], []]);
+  const again = lane.render({ role: 'shop-developer', description: fm.description, preamble: lane.preambleOf(now), goals: lane.repoGoalsOf(now, lane.preambleOf(now)).kept });
+  assert.equal(lane.repoGoalsOf(again, lane.preambleOf(now)).kept.length, 1, 'a later render keeps it too, so a refresh does not lose it');
+});
+
+test('a goal that names a repo the "Your repo" section does not mention is kept and warned about', async (t) => {
+  const { root, files } = legacyLanes(t, ['shop-developer']);
+  const { file, text } = files['shop-developer'];
+  fs.writeFileSync(file, text.replace('    - Touch only files matching', '    - Implement it in other/place only\n    - Touch only files matching'));
+  const r = await setup.migrate({ root, now: NOW });
+  assert.match(r.warnings[0], /shop-developer\.md: the goal "Implement it in other\/place only" names a repo that the "Your repo" section does not mention: kept as it was/);
+  assert.match(read(file), /Implement it in other\/place only/);
+  assert.ok(prov.read(read(file)));
+});
