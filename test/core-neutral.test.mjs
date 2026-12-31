@@ -24,6 +24,7 @@ const ALLOWLIST = [
   { file: 'bin/brief2app.mjs', line: /'\.claude-plugin', 'marketplace\.json'/, reason: 'ci release-check reads the plugin marketplace manifest of this repo' },
   { file: 'lib/repo-facts.mjs', line: /\\\.claude\\\/rules/, reason: 'a fact about an onboarded repo (its existing .claude/rules files), recorded the same under any runtime' },
   { file: 'lib/project-profile.mjs', line: /^ \* \.claude\/rules, plain Markdown for any agent\)/, reason: 'doc comment: generated rules use the paths: frontmatter of .claude/rules, as plain Markdown for any agent' },
+  { file: 'lib/runtime/opencode.mjs', line: /OPENCODE_DISABLE_CLAUDE_CODE/, reason: 'opencode\'s own switches (named after Claude Code) that stop it reading Claude Code\'s skills folder: the one place that needs both names, since the mirror then copies those skills (ADR-036)' },
   { file: 'lib/resolve-config.mjs', line: /env\.CLAUDE_PLUGIN_OPTION_(ORGCONFIGPATH|SELFIMPROVE)\b/, reason: 'fallback for Claude plugin userConfig options; the skills pass the same values as --user-org-config and --user-self-improve, the neutral path' },
 ];
 
