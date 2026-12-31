@@ -36,6 +36,8 @@ It writes the agents, skills, slash commands (`/brief2app-build`, ...) and the g
 
 For cloud sessions, install at project scope (`--scope project`), because user-only plugins do not load there.
 
+Agents and skills a run generates (`<repo>-developer`, `compliance-<domain>`, the opencode install) record what they came from: after a plugin update `brief2app agents status` lists the stale ones and `brief2app agents refresh` regenerates them (a `.new` beside a hand-edited file, nothing under a running agent); it runs by itself at session start unless the org config sets `agents.autoRefresh: false` ([docs/AGENT-REFRESH.md](docs/AGENT-REFRESH.md)).
+
 Optional companion plugins (ponytail for the developer subagents, and three superpowers skills) cut developer tokens; install them once yourself, since a plugin cannot install another. See [docs/ORG-SETUP.md](docs/ORG-SETUP.md#11-companion-plugins-optional-recommended).
 
 ## Use
@@ -98,6 +100,7 @@ To add a framework, add `defaults/compliance/frameworks/<ID>.md` in the same for
 - [docs/FORKING.md](docs/FORKING.md): run your own fork
 - [docs/SECURITY.md](docs/SECURITY.md): threat model, sandboxing, observability
 - [docs/ADAPTERS.md](docs/ADAPTERS.md): neutral core and the Claude Code adapter (running on other agent terminals)
+- [docs/AGENT-REFRESH.md](docs/AGENT-REFRESH.md): generated agents and skills after a plugin update (`brief2app agents status|refresh`)
 - [docs/DECISIONS.md](docs/DECISIONS.md): open-question defaults and ADRs
 - [docs/DEVIATIONS.md](docs/DEVIATIONS.md): where the implementation differs from the spec
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): milestone → files → checks
