@@ -46,6 +46,7 @@ import { writeRunBin } from '../lib/run-bin.mjs';
 import { ensureDeps } from '../lib/deps-install.mjs';
 import * as opencodeInstall from '../lib/runtime/opencode-install.mjs';
 import * as registry from '../lib/agents-registry.mjs';
+import * as agentSync from '../lib/agent-sync.mjs';
 import { DEFAULT_TIERS, MODEL_TIERS, modelTable } from '../lib/models.mjs';
 import { selectSources, telemetryEnvFor } from '../lib/cost/index.mjs';
 import { headersEnvName, shellLines } from '../lib/cost/otlp.mjs';
@@ -209,7 +210,8 @@ commands['init-run'] = async (argv) => {
     return run;
   });
   logEvent(path.join(dir, 'logs'), { runId, stage: 'intake', role: 'orchestrator', event: 'run-created', sources: effective.sources.map((s) => s.layer) });
-  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? []), ...(engineSetup?.warnings ?? []), ...companionWarnings(effective.config, runtime())], next: st.nextStep(st.loadState(dir), order(dir)),
+  const agents = agentSync.sessionStart({ root, run: runId, config: effective.config });
+  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? []), ...(engineSetup?.warnings ?? []), ...companionWarnings(effective.config, runtime()), ...agents.warnings], next: st.nextStep(st.loadState(dir), order(dir)),
     ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved, complianceProfile: existing.complianceProfile, engineInstall: engineSetup.engines } : {}) });
 };
 
@@ -244,6 +246,7 @@ commands.resume = async (argv) => {
   // Existing projects: agents read the live profile, so it must still be the approved one; a newly approved
   // revision replaces the run's manifest copy, which invalidates the impact report and everything after it.
   const profileUpdated = st.loadState(dir).mode === 'existing' ? syncProfile(dir, st.loadState(dir)) : false;
+  const agents = agentSync.sessionStart({ root, run: runId, config: effectiveOf(dir)?.config ?? null });
   const state = st.loadState(dir);
   const changed = st.changedArtifacts(dir, state);
   const reset = [];
@@ -274,7 +277,8 @@ commands.resume = async (argv) => {
   if (state.status === 'rejected') state.status = 'running';
   st.saveState(dir, state);
   out({ runId, bin, status: state.status, changedArtifacts: changed, resetSteps: reset, ...(profileUpdated ? { profileUpdated: true } : {}),
-    ...(engineSetup ? { engineInstall: engineSetup.engines, ...(engineSetup.warnings.length ? { warnings: engineSetup.warnings } : {}) } : {}), next: st.nextStep(st.loadState(dir), order(dir)) });
+    ...(engineSetup ? { engineInstall: engineSetup.engines } : {}),
+    ...([...(engineSetup?.warnings ?? []), ...agents.warnings].length ? { warnings: [...(engineSetup?.warnings ?? []), ...agents.warnings] } : {}), next: st.nextStep(st.loadState(dir), order(dir)) });
 };
 
 /**
@@ -1487,25 +1491,54 @@ commands['agents-health'] = async ([runId, ...rest]) => {
 
 // ---- running-agents registry (runtime-neutral): who runs which task, for the delivery manager and agents-health
 
-commands.agents = async ([action, runId, ...rest]) => {
-  const usage = 'agents start <runId> <taskId> --agent-id <id> --role <role> [--lane <l>] [--phase <p>] [--worktree <dir>] | agents stop <runId> --agent-id <id> | agents list <runId>';
-  if (!['start', 'stop', 'list'].includes(action)) throw new UsageError(usage);
-  const { dir } = runCtx(runId);
-  const file = registry.registryFile(dir);
+const AGENTS_USAGE = 'agents start <runId> <taskId> --agent-id <id> --role <role> [--lane <l>] [--phase <p>] [--worktree <dir>] | agents stop <runId> --agent-id <id> | agents list <runId>'
+  + ' | agents status [<runId>] [--global] | agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global] | agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--force]';
+
+/** `agents status|refresh|write-developer`: generated agents and skills against the plugin and the run (ADR-033). */
+async function agentsSync(action, positionals, values) {
+  const root = projectRoot();
+  const run = positionals[0] ?? null;
+  const dir = run ? runCtx(run).dir : null;
+  const config = dir ? effectiveOf(dir)?.config ?? null : await agentSync.loadConfig({ root });
+  if (action === 'write-developer') {
+    if (!run || !values.repo || !values.description || !values['preamble-file']) throw new UsageError(AGENTS_USAGE);
+    const role = impact.developerRole(values.repo);
+    const r = agentSync.writeLaneDeveloper({
+      root, run, role, description: values.description, preamble: fs.readFileSync(path.resolve(root, values['preamble-file']), 'utf8'), config, rt: runtime(), force: values.force,
+    });
+    out({ ...r, role, next: r.errors ? undefined : 'run "profiles validate"; if the session does not list the new agent type, ask the human to reload agents (/agents) once' });
+    if (r.errors) process.exitCode = 1;
+    return;
+  }
+  const opts = { root, run, config, global: values.global };
+  if (action === 'status') { out(agentSync.status(opts)); return; }
+  const extensionDir = config?.extensions?.agentProfiles ? await fetchProfileDir(config.extensions.agentProfiles, { projectRoot: root }).catch(() => undefined) : undefined;
+  const r = agentSync.refresh({ ...opts, extensionDir, dryRun: values['dry-run'], force: values.force, prune: values.prune });
+  out({ ...r, summary: agentSync.summary(r) });
+  if (r.errors.length) process.exitCode = 1;
+}
+
+commands.agents = async ([action, ...rest]) => {
+  if (!['start', 'stop', 'list', 'status', 'refresh', 'write-developer'].includes(action)) throw new UsageError(AGENTS_USAGE);
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
     'agent-id': { type: 'string' }, role: { type: 'string' }, lane: { type: 'string' }, phase: { type: 'string' }, worktree: { type: 'string' },
+    global: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false }, force: { type: 'boolean', default: false }, prune: { type: 'boolean', default: false },
+    repo: { type: 'string' }, description: { type: 'string' }, 'preamble-file': { type: 'string' },
   } });
+  if (['status', 'refresh', 'write-developer'].includes(action)) return agentsSync(action, positionals, values);
+  const { dir } = runCtx(positionals[0]);
+  const file = registry.registryFile(dir);
   if (action === 'list') {
     out(registry.readRegistry(file));
     return;
   }
-  if (!values['agent-id']) throw new UsageError(usage);
+  if (!values['agent-id']) throw new UsageError(AGENTS_USAGE);
   if (action === 'stop') {
     out({ agentId: values['agent-id'], stopped: await registry.stopAgent(file, values['agent-id']) });
     return;
   }
-  const taskId = positionals[0];
-  if (!taskId || !values.role || positionals.length > 1) throw new UsageError(usage);
+  const taskId = positionals[1];
+  if (!taskId || !values.role || positionals.length > 2) throw new UsageError(AGENTS_USAGE);
   const entry = await registry.startAgent(file, { agentId: values['agent-id'], taskId, role: values.role, lane: values.lane, phase: values.phase, worktree: values.worktree });
   out({ agentId: values['agent-id'], ...entry });
 };
@@ -1536,7 +1569,9 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
   const hOpts = healthOptions(dir, values, usage);
   const health = values['no-agents-health'] ? null : () => runtime().agentsHealth(hOpts);
-  const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health, config });
+  const warnings = agentSync.warningLines({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null });
+  for (const w of warnings) log(w);
+  const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health, config, warnings });
   out(result);
   process.exitCode = code;
 };
@@ -1544,8 +1579,9 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
 commands['pr-digest'] = async ([runId, ...rest]) => {
   const { dir } = runCtx(runId);
   const { values } = parseArgs({ args: rest, options: { json: { type: 'boolean', default: false } } });
-  const poll = await prWatch.pollOnce({ runDir: dir, config: prWatchConfigOf(dir) });
-  const digest = poll.digest ?? { generatedAt: new Date().toISOString(), prs: [], nextMerge: [] };
+  const warnings = agentSync.warningLines({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null });
+  const poll = await prWatch.pollOnce({ runDir: dir, config: prWatchConfigOf(dir), warnings });
+  const digest = poll.digest ?? { generatedAt: new Date().toISOString(), prs: [], nextMerge: [], ...(warnings.length ? { warnings } : {}) };
   if (values.json) out(digest);
   else process.stdout.write(`${prDigest.digestLines(digest).join('\n')}\n`);
 };
@@ -1793,7 +1829,7 @@ commands.opencode = async ([action, ...rest]) => {
     pluginRoot: PLUGIN_ROOT, base, dataDir: rt.dataDir(), profiles, models, tiers, orgConfigPath: values['user-org-config'], selfImprove: values['self-improve'],
   });
   const deps = values['dry-run'] ? 'skipped (dry run)' : ensureDeps({ root: PLUGIN_ROOT, data: rt.dataDir() });
-  const result = opencodeInstall.applyPlan(plan, { base, dryRun: values['dry-run'], version: pluginVersion(), present });
+  const result = opencodeInstall.applyPlan(plan, { base, dryRun: values['dry-run'], version: pluginVersion(), present, inputs: { orgConfigPath: values['user-org-config'] ?? null, selfImprove: values['self-improve'] ?? null } });
   out({ base, global: values.global, dryRun: values['dry-run'], dataDir: rt.dataDir(), deps, ...result,
     next: result.kept.length ? 'kept files differ from what a previous install wrote (edited by hand or not generated by brief2app); delete one to get the current version' : 'restart opencode, or wait for it to reload its config folder; check with: opencode debug agents --standalone' });
 };
@@ -2159,6 +2195,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   sarif map <runId> --task <id> --sarif <dir> [--phase <P>] [--base <ref> --head <ref>] [--repo <dir>]   (findings with controls, domain and SCF ids; hunks holding finding lines)
   agents-health <runId> [--stale-minutes 30] [--within-hours 6]   (flagged subagents only: idle, polling loops, open background shells, registered agents of unknown liveness)
   agents start <runId> <taskId> --agent-id <id> --role <r> [--lane --phase --worktree] | agents stop <runId> --agent-id <id> | agents list <runId>   (registry of running agents, agents-running.json)
+  agents status [<runId>] [--global]   agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global]   (generated agents, skills and commands against the plugin: up-to-date, stale, hand-edited, orphaned; refresh regenerates the stale ones, a .new beside a hand-edited one; ADR-033)
+  agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--force]   (the <repo>-developer of the continuous flow, with its provenance)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
   opencode install [--project <dir> | --global] [--user-org-config <ref>] [--self-improve off|local|on] [--dry-run]   (writes the opencode agents, skills, commands and plugin pointer; see the opencode guide in docs/)
