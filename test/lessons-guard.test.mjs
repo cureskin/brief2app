@@ -131,6 +131,26 @@ test('policy-guard: a cd, pushd or env -C in the same command moves the relative
   assert.equal(bash(root, 'cd .claude/agents && rm api-developer.md', undefined), null, 'the orchestrator edits profiles');
 });
 
+test('policy-guard: every earlier directory stays a candidate for each later cd', (t) => {
+  const root = setup(t);
+  for (const cmd of ['cd src && cd deeper && cd ../../.claude/agents && printf changed > api-developer.md', 'cd a && cd b && cd c && cd ../../../.claude/agents && rm api-developer.md',
+    'cd src; cd deeper; cd ../../.brief2app/lessons; tee developer.json < in']) {
+    assert.match(bash(root, cmd, 'api-developer'), /developer agents never edit agent profiles|lessons are written only/, cmd);
+  }
+  const many = `${Array.from({ length: 12 }, (_, i) => `cd d${i} && cd e${i}`).join(' && ')} && rm api-developer.md`;
+  assert.match(bash(root, many, 'api-developer'), /blocked/, 'too many candidates fall back to the name check');
+  assert.equal(bash(root, 'cd src && cd deeper && cd ../../lib && rm x.js', 'api-developer'), null);
+});
+
+test('policy-guard: env -C and --chdir count when a folder that holds a protected path is removed', (t) => {
+  const root = setup(t);
+  for (const cmd of ['env -C lib rm -rf ../.brief2app', 'env --chdir=lib rm -rf ../.claude', 'env -C lib mv ../.brief2app ../x', 'cd src && env -C lib rm -rf ../../.brief2app']) {
+    assert.match(bash(root, cmd, 'api-developer'), /holds a protected path/, cmd);
+  }
+  assert.equal(bash(root, 'env -C lib rm -rf ../dist', 'api-developer'), null);
+  assert.equal(bash(root, 'env -C lib rm -rf build', 'api-developer'), null);
+});
+
 test('policy-guard: deleting, moving or linking a folder that holds a protected path is refused', (t) => {
   const root = setup(t);
   for (const cmd of ['rm -rf .claude', 'rm -rf .opencode', 'rm -rf .brief2app', 'rm -rf ./.brief2app/', 'rmdir .claude', 'mv .brief2app x', 'mv -t out .brief2app', 'rm -rf .', 'rm -rf -- .claude', 'rm -rf dist .claude']) {

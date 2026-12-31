@@ -176,6 +176,8 @@ test('the hand-off names the agent role, the launch steps start a task as its ow
   assert.ok(!DEV.includes('"developer": "<repo>-developer"') && !MIG.includes('"developer": "<repo>-developer"'));
   const phases = read(path.join(ROOT, 'skills', 'build', 'reference', 'phases.md'));
   assert.match(phases, /launch one agent per task \*\*in a single message\*\* \(parallel\): the task's `ownerRole`/);
+  assert.match(phases, /runs as `<repo>-migration-developer` when the lane has that profile, else as the plugin's `migration-developer`, as in the continuous flow/, 'the phase-branch flow prefers the lane profile too');
+  assert.doesNotMatch(phases, /runs as the plugin's `migration-developer`;/);
   assert.match(phases, /launch one agent per task \(one message, in parallel\): the `agent` the entry names, which is the task's `ownerRole`/);
   assert.match(read(path.join(ROOT, 'agents', 'leadership', 'delivery-manager.md')), /task, `agent` \(its `ownerRole`: `<repo>-migration-developer`/);
 });

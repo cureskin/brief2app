@@ -85,6 +85,7 @@ function launcherDir(words) {
   return null;
 }
 
+const MAX_DIRS = 64;
 const dynamic = (w) => !w || w === '-' || /[$~]/.test(w);
 
 /**
@@ -93,27 +94,36 @@ const dynamic = (w) => !w || w === '-' || /[$~]/.test(w);
  * it cannot compute (`cd "$DIR"`, `cd -`, `popd`) is `unknown`: a relative target is then refused when it is named like a protected file.
  */
 class Where {
-  constructor(cwd) { this.dirs = [cwd]; this.base = cwd; this.unknown = false; }
+  constructor(cwd) { this.dirs = [cwd]; this.unknown = false; }
 
+  /** Every earlier directory may be the current one (a `cd` can run in a subshell), so the new one is resolved against each of them; too many candidates fall back to the name check. */
   cd(word) {
     if (dynamic(word)) { this.unknown = true; return; }
-    this.dirs.push(path.resolve(this.dirs.at(-1), word), path.resolve(this.base, word));
+    const next = new Set([...this.dirs, ...this.dirs.map((d) => path.resolve(d, word))]);
+    if (next.size > MAX_DIRS) { this.unknown = true; return; }
+    this.dirs = [...next];
   }
 
   /** The reasons for a write target `t` of a command that also ran in `extra` (an `env -C` directory). */
   reason(t, ctx, extra = null) {
     const check = (abs) => pathReason(abs, ctx);
     if (path.isAbsolute(t)) return check(t);
-    const dirs = [...this.dirs, ...(extra && !dynamic(extra) ? [path.resolve(this.dirs.at(-1), extra)] : [])];
+    const dirs = this.#withLauncher(extra);
     const hit = dirs.map((d) => check(path.resolve(d, t))).find(Boolean);
     if (hit) return hit;
     if (this.unknown || (extra && dynamic(extra))) return knownNames(ctx).get(path.basename(t)) ?? null;
     return null;
   }
 
-  contains(t, ctx) {
+  contains(t, ctx, extra = null) {
     if (path.isAbsolute(t)) return containsReason(t, ctx);
-    return this.dirs.map((d) => containsReason(path.resolve(d, t), ctx)).find(Boolean) ?? null;
+    return this.#withLauncher(extra).map((d) => containsReason(path.resolve(d, t), ctx)).find(Boolean) ?? null;
+  }
+
+  /** The candidate directories plus, when the command runs under `env -C <dir>`, that directory resolved against each of them. */
+  #withLauncher(extra) {
+    if (!extra || dynamic(extra)) return this.dirs;
+    return [...new Set([...this.dirs, ...this.dirs.map((d) => path.resolve(d, extra))])];
   }
 }
 
@@ -161,7 +171,7 @@ export function bashReason(command, ctx) {
       if (hit) return `${cmd} on a protected path is blocked: ${hit}`;
       if (REMOVERS.has(cmd)) {
         const sources = cmd === 'mv' ? movedFrom(args) : operands(args);
-        const above = sources.map((a) => where.contains(a, ctx)).find(Boolean);
+        const above = sources.map((a) => where.contains(a, ctx, extra)).find(Boolean);
         if (above) return `${cmd} of a folder that holds a protected path is blocked: ${above}`;
       }
     } else if ((cmd === 'sed' || cmd === 'perl') && args.some((a) => /^-[^-]*i|^--in-place/.test(a))) {
