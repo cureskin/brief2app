@@ -1,24 +1,104 @@
 # brief2app on opencode
 
-brief2app runs on opencode (2.x) as well as Claude Code. The deterministic core is the same; the opencode adapter (`lib/runtime/opencode*.mjs`, ADR-032) adds the pieces opencode reads: agents, skills, slash commands and one plugin that runs the guards. Claude Code is unchanged: nothing here is loaded unless you run the install command below or set `B2A_RUNTIME=opencode`.
+brief2app runs on opencode (2.x) as well as Claude Code. The deterministic core is the same; the opencode adapter (`lib/runtime/opencode*.mjs`, ADR-032) adds the pieces opencode reads: agents, skills, slash commands and one plugin that runs the guards. Since ADR-037 opencode installs and updates all of it through its own plugin manager. Claude Code is unchanged: its manifest, marketplace, hooks, skills and agents are not touched, and nothing here is loaded unless you add the plugin to opencode, run the fallback install command below or set `B2A_RUNTIME=opencode`.
 
 Needs Node 22.8+ and opencode 2.x. The opencode 1.x plugin API (`@opencode-ai/plugin`) is not supported.
 
 ## Install
 
-Get the plugin folder (a checkout of this repository, or the folder Claude Code installed it into), then, from anywhere:
+### With opencode's plugin manager (recommended)
 
 ```sh
-node <plugin>/bin/brief2app.mjs opencode install --project <your-app-dir>
+opencode plugin add github:flashsprintsolutions/brief2app#main
 ```
 
-Restart opencode in `<your-app-dir>`. Check what it sees:
+opencode clones the repository with your own git credentials (a private fork works the same through `git+ssh://git@github.com/<owner>/brief2app.git#main`), installs its dependencies, adds the entry to your global config (`~/.config/opencode/opencode.jsonc`) and loads it at the next start. Start opencode in your app folder and check what it sees:
 
 ```sh
 cd <your-app-dir> && opencode debug agents --standalone
 ```
 
-`--standalone` keeps it from starting a background service. The list shows the 26 brief2app agents, each `mode: subagent`.
+`--standalone` keeps it from starting a background service. The list shows the 27 brief2app agents, each `mode: subagent`; the slash commands (`/brief2app-build` and the others) are registered by the same plugin.
+
+To pass options, or to set it up for one project only, write the entry yourself, in the global `~/.config/opencode/opencode.jsonc` or in the project's `opencode.jsonc` (the object form is opencode's `{ "package", "options" }`):
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "github:flashsprintsolutions/brief2app#main",
+      "options": {
+        "orgConfig": "github:acme/standards/org-config.yaml@main",
+        "selfImprove": "on"
+      }
+    }
+  ]
+}
+```
+
+| Option | Same as in Claude Code | What |
+|---|---|---|
+| `orgConfig` (also accepted as `orgConfigPath`) | `orgConfigPath` | The org config: a path, an https URL or `github:owner/repo/path@ref`. It is also written into the skills, as `--user-org-config`. Without it the plugin uses the project's `.brief2app/org-config.yaml`; `BRIEF2APP_ORG_CONFIG` in the environment wins over the option, as in Claude Code |
+| `selfImprove` | `selfImprove` | `off`, `local` or `on` (default `on`) |
+
+A value that cannot be used (a quote or a line break in `orgConfig`, a `selfImprove` that is not one of the three) and any other key is reported on stderr once at start and ignored: a bad option never stops the plugin.
+
+What the plugin does at start (`opencode/server.js`, `lib/runtime/opencode-package.mjs`), with nothing copied into your project:
+
+| Registered with opencode | From |
+|---|---|
+| every agent of the catalog (the plugin's, the org's `extensions.agentProfiles`, the project's) as `mode: subagent`, with the same `permissions` and model the file install exports | `ctx.agent.transform`, through `lib/runtime/opencode-profile.mjs` |
+| the skills, with Claude Code's substitutions resolved from the plugin's own folder and data dir | `ctx.skill.transform`; the rendered folders (a skill's reference files are read from disk) are a cache in `<opencode data dir>/brief2app/skills`, rewritten when they change |
+| `/brief2app-build`, `/brief2app-approve`, `/brief2app-status`, `/brief2app-discover`, `/brief2app-config`, `/brief2app-retro`, `/brief2app-onboard` | `ctx.command.transform`: each loads its skill with the arguments |
+| the guards and checks (see [What the plugin does](#what-the-plugin-does)) | the same code as the file install's plugin |
+
+The agents a run generates (`<repo>-developer`, `compliance-<domain>`) stay files, written to both CLIs' folders ([ADR-036](DECISIONS.md)); opencode reads them itself, so the plugin never registers them twice. An agent, skill or command that already exists, such as a file you wrote or edited, is never registered a second time: yours wins. The org's models (`agents.models`, `agents.tiers`) and profile extension are read at start from the caches (and, when an org config is set and not cached yet, from the network once, for at most 8 seconds), so they apply from the next start on when the first one could not fetch them. The user's own `~/.brief2app/agents` profiles are not registered (the file install does that only with `--global`).
+
+### Update
+
+opencode updates a package that names what it follows (`#main`, `@latest`, a version range, `#semver:`): at startup and every 24 hours it checks for a newer version, installs it and reloads the plugin; if the new version fails to load, the previous one keeps running. On demand:
+
+```sh
+opencode plugin check                 # which package plugins have an update
+opencode plugin update brief2app      # update this one now (no name: every outdated one)
+opencode plugin list                  # what is installed
+```
+
+Run from a project, the plugin's start brings that project up to date too: the setup migrations ([AGENT-REFRESH.md](AGENT-REFRESH.md#after-a-plugin-update)), the refresh of generated agents, and the runtime mirror. Nothing needs a re-run of an install command.
+
+The version that runs: `opencode plugin list`, or `brief2app agents status` and `brief2app setup status` (`package.version`, `package.root`, and `package.active: true` when the process is the package plugin).
+
+### Which version to follow
+
+release-please tags releases `brief2app--v<version>` (two dashes, for example `brief2app--v0.38.0`), and bumps `.claude-plugin/plugin.json`, `package.json` and the lock file together, so the Claude Code plugin and the opencode package always carry one version.
+
+| Spec | Follows | Notes |
+|---|---|---|
+| `github:flashsprintsolutions/brief2app#main` | every merge to `main` | **Recommended**: opencode documents a branch as a followed target. `main` holds only reviewed, CI-green changes, and the plugin's own migrations handle a layout change |
+| `github:flashsprintsolutions/brief2app#semver:>=0.38.0` | releases only | npm's git resolver reads `v?<x.y.z>` from the end of a tag, so `brief2app--v0.38.0` is version 0.38.0 (checked against npm's `@npmcli/git`; not checked inside opencode). Use `>=`: on a 0.x version a caret range such as `^0.38.0` stays in 0.38.x |
+| `github:flashsprintsolutions/brief2app#brief2app--v0.38.0` | nothing: a pinned release | `opencode plugin check` still reports newer ones, `plugin update` installs them |
+| a full commit hash | nothing: pinned | |
+
+Claude Code's marketplace update moves only when `plugin.json` changes version, that is, per release; `#main` moves per merge. Choose a `#semver:` range or a tag when you want releases only.
+
+### Moving from the file-copy install
+
+A project or user that ran `brief2app opencode install` has copies of the agents, skills and commands, and a pointer plugin. With the package plugin they would be registered twice, so:
+
+- **The project's copies are removed by setup migration 003** the first time the package plugin starts in that project: only the files the install manifest (`.opencode/brief2app-install.json`) says nobody edited, after the usual backup in `.brief2app/backups/<ts>/` (`brief2app setup rollback <ts>` puts them back). A file you edited stays, with a `WARN setup:` line, and the package plugin leaves that agent, skill or command to the file. Restart opencode once: in the session where the copies were removed, the old pointer plugin is still loaded, so the package plugin registers nothing until then.
+- **If both are still present** (an edited pointer plugin, or a user-wide install in `~/.config/opencode`) the package plugin registers nothing and says so once on stderr, instead of registering duplicates. Remove the copies with `brief2app opencode uninstall --project <dir>` or `brief2app opencode uninstall --global` (unedited files only; `--dry-run` first), or delete them by hand.
+- The migration runs only where the package plugin runs. A project that is used only through the fallback install is left alone, and one that gets the package plugin later is migrated then. With `setup.autoMigrate: false` run `B2A_OPENCODE_PACKAGE=1 brief2app setup migrate` yourself.
+- While the package plugin runs, `agents refresh` does not rewrite the copied install's files (it would put back what the migration removed).
+
+### Fallback: the file-copy install
+
+When the plugin manager is not an option (an offline machine, a folder you want to pin through files), `brief2app opencode install` still works as before. Get the plugin folder (a checkout of this repository, or the folder Claude Code installed it into), then, from anywhere:
+
+```sh
+node <plugin>/bin/brief2app.mjs opencode install --project <your-app-dir>
+```
+
+Restart opencode in `<your-app-dir>`. Check what it sees with `opencode debug agents --standalone`.
 
 What the command writes, all under `<your-app-dir>/.opencode/` and nowhere else:
 
@@ -39,7 +119,7 @@ Options:
 
 Re-running the command is safe. It rewrites a file only when its content changed, leaves a file you edited by hand alone (it is listed under `kept`; delete it to get the current version), removes the files of a role or skill that is gone while they are unchanged, and never touches an agent file you wrote yourself in `.opencode/agents/`. It never reads or writes a credential, `auth.json`, `.npmrc` or `.env`, and sets up no model provider: use the provider you already configured in opencode.
 
-Run it again after you update the plugin, after you change `agents.models` or `agents.tiers`, and after you add a profile.
+Run it again after you update the plugin, after you change `agents.models` or `agents.tiers`, and after you add a profile. `brief2app opencode uninstall [--project <dir> | --global] [--dry-run]` removes what it wrote that nobody edited (the migration to the package plugin above uses the same rule).
 
 ## Use
 
@@ -71,7 +151,7 @@ A tier left as a Claude name, or not set, writes no `model`: the agent uses the 
 
 ## What the plugin does
 
-`plugins/brief2app.js` loads `opencode/plugin.mjs`, which sets `B2A_RUNTIME=opencode` for its process and, in `setup`, does what Claude Code's hooks do:
+The package plugin (`opencode/server.js`) and the file install's pointer (`plugins/brief2app.js`, which loads `opencode/plugin.mjs`) run the same guard code, and the second has its own plugin id (`brief2app.install`) so the two can be loaded together without a clash. Each sets `B2A_RUNTIME=opencode` for its process and, in `setup`, does what Claude Code's hooks do:
 
 | Claude Code hook | opencode | Notes |
 |---|---|---|
@@ -93,7 +173,8 @@ opencode runs subagents as child sessions in the background. The generated skill
 - **No Claude workflows, OTel export, claude-security or worktree isolation.** The orchestrator runs the same agents itself, cost comes from the ledger, the CI scanners' SARIF is the security input, and brief2app's own worktrees isolate tasks.
 - **No spend cap flag** exists for `opencode run`: the ledger budget is the only cap.
 - **Generated per-run profiles** (`<repo>-developer`, `compliance-*`) keep the `x-brief2app` block, so opencode logs one `ignored unsupported agent fields` warning per file. It is harmless. The installed copies of the plugin's agents omit the block to avoid the noise. Their provenance (which plugin version and sources generated them) is a YAML comment line, which adds no warning.
-- **After a plugin update**, the installed agents, skills and commands and the generated profiles go stale. The plugin's setup refreshes the ones nobody edited (`agents.autoRefresh`, default true); `brief2app agents status` and `agents refresh` do it on demand ([AGENT-REFRESH.md](AGENT-REFRESH.md)). An install made by an older plugin records its options on the next `opencode install`; until then `agents status` reports it as unchecked.
+- **After a plugin update**, the generated profiles go stale, and with the fallback install so do its installed agents, skills and commands. The plugin's setup refreshes the ones nobody edited (`agents.autoRefresh`, default true); `brief2app agents status` and `agents refresh` do it on demand ([AGENT-REFRESH.md](AGENT-REFRESH.md)). The package plugin has nothing installed to go stale: its registrations are built at each start. An install made by an older plugin records its options on the next `opencode install`; until then `agents status` reports it as unchecked.
+- **What opencode's docs do not settle** (checked with opencode 2.7.0 and a local plugin folder, not with `opencode plugin add`): whether a `private: true` package, as this one is (it is never published to npm), installs through `plugin add`; which package manager opencode runs for a git plugin (the plugin finds its dependencies beside its folder as npm leaves them, and installs them into its data dir otherwise); and whether `#semver:` accepts the `brief2app--v<x.y.z>` tags.
 - **A Claude Code terminal that starts opencode** shows both runtimes' variables: detection prefers Claude Code there. Set `B2A_RUNTIME=opencode`.
 
 ## Using both CLIs in one project
@@ -137,4 +218,4 @@ Stop anything you started: `opencode service stop`.
 
 ## Tests
 
-`node --test test/opencode-*.test.mjs test/runtime.test.mjs test/core-neutral.test.mjs`. The unit tests parse the exported agent frontmatter against opencode's agent shape, run the real guards on fake opencode events, and plan and apply installs in temp folders. `test/opencode-binary.test.mjs` runs the real binary (`B2A_OPENCODE_BIN`, PATH, or `~/.opencode/bin/opencode`; skipped when absent) with `debug agents --standalone`, an empty HOME and no provider: it checks the agents are listed, the plugin loads and no warning is logged. No test calls a model.
+`node --test test/opencode-*.test.mjs test/runtime.test.mjs test/core-neutral.test.mjs test/setup-migrate.test.mjs`. The unit tests parse the exported agent frontmatter against opencode's agent shape, run the real guards on fake opencode events, plan and apply installs in temp folders, and run the package plugin's `setup` on a fake plugin context (registrations, options, the install it must not duplicate, migration 003) and check the package exports and the unchanged Claude Code manifests. `test/opencode-binary.test.mjs` runs the real binary (`B2A_OPENCODE_BIN`, PATH, or `~/.opencode/bin/opencode`; skipped when absent) with `debug agents --standalone`, an empty HOME and no provider: it checks the agents are listed, the plugin loads and no warning is logged. A second test loads this folder as a package plugin (a `plugins` entry with the folder's path, which is how opencode loads a local package) and compares every brief2app agent with the file install's, field by field. No test calls a model.

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { ROOT, tmpProject, write, cli } from './helpers.mjs';
 import { parseFrontmatter } from '../lib/frontmatter.mjs';
 import { sha256 } from '../lib/fsutil.mjs';
-import { ensureDeps, resolvableFrom } from '../lib/deps-install.mjs';
+import { depsStamp, ensureDeps, resolvableFrom } from '../lib/deps-install.mjs';
 import * as inst from '../lib/runtime/opencode-install.mjs';
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort();
@@ -188,4 +188,28 @@ test('resolvableFrom and ensureDeps: dependencies a package manager installed be
   assert.equal(resolvableFrom(root, 'ajv'), true, 'hoisted next to the plugin folder');
   const run = () => assert.fail('no install: the dependency is already resolvable');
   assert.equal(ensureDeps({ root, data: path.join(dir, 'data'), run }), 'present');
+});
+
+test('ensureDeps: a release changes nothing the install needs, and a plugin folder without a lock file gets npm install of its dependency list', (t) => {
+  const dir = tmpProject(t);
+  const root = path.join(dir, 'plugin');
+  const data = path.join(dir, 'data');
+  const lock = (version, ajv = '8.20.0') => JSON.stringify({ name: 'x', version, packages: { '': { name: 'x', version, dependencies: { ajv } }, 'node_modules/ajv': { version: ajv } } });
+  write(path.join(root, 'package.json'), '{"name":"x","dependencies":{"ajv":"8.20.0"}}');
+  write(path.join(root, 'package-lock.json'), lock('1.0.0'));
+  const calls = [];
+  const run = (cmd, args) => { calls.push(args[0]); write(path.join(data, 'node_modules', 'ajv', 'index.js'), ''); };
+  assert.equal(ensureDeps({ root, data, run }), 'installed');
+  write(path.join(root, 'package-lock.json'), lock('1.1.0'));
+  assert.equal(ensureDeps({ root, data, run }), 'present', 'only the plugin version changed');
+  write(path.join(root, 'package-lock.json'), lock('1.1.0', '8.21.0'));
+  assert.equal(ensureDeps({ root, data, run }), 'installed', 'a dependency changed');
+  assert.equal(depsStamp(root).lock, true);
+  fs.rmSync(path.join(root, 'package-lock.json'));
+  fs.rmSync(data, { recursive: true });
+  assert.equal(ensureDeps({ root, data, run }), 'installed');
+  assert.equal(depsStamp(root).lock, false);
+  assert.deepEqual(calls, ['ci', 'ci', 'install']);
+  write(path.join(root, 'package-lock.json'), 'not json');
+  assert.equal(depsStamp(root).lock, true, 'an unreadable lock file is hashed as it is');
 });

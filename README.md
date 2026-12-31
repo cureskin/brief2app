@@ -26,13 +26,14 @@ To pick up new releases, turn on auto-update for this marketplace in `/plugin` â
 
 ### opencode
 
-brief2app also runs on opencode 2.x. From a checkout of this repository (or the folder Claude Code installed the plugin into):
+brief2app also runs on opencode 2.x, installed and updated by opencode's own plugin manager:
 
 ```sh
-node bin/brief2app.mjs opencode install --project <your-app-dir>
+opencode plugin add github:flashsprintsolutions/brief2app#main     # install (a private fork: git+ssh://git@github.com/<owner>/brief2app.git#main)
+opencode plugin update brief2app                                   # update now; it also updates by itself at startup and every 24 hours
 ```
 
-It writes the agents, skills, slash commands (`/brief2app-build`, ...) and the guard plugin into `<your-app-dir>/.opencode/`, is safe to re-run, and touches `~/.config/opencode` only with `--global`. What works on each runtime, the limits and the check to run with a model are in [docs/OPENCODE.md](docs/OPENCODE.md).
+The plugin registers the agents, skills and slash commands (`/brief2app-build`, ...) and runs the guards, with nothing copied into your project. Options (`orgConfig`, `selfImprove`, the same two as Claude Code's), the versions to follow (`#main`, a `#semver:` range or a release tag `brief2app--v<version>`), moving from the file-copy install, what works on each runtime, the limits and the check to run with a model are in [docs/OPENCODE.md](docs/OPENCODE.md). Claude Code's install and update (above) are unchanged. `node bin/brief2app.mjs opencode install --project <your-app-dir>` remains as the file-copy fallback.
 
 For cloud sessions, install at project scope (`--scope project`), because user-only plugins do not load there.
 
