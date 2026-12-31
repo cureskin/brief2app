@@ -78,6 +78,18 @@ Seven steps, once per project, ending at one human gate, G0.
 
 G0: one gate on the whole profile diff, approved by the approvers the org config lists for the project. "Approve with changes" re-runs only the named steps.
 
+## A whole workspace, one repo at a time, and how repos link
+
+**Every repo of a workspace.** `onboard init --project <name> --all [--exclude a,b]` takes every git repo side by side in the workspace folder, so the human does not list them. The output says what it left out and why: the plugin's own checkout or fork (matched by the org's `selfImprove.target`, its fork remote, or a checkout of the plugin repo), folders that are not git repos, and the folders named in `--exclude`. The org knowledge repo is a repo like any other and is included unless excluded. The repo list is kept in the onboarding state and written as `projects.<name>.repos` for the org file (see below).
+
+**Progress per repo.** `onboard status <name>` lists each repo's status in order `pending`, `snapshot`, `facts`, `read`, `mapped`, `agents`, `done`, with the commit it was onboarded at and when (`done` is set by the G0 approval). For an `--all` project it also lists `newRepos` (git repos now in the workspace that the project lacks) and, apart, the `excluded` ones. The session start, `init-run` and the PR digest each warn once per set of new repos, so a repo cloned later is not forgotten.
+
+**Add repos later, one at a time or together.** `onboard init --project <name> --add <repo>[,<repo>]` (or `onboard add <name> <repo>`), and `--add-new` for every new repo, work for any project: a project may start with one repo (`--repos a`) and grow with `--add b`, then `--add c`. Only the added repos are read, snapshotted, mapped to agents and smoke-tested; the system index, links and flows run again over the whole set; everything else is kept. G0 shows a diff like `--refresh`, with the new repos (`reposAdded`) and the links that changed. Adding a repo that is already onboarded is a no-op with a message; a folder that does not exist, or is not a git repo, is reported as missing and nothing is cloned or changed. Before G0 was first approved, repos that were not read yet are worked on together with the new one.
+
+**How repos link, in the org file.** `projects.<name>.links` is a list of `{from, to, kind, via}`. `kind` is one of `calls-http`, `generated-client`, `shared-store`, `queue`, `deploys` or `ci-workflow`; `via` is a short piece of evidence (the operationIds of a generated client, a collection or store, a queue, a workflow file). Links come only from the scripts: the system index and map (calls, contracts and their generated clients, data stores, queues) and the repos' workflow files (a workflow that calls or deploys another repo of the project). The system mapper may correct a link with a reason (`link-corrections.json`: remove it, or change its kind or evidence); it can never add one. `onboard links <name>` prints them.
+
+**Written as a proposal, never pushed.** G0 shows the proposed change to the org config (`orgConfig` in the gate output: the diff of `projects.<name>.repos` and `links`). A local org file is updated in place after G0 is approved, and only if it is still the file the proposal was made against; the edit touches only the project's lines and keeps comments and formatting. A `github:` org config (or any other that brief2app cannot write) gets `org-config.proposal.yaml` in the onboarding folder and instructions to merge it and open a PR there. `onboard org-config <name>` prepares it again.
+
 ## What onboarding produces
 
 | Output | Scope | Content | Home |
@@ -127,7 +139,8 @@ The TPM decides the size at intake from the brief and the profile; the human can
 - The profile records the commit it was read from per repo. At intake each run compares each repo's default branch with it; changed package scripts, CI workflows, `CLAUDE.md` or `AGENTS.md` files, or a new repo mark it stale.
 - Stale: re-read only changed repos, regenerate their agents and scripts, show the diff at the first gate (the refresh's G0, before the run starts). No full re-onboarding.
 - Learned rules: a human decision during a run becomes a learned rule through the retro or a small PR to the profile.
-- Full re-onboarding only on request, when a repo is added, or when the stack changes.
+- Full re-onboarding only on request or when the stack changes. A repo added later is not a re-onboarding: `onboard init --add <repo>` reads only it (see above).
+- Either CLI continues it: onboarding started under Claude Code resumes under opencode (and the other way round) with the same `onboard init --project <name>` command, because the state is in the project's `.brief2app/` and the runtime that did a step is only recorded ([ADR-038](DECISIONS.md)).
 
 ## Decided
 

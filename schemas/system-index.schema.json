@@ -24,6 +24,9 @@
       "title": { "type": "string" }, "version": { "type": "string" }, "operations": { "type": "array" } } } },
     "clientMethods": { "type": "array", "items": { "type": "object", "required": ["operationId", "repo", "file", "method"], "properties": {
       "operationId": { "type": "string" }, "repo": { "type": "string" }, "file": { "type": "string" }, "method": { "type": "string" }, "package": { "type": ["string", "null"] } } } },
+    "workflowLinks": { "type": "array", "description": "Workflows of one repo that call or deploy another repo of the project (script-built from the repos' workflow facts); with the system map they give the repo links of the org config",
+      "items": { "type": "object", "additionalProperties": false, "required": ["from", "to", "kind", "via"], "properties": {
+        "from": { "type": "string" }, "to": { "type": "string" }, "kind": { "enum": ["deploys", "ci-workflow"] }, "via": { "type": "string" } } } },
     "scriptOwned": { "type": "object", "additionalProperties": false, "required": ["calls", "contracts", "dataStores", "queues", "deployments", "jobs", "dependencyIndex"],
       "description": "Exactly the keys of system-map.json the script writes; the mapper never edits them",
       "properties": {

@@ -152,7 +152,11 @@ projects:
     repos: [shop-api, shop-web]          # folders cloned side by side in the workspace; one missing from the profile makes it stale
     approvers: [lead@acme.example]       # who may approve the profile at G0 (git user.email); empty: anyone
     profileDir: acme-knowledge/projects/shop   # local clone of the org knowledge repo; default .brief2app/projects/shop
+    links:                               # how the repos link: written by onboarding as a proposal after G0, built by script, never by hand
+      - { from: shop-web, to: shop-api, kind: generated-client, via: "getOrder, listOrders" }
 ```
+
+`links` is a list of `{from, to, kind, via}`: `kind` is `calls-http`, `generated-client`, `shared-store`, `queue`, `deploys` or `ci-workflow`, and `via` is short evidence (an operationId, a collection, a queue, a workflow file). `/brief2app:onboard <name> --all` onboards every git repo of the workspace, and `--add <repo>` / `--add-new` add repos one at a time later; each approved round proposes the new `repos` and `links` for this file. A local org file is updated in place only after G0 is approved and only while it is still the file the proposal was made against; for a `github:` org config brief2app writes `org-config.proposal.yaml` in `.brief2app/onboarding/<name>/` and tells you to merge it through a pull request (brief2app never pushes). Both Claude Code and opencode can start, resume and add to an onboarding: its state is in the workspace's `.brief2app/`.
 
 The org config still wins for policy (security, compliance, PR and review rules, secrets, release gates, locked keys) and for new code with no local convention; the project's recorded conventions win for structure and style. The org's compliance frameworks apply to existing projects by default.
 
@@ -206,7 +210,7 @@ Two code-graph engines add to what the onboarding and impact scripts find (ADR-0
 | [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) | 0.13.0 | GitHub release archive for the platform (`-portable` on Linux), sha256 pinned | cross-repo HTTP links and route-to-handler edges to the system map (one combined index of all onboarded repos) | `engines.systemMap` |
 | [codegraph](https://github.com/colbymchenry/codegraph) | 1.6.7 | npm package plus its platform bundle, `npm ci --ignore-scripts` from the committed lockfile (sha512 per package) | the impact set and affected tests of a diff (`impact analyze`), and the router flow map of UI repos (`system-index.json` `uiFlows`) | `engines.impact` |
 
-**Install (automatic).** `onboard init` (the onboard skill's first step), `onboard system-index`, `impact analyze` with a diff, and `init-run --project` / `resume` of an existing-project run install the engines first. Each lands in the plugin data dir, `<data dir>/engines/<id>/<version>/` (`CLAUDE_PLUGIN_DATA` under Claude Code, `B2A_DATA_DIR` in the neutral runtime, else `~/.brief2app`): never a global install, never `npx` at call time, never inside a repo. When the pinned version is already there this is a no-op. To install ahead of time, or check, run:
+**Install (automatic).** `onboard init` (the onboard skill's first step), `onboard system-index`, `impact analyze` with a diff, and `init-run --project` / `resume` of an existing-project run install the engines first. Each lands in the plugin data dir, `<data dir>/engines/<id>/<version>/` (the shared folder both Claude Code and opencode use: `B2A_SHARED_DIR`, else `B2A_DATA_DIR`, else `~/.brief2app`; a copy already installed under the other CLI's plugin data folder is adopted instead of downloaded again, ADR-038): never a global install, never `npx` at call time, never inside a repo. When the pinned version is already there this is a no-op. To install ahead of time, or check, run:
 
 ```bash
 node bin/brief2app.mjs engines install [--engine <id>]   # install the pinned versions (no-op when present)

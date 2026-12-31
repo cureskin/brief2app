@@ -12,7 +12,8 @@
     "blockedReason": { "type": "string" },
     "currentPhase": { "type": "string" },
     "steps": { "type": "object", "additionalProperties": { "type": "object", "required": ["status"], "properties": {
-      "status": { "enum": ["pending", "running", "done", "failed", "skipped"] }, "attempts": { "type": "integer" }, "updatedAt": { "type": "string" }, "error": { "type": "string" } } } },
+      "status": { "enum": ["pending", "running", "done", "failed", "skipped"] }, "attempts": { "type": "integer" }, "updatedAt": { "type": "string" }, "error": { "type": "string" },
+      "runtime": { "type": "string", "description": "The CLI that last changed the step (claude-code, opencode, neutral): a record only, never used to decide anything" } } } },
     "artifacts": { "type": "object", "additionalProperties": { "type": "object", "required": ["path", "sha256"], "properties": {
       "path": { "type": "string" }, "sha256": { "type": "string" }, "version": { "type": "integer" }, "dependsOn": { "type": "array", "items": { "type": "string" } } } } },
     "answers": { "type": "object" },

@@ -22,6 +22,7 @@ const ALLOWLIST = [
   { file: 'lib/deps.mjs', line: /npm ci --omit=dev --prefix "\$CLAUDE_PLUGIN_DATA"/, reason: 'install hint for the Claude-only SessionStart install hook; elsewhere npm ci in the plugin root provides the dependencies' },
   { file: 'lib/improve-target.mjs', line: /\.claude-plugin/, reason: 'self-improvement targets the plugin repo, whose manifest lives in .claude-plugin/' },
   { file: 'bin/brief2app.mjs', line: /'\.claude-plugin', 'marketplace\.json'/, reason: 'ci release-check reads the plugin marketplace manifest of this repo' },
+  { file: 'lib/workspace.mjs', line: /\.claude-plugin/, reason: 'a checkout of the plugin repo is recognised by its manifest (.claude-plugin/plugin.json), the package format under any runtime' },
   { file: 'lib/repo-facts.mjs', line: /\\\.claude\\\/rules/, reason: 'a fact about an onboarded repo (its existing .claude/rules files), recorded the same under any runtime' },
   { file: 'lib/project-profile.mjs', line: /^ \* \.claude\/rules, plain Markdown for any agent\)/, reason: 'doc comment: generated rules use the paths: frontmatter of .claude/rules, as plain Markdown for any agent' },
   { file: 'lib/runtime/opencode.mjs', line: /OPENCODE_DISABLE_CLAUDE_CODE/, reason: 'opencode\'s own switches (named after Claude Code) that stop it reading Claude Code\'s skills folder: the one place that needs both names, since the mirror then copies those skills (ADR-036)' },

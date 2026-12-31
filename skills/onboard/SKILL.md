@@ -1,7 +1,7 @@
 ---
 name: onboard
 description: Onboard an existing multi-repo project into brief2app - read each repo, map the system and its flows, record decisions and compliance facts, generate per-repo agents, smoke-test the dev loop, and get the project profile approved at G0. Use ONLY when the user explicitly asks to onboard a project (or /brief2app:onboard), or to refresh a stale profile.
-argument-hint: "<project> --repos a,b [--profile-dir <dir>] [--org-config <ref>] | <project> --refresh | <project> --resume"
+argument-hint: "<project> --repos a,b | <project> --all [--exclude a,b] | <project> --add <repo> | <project> --add-new | <project> --refresh | <project> --resume [--profile-dir <dir>] [--org-config <ref>]"
 disable-model-invocation: true
 allowed-tools: Read, Glob, Grep, Write, Agent, AskUserQuestion, Bash(B2A_DEPS_DIR="${CLAUDE_PLUGIN_DATA}" node "${CLAUDE_PLUGIN_ROOT}/bin/brief2app.mjs" *)
 ---
@@ -32,9 +32,11 @@ Before `init` (and on every resume), run `B2A onboard preflight --project <name>
 
 ## Start, refresh or resume
 
-The same command starts and resumes: `B2A onboard init --project <name> ...` on a project already being onboarded returns `resumed: true`, its `next` step and any `interrupted` steps (left `running` by a stopped session) without rewriting state; re-run the interrupted steps from the start. A different `--repos` list is refused: use `--restart`.
+The same command starts and resumes: `B2A onboard init --project <name> ...` on a project already being onboarded returns `resumed: true`, its `next` step and any `interrupted` steps (left `running` by a stopped session) without rewriting state; re-run the interrupted steps from the start. A different `--repos` list is refused: use `--restart`, or `--add <repo>` to grow the project. **Claude Code and opencode resume each other's onboarding** (`/brief2app:onboard <name>` and `/brief2app-onboard <name>` read the same `.brief2app/` state, ADR-038): the CLI that ran a step is recorded for the record only, and never decides anything.
 
 - **New:** `B2A onboard init --project <name> --repos <a,b,...> [--profile-dir <dir>] [--org-config <ref>] --user-org-config '${user_config.orgConfigPath}'`. Repos are folder names cloned side by side in the workspace (default: the org config's `projects.<name>.repos`). `init` first installs the two code-graph engines at their pins (`engineInstall` in the output: `installed`, `present` when already there, `path` with a warning when a pinned copy on PATH is used, `off`). If it stops with `<engine> <version> is required for onboarding ... but could not be installed: ...`, show the error to the human as is (it names the engine, the cause and the fix) and stop: no onboarding state was written. Continue once they fixed it (`B2A engines install` succeeds) or set `engines.<key>: off`. The profile folder defaults to `projects.<name>.profileDir` from the org config (a clone of the org knowledge repo), else `.brief2app/projects/<name>`. Show `missing` repos: they are reported, never cloned. When the human has cloned them, `B2A onboard init --project <name> --recheck`.
+- **Every repo of the workspace:** `B2A onboard init --project <name> --all [--exclude a,b] ...` takes every git repo side by side in the workspace (the org knowledge repo too, unless excluded). The output lists `skipped` (the plugin's own checkout or fork, folders that are not git repos, each with its reason) and `excluded`. Show both to the human. Do not combine `--all` with `--repos`.
+- **One repo at a time, later:** `B2A onboard init --project <name> --add <repo>[,<repo>]` (or `B2A onboard add <name> <repo>`) works for any project, not only `--all` ones. `--add-new` adds every repo now in the workspace that the project does not have (and `--exclude` leaves some out for good). Only the added repos are read, snapshotted, mapped to agents and smoke-tested (`refresh` in the output); the cross-repo steps (system index, links, flows) run again over the whole set, and G0 shows the new repos and the changed links. A repo that is already onboarded is a no-op (`already`); a folder that does not exist or is not a git repo is reported `missing` (exit 1) and nothing is cloned or changed. `B2A onboard status <name>` lists each repo's status (`pending`, `snapshot`, `facts`, `read`, `mapped`, `agents`, `done`, with the commit and time) and, for an `--all` project, `newRepos` (git repos now in the workspace that the project lacks) and `excluded` apart. When `newRepos` is not empty, offer `--add-new` (or `--add <repo>`).
 - **Refresh** (a stale profile; `init-run --project` refused): `B2A onboard init --project <name> --refresh --fetch --user-org-config '${user_config.orgConfigPath}'`. It lists `refresh`: only the changed or new repos are re-read, their agents regenerated, and G0 shows the diff. No full re-onboarding unless the human asks (`--restart`), a repo is added, or the stack changes.
 - **Resume:** run the same `/brief2app:onboard <name>`: preflight, then `B2A onboard init --project <name> --user-org-config '${user_config.orgConfigPath}'` resumes (`resumed: true`). `B2A onboard status <name>` shows the state without resuming.
 
@@ -47,20 +49,22 @@ Repeat until `next` is `null` or the human stops:
 3. Do the step as `reference/steps.md` describes.
 4. On success `B2A onboard step <name> <step> done` (or `skipped` where the reference allows it; `smoke` is never skipped); on failure `B2A onboard step <name> <step> failed --error "<short reason>"`, tell the human and stop.
 
-Steps: `repos` (done by `init`), `read-repos`, `system-map`, `decisions`, `compliance`, `agents`, `smoke`, `gate:G0`.
+Steps: `repos` (done by `init`), `read-repos`, `system-map`, `decisions`, `compliance`, `agents`, `smoke`, `gate:G0`. In a round that adds repos or refreshes, the per-repo work (snapshot, facts, readers, agents, smoke) covers only the repos in `refresh`; `onboard snapshot` and `onboard facts` default to them. Each repo's status in `onboard status` moves with the commands (`snapshot`, `facts`, `record-repo`, step `system-map` done, `agents`, and G0 approval marks it `done` with its commit).
 
 ## G0: the whole profile, one gate
 
-1. `B2A onboard gate <name>`. If `ready: false`, show `errors`, re-run the responsible step, stop if you cannot fix it.
+1. `B2A onboard gate <name>`. If `ready: false`, show `errors`, re-run the responsible step, stop if you cannot fix it. The output also has `links` (the repo links: `total`, `added`, `removed` against the last approved profile) and `orgConfig` (the proposal for the org file: `kind`, `diff`, `proposalFile`, `instructions`).
 2. Present as `reference/steps.md` (G0) says and ask *Approve / Approve with changes / Reject* with `AskUserQuestion`. Only the approvers the org config lists for the project (`approvers` in the output; none listed: anyone) may decide; the CLI checks `git config user.email`.
 3. `B2A onboard approve <name> --decision <approve|approve_with_changes|reject> [--steps <steps to re-run>] [--comment "..."]`. Without `AskUserQuestion`, print the gate's `instructions` and end the session.
 4. Act on the decision; never run `onboard step <name> gate:G0 ...` yourself (the CLI owns that step):
-   - *Approve*: the CLI has marked `gate:G0` done and `next` is `null`: go to **Finish**.
+   - *Approve*: the CLI has marked `gate:G0` done, marked the round's repos `done` and `next` is `null`. Its `orgConfig` says what happened to the org config: `updated` (a local org file now has `projects.<name>.repos` and `links`), `stale` (the file changed since the proposal: run `B2A onboard org-config <name>` again), `proposal` or `none` (a `github:` or other org config: give the human `orgConfig.instructions` and the proposal file; brief2app never pushes). Go to **Finish**.
    - *Approve with changes*: the CLI reset the named steps (for example `read-repos,system-map`) and `gate:G0` to pending. Continue the main loop from the returned `next`: only those steps run again, then G0 is presented again.
    - *Reject*: stop and tell the human; the onboarding state is `rejected` until they start a refresh or `--restart`.
 
 Editing any profile file after G0 invalidates the approval (SHA-256 manifest); `init-run --project` then refuses until G0 is approved again.
 
 ## Finish
+
+**Repo links.** The links of `projects.<name>.links` (`{from, to, kind, via}`, kinds `calls-http`, `generated-client`, `shared-store`, `queue`, `deploys`, `ci-workflow`) come only from the scripts: the system map and index and the repos' workflows. `B2A onboard links <name>` prints them. Never write a link by hand. The system mapper may correct one in `P/link-corrections.json` with a reason (`remove`, or `edit` its kind or evidence); a correction that names no existing link is refused by `onboard check`.
 
 Remove the snapshot worktrees with `B2A onboard snapshot <name> --remove`. Tell the human: the profile folder (commit it to the org knowledge repo, or open a PR there; brief2app does not push it), the per-repo developer agents (regenerated, not committed), the org-config gaps to schedule as refactor tasks, the applicable compliance controls to schedule (`compliance-controls.json`), and how to run a request: `/brief2app:build <brief.md> --project <name>`.

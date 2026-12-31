@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "link-corrections.schema.json",
+  "title": "Corrections the system mapper makes to the repo links the scripts found (link-corrections.json in the project profile)",
+  "description": "A correction names a link the scripts found (from, to, kind, via as in `onboard links`) and a reason. It removes the link or changes its kind or evidence. It never adds a link.",
+  "type": "object",
+  "required": [
+    "version",
+    "corrections"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "corrections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "kind",
+          "via",
+          "action",
+          "reason"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+$"
+          },
+          "kind": {
+            "enum": [
+              "calls-http",
+              "generated-client",
+              "shared-store",
+              "queue",
+              "deploys",
+              "ci-workflow"
+            ]
+          },
+          "via": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "enum": [
+              "remove",
+              "edit"
+            ]
+          },
+          "set": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "calls-http",
+                  "generated-client",
+                  "shared-store",
+                  "queue",
+                  "deploys",
+                  "ci-workflow"
+                ]
+              },
+              "via": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3
+          }
+        }
+      }
+    }
+  }
+}
