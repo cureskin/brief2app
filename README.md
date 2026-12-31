@@ -43,7 +43,7 @@ One project folder serves Claude Code and opencode: generated agents are written
 
 Developer agents learn from reviews: a `migration-developer` profile covers structural changes that keep behaviour (moves, renames, consistency), and every developer-type agent reads and records short lessons in one file under `.brief2app/lessons/` that Claude Code and opencode share. Agents never edit profiles; `brief2app lessons add|list|show|remove` validates what is stored, and `pr-digest` lists new lessons. See [docs/LESSONS.md](docs/LESSONS.md).
 
-Optional companion plugins (ponytail for the developer subagents, and three superpowers skills) cut developer tokens; install them once yourself, since a plugin cannot install another. See [docs/ORG-SETUP.md](docs/ORG-SETUP.md#11-companion-plugins-optional-recommended).
+Companion plugins (ponytail for the developer subagents, and three superpowers skills) cut developer tokens, in Claude Code and in opencode. They are recommended by default and an org can require them (`companions.<name>: require`); install them once yourself, since a plugin cannot install another. See [docs/ORG-SETUP.md](docs/ORG-SETUP.md#11-companion-plugins-recommended-or-required).
 
 ## Use
 

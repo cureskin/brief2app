@@ -31,7 +31,7 @@ import * as agentHealth from '../lib/agent-health.mjs';
 import { isUiFile } from '../lib/ui-files.mjs';
 import * as compliance from '../lib/compliance.mjs';
 import * as sarif from '../lib/sarif-map.mjs';
-import { companionWarnings, companionStatus } from '../lib/companions.mjs';
+import { companionWarnings, companionStatus, requiredCompanionsProblem } from '../lib/companions.mjs';
 import * as pp from '../lib/project-profile.mjs';
 import * as impact from '../lib/impact.mjs';
 import { repoFacts } from '../lib/repo-facts.mjs';
@@ -152,6 +152,20 @@ function checkGatePhase(gate, phase) {
 
 // ---------------------------------------------------------------- commands
 
+/** The preflight note for companions that are missing or could not be detected (never reported as installed). */
+function companionNote({ missing, unknown }) {
+  const parts = [];
+  if (missing.length) parts.push('ask the human to install the missing companion plugins (or continue without them); after installing, start a new session and run the same onboard command: it resumes');
+  if (unknown.length) parts.push(`could not tell whether ${unknown.join(' and ')} ${unknown.length > 1 ? 'are' : 'is'} installed: tell the human it is unknown, never say it is installed`);
+  return parts.length ? parts.join('. ') : 'nothing to install first';
+}
+
+/** Refuse when the org config requires a companion plugin (companions.<name>: require) that is not detected as installed. */
+function assertRequiredCompanions(config, root, surface) {
+  const problem = requiredCompanionsProblem(config, runtime(), process.env, root);
+  if (problem) throw new Error(`${surface}: ${problem}`);
+}
+
 const commands = {};
 
 commands['init-run'] = async (argv) => {
@@ -181,6 +195,7 @@ commands['init-run'] = async (argv) => {
   const brief = assertValid('brief.schema.json', { title: title.slice(0, 200), text, source: path.relative(root, briefFile), ...(preferences ? { preferences } : {}), ...(briefCompliance ? { compliance: briefCompliance } : {}), version: 1 }, 'brief');
   const effective = await resolveConfig({ projectRoot: root, flag: values['org-config'], userConfigPath: values['user-org-config'], userSelfImprove: values['user-self-improve'], briefPreferences: preferences });
   assertValid('effective-config.schema.json', effective, 'effective-config');
+  assertRequiredCompanions(effective.config, root, 'no new run');
   const setupGate = await setup.gate({ root, config: effective.config });
   if (setupGate.why) throw new Error(`no new run: ${setupGate.why}`);
   // Existing-project mode: only with an approved, current project profile (G0); otherwise refresh it first.
@@ -224,7 +239,7 @@ commands['init-run'] = async (argv) => {
   });
   logEvent(path.join(dir, 'logs'), { runId, stage: 'intake', role: 'orchestrator', event: 'run-created', sources: effective.sources.map((s) => s.layer) });
   const agents = await startSession({ root, run: runId, config: effective.config, gate: setupGate, surface: 'init-run' });
-  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? []), ...(engineSetup?.warnings ?? []), ...companionWarnings(effective.config, runtime()), ...agents.warnings], next: st.nextStep(st.loadState(dir), order(dir)),
+  out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? []), ...(engineSetup?.warnings ?? []), ...companionWarnings(effective.config, runtime(), process.env, root), ...agents.warnings], next: st.nextStep(st.loadState(dir), order(dir)),
     ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved, complianceProfile: existing.complianceProfile, engineInstall: engineSetup.engines } : {}) });
 };
 
@@ -251,6 +266,7 @@ commands.resume = async (argv) => {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { 'force-unlock': { type: 'boolean', default: false }, session: { type: 'string' } } });
   const root = projectRoot();
   const { runId, dir } = runCtx(positionals[0]);
+  assertRequiredCompanions(effectiveOf(dir)?.config, root, `run ${runId} cannot continue`);
   // Existing projects: keep the engines installed and at the plugin's pins (a plugin update may have bumped one).
   const engineSetup = st.loadState(dir).mode === 'existing' ? await ensureEnginesFor(effectiveOf(dir)?.config, `resuming run ${runId}`, { required: ['impact'] }) : null;
   st.acquireLock(dir, { session: st.sessionId(values.session), forceUnlock: values['force-unlock'], runtime: runtime().id });
@@ -993,13 +1009,16 @@ commands.onboard = async ([actionArg, ...rest]) => {
       const setting = engines.settingOf(config, keyOf[pin.id]);
       return { id: pin.id, version: pin.version, status: setting === 'off' ? 'off' : engineInstall.installed(enginesDir, pin) ? 'present' : 'will-install' };
     });
-    const companions = companionStatus(config, runtime());
+    const companions = companionStatus(config, runtime(), process.env, root);
     const state = exists ? pp.loadOnboarding(root, project) : null;
-    out({ ...(project ? { project } : {}), engines: engineList, companions: companions.plugins, missingCompanions: companions.missing,
+    const blocked = requiredCompanionsProblem(config, runtime(), process.env, root);
+    out({ ...(project ? { project } : {}), engines: engineList, companions: companions.plugins, missingCompanions: companions.missing, unknownCompanions: companions.unknown,
+      ...(blocked ? { blocked: true, requiredCompanions: companions.required, blockedReason: blocked } : {}),
       ...(state ? { onboarding: { status: state.status, next: pp.nextStep(state) } } : {}),
-      note: companions.missing.length
-        ? 'ask the human to install the missing companion plugins (or continue without them); after installing, start a new session and run the same onboard command: it resumes'
-        : 'nothing to install first' });
+      note: blocked
+        ? 'stop: onboarding cannot start until the required companion plugins are installed. Show the human blockedReason (the install steps for this runtime), then have them restart the CLI and run the same onboard command: it resumes. Do not continue without them'
+        : companionNote(companions) });
+    if (blocked) process.exitCode = 1;
     return;
   }
 
@@ -1021,6 +1040,7 @@ commands.onboard = async ([actionArg, ...rest]) => {
         state.exclude = [...new Set([...(state.exclude ?? []), ...split(values.exclude)])].sort();
         state = pp.saveOnboarding(root, state);
       }
+      assertRequiredCompanions(onboardEffective(root, project)?.config ?? null, root, `onboarding ${project} cannot continue`);
       const engineSetup = await ensureEnginesFor(onboardEffective(root, project)?.config ?? null, `resuming onboarding ${project} (onboard init)`);
       const interrupted = pp.ONBOARD_STEPS.filter((s) => state.steps[s]?.status === 'running');
       out({ project, resumed: true, status: state.status, profileDir: state.profileDir, repos: state.repos, missing: state.missing, repoStatus: state.repoStatus,
@@ -1034,6 +1054,7 @@ commands.onboard = async ([actionArg, ...rest]) => {
     const effective = await resolveConfig({ projectRoot: root, flag: sources.orgConfig, userConfigPath: sources.userOrgConfig });
     assertValid('effective-config.schema.json', effective, 'effective-config');
     const config = effective.config;
+    assertRequiredCompanions(config, root, `onboarding ${project} cannot start`);
     // Adding repos one at a time: decide first what is added, so a no-op or a missing folder changes and installs nothing.
     let plan = null;
     if (adding) {

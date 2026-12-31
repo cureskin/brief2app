@@ -25,9 +25,11 @@ Arguments: `$ARGUMENTS`
 
 ## Preflight: what to install first
 
-Before `init` (and on every resume), run `B2A onboard preflight --project <name> --user-org-config '${user_config.orgConfigPath}'`. It reads only and returns the pinned `engines` (`present`, `will-install`: `init` installs them itself, `off`) and the companion plugins the org recommends (`companions`, `missingCompanions`; ADR-031).
-- `missingCompanions` empty: say so in one line and go on.
-- Otherwise ask the human once with `AskUserQuestion`, naming each missing plugin and what it is for: *Install first (Recommended)* / *Continue without*. On *Install first*, print each plugin's `install` commands (and, for ponytail, `PONYTAIL_SUBAGENT_MATCHER` from `matcher.set` or `docs/ORG-SETUP.md`), tell the human to start a new session after installing and to run the same `/brief2app:onboard <name>` command, which resumes, and stop. A plugin cannot install another plugin: never try to install one yourself. On *Continue without*, go on; never ask again in this onboarding.
+Before `init` (and on every resume), run `B2A onboard preflight --project <name> --user-org-config '${user_config.orgConfigPath}'`. It reads only and returns the pinned `engines` (`present`, `will-install`: `init` installs them itself, `off`) and the companion plugins the org recommends or requires (`companions`, `missingCompanions`, `unknownCompanions`, `blocked`; ADR-031).
+- `blocked: true` (exit code 1; the org requires a companion with `companions.<name>: require` and it is not detected): **stop**. Show the human `blockedReason` as is (the plugins missing, their install steps for this runtime and how to restart), and do not run `init` or any other step: `init` refuses too. After installing, the human restarts the CLI and runs the same onboard command, which resumes. Never continue without them, and never install one yourself.
+- `unknownCompanions` not empty: the runtime could not tell whether they are installed. Say that in one line, name them, and never call them installed or say there is nothing to install.
+- `missingCompanions` and `unknownCompanions` both empty: say so in one line and go on.
+- Otherwise (recommended, not required) ask the human once with `AskUserQuestion`, naming each missing plugin and what it is for: *Install first (Recommended)* / *Continue without*. On *Install first*, print each plugin's `install` commands (and, for ponytail, `PONYTAIL_SUBAGENT_MATCHER` from `matcher.set` or `docs/ORG-SETUP.md`), tell the human to start a new session after installing and to run the same `/brief2app:onboard <name>` command, which resumes, and stop. A plugin cannot install another plugin: never try to install one yourself. On *Continue without*, go on; never ask again in this onboarding.
 - An installed ponytail with a `matcher.problem`: show it with the fix, without blocking.
 
 ## Start, refresh or resume

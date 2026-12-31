@@ -38,7 +38,7 @@ cicd:
     intervalSec: 120
     minRateRemaining: 100
 engines: { systemMap: auto, impact: auto }   # code-graph engines (codebase-memory-mcp, codegraph), required: auto = brief2app installs the pinned version into its data dir and uses it, and onboarding/impact stop if it cannot; off = the org's explicit opt-out; the scripts win on any disagreement
-companions: { ponytail: recommend, superpowers: recommend }   # optional Claude Code plugins that save tokens (docs/ORG-SETUP.md): recommend = init-run warns when one is missing; off = no warning; never required
+companions: { ponytail: recommend, superpowers: recommend }   # plugins of Claude Code and opencode that save tokens (docs/ORG-SETUP.md): recommend = init-run warns when one is missing; require = init-run, resume and onboarding refuse until it is installed; off = no warning
 merge: { requireApprovalOnHead: false }   # true: merge only with a human approval of the head commit; false: reviewDecision APPROVED is enough (an approval before later fix commits counts)
 proof:   # every task PR publishes a verification-report pull request artifact for its head commit (docs/PROOF.md); missing or stale proof is ROUTE to the developer, never MERGE
   required: true
