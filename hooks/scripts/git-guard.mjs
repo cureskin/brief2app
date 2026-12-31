@@ -354,8 +354,11 @@ const COMMENT_PATH = /(^|\/)(pulls|issues)\/[^/\s]+\/comments(\/|$|\?)|(^|\/)pul
  * name a PR comments path anywhere (after an unknown flag that swallowed the endpoint, an attached `-fbody=` or
  * `-XPOST`, `pulls/comments/<id>/replies`): never the generic implicit-POST denial (a developer read that as "no
  * thread replies" and skipped them, 2026-12-28). Only the message differs: every such call stays denied.
+ * `improve` ({ repos: Set<lowercase owner/repo>, isImprovePr(repo, n) }) adds one exception to the workspace-only rule:
+ * a review reply (never an issue comment) on a PR of the improvement target or fork whose head branch is improve/*,
+ * so the developer of a plugin improvement PR can answer its review threads (2026-12-31).
  */
-export function checkCommentPost(seg, projectRepos) {
+export function checkCommentPost(seg, projectRepos, improve = null) {
   const args = seg.slice(seg.indexOf('api') + 1);
   let endpoint; let method; const fields = []; let other = null; let implicitPost = false; const words = [];
   for (let i = 0; i < args.length; i++) {
@@ -387,12 +390,19 @@ export function checkCommentPost(seg, projectRepos) {
     return `gh api comment POST needs a literal endpoint with numbers and no shell variables, as one command. ${commentShape(reply, `endpoint ${target}`)}`;
   }
   if (!posting) return undefined;
-  if (!projectRepos.has(m[1].toLowerCase())) return `gh api comment POST against ${m[1]} is not allowed (workspace repos only)`;
   const reply = m[2].startsWith('pulls/');
+  const repo = m[1].toLowerCase();
+  const improveReply = reply && !projectRepos.has(repo) && !!improve && improve.repos.has(repo) && improve.isImprovePr(repo, Number(/^pulls\/(\d+)\//.exec(m[2])[1]));
+  if (!projectRepos.has(repo) && !improveReply) return `gh api comment POST against ${m[1]} is not allowed (workspace repos only${reply && improve?.repos.has(repo) ? '; on the improvement target only review replies on improve/* PRs' : ''})`;
   if (other) return `gh api comment POST: ${commentShape(reply, other)}`;
   if (fields.length !== 1) return `gh api comment POST: ${commentShape(reply, `${fields.length} fields`)}`;
   if (!fields[0].startsWith('body=')) return `gh api comment POST: ${commentShape(reply, `-f ${fields[0].split('=')[0]}=...`)}`;
   return null;
+}
+
+/** Whether PR <n> of <repo> has an improve/* head branch, read with a read-only `gh pr view`; unknown counts as no. */
+function isImprovePr(exec, repo, n) {
+  try { return String(exec('gh', ['pr', 'view', String(n), '--repo', repo, '--json', 'headRefName', '--jq', '.headRefName'])).trim().startsWith('improve/'); } catch { return false; }
 }
 
 const REF_CREATE_ENDPOINT = /^\/?repos\/([^/]+\/[^/]+)\/git\/refs$/;
@@ -920,7 +930,8 @@ export function checkCommand(command, ctx) {
         if (ghWrite && seg.slice(seg.indexOf('api') + 1).some((a) => GH_PLACEHOLDER.test(a))) {
           return 'gh api write with a {owner}, {repo} or {branch} placeholder is not allowed: gh fills it from the current directory\'s repo; write the owner/repo literally (review reply: gh api repos/<owner>/<repo>/pulls/<n>/comments/<id>/replies -f body="...")';
         }
-        const comment = checkCommentPost(seg, projectSet());
+        const improveRepos = new Set([...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase()));
+        const comment = checkCommentPost(seg, projectSet(), { repos: improveRepos, isImprovePr: (repo, n) => isImprovePr(exec, repo, n) });
         if (comment) return comment;
         if (comment === null) { if (literalReason) return literalReason; continue; }
         const branch = checkBranchCreate(seg, projectSet());
