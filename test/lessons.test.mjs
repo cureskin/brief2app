@@ -83,6 +83,17 @@ test('similar: equal or heavily overlapping rules are the same lesson, different
   assert.ok(!lessons.similar('', GOOD));
 });
 
+test('similar: rules that differ only in a negation are opposites and stay separate', () => {
+  assert.ok(!lessons.similar('Check that input is empty before saving.', 'Check that input is not empty before saving.'));
+  for (const [a, b] of [['Run the linter before you commit the files.', 'Run the linter before you commit the files, never.'],
+    ['Add a retry around the flaky network call.', 'Add no retry around the flaky network call.'],
+    ['Open the connection pool before the first query.', 'Open the connection pool without the first query.'],
+    ['Check that input is valid before saving.', "Check that input isn't valid before saving."]]) {
+    assert.ok(!lessons.similar(a, b), `${a} / ${b}`);
+  }
+  assert.ok(lessons.similar('Do not skip the tests for create handlers.', 'Do not skip the tests for the create handler.'), 'the same negation still merges');
+});
+
 test('similar: two rules that differ in a material word are never merged', () => {
   assert.ok(!lessons.similar('Add regression tests for create handlers.', 'Add regression tests for delete handlers.'));
   assert.ok(!lessons.similar('Run the codemod before you move the barrel files.', 'Run the codemod before you move the config files.'));
@@ -186,6 +197,24 @@ test('a corrupt file is kept for recovery when the next add replaces it, and the
   assert.equal(fs.readFileSync(path.join(path.dirname(file), copy), 'utf8'), '{ not json: the human edited this');
   const d = lessons.load(root, 'developer');
   assert.deepEqual([d.lessons.length, d.tampered, d.corrupt], [1, true, false]);
+});
+
+test('a file holding JSON null is present but invalid: it is kept for recovery and the warning stays', async (t) => {
+  const root = tmpProject(t);
+  const file = lessons.lessonsFile(root, 'developer');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  for (const content of ['null', '[]', '42']) {
+    fs.writeFileSync(file, content);
+    const d = lessons.load(root, 'developer');
+    assert.deepEqual([d.corrupt, d.tampered, d.external, d.lessons.length], [true, true, true, 0], content);
+  }
+  fs.writeFileSync(file, 'null');
+  await lessons.add(root, 'developer', { lesson: GOOD, evidence: [PR], now: at(0) });
+  const copy = fs.readdirSync(path.dirname(file)).find((n) => n.startsWith('developer.json.edited-'));
+  assert.equal(fs.readFileSync(path.join(path.dirname(file), copy), 'utf8'), 'null');
+  const d = lessons.load(root, 'developer');
+  assert.deepEqual([d.lessons.length, d.tampered, d.corrupt], [1, true, false]);
+  assert.deepEqual(lessons.load(tmpProject(t), 'developer').tampered, false, 'a missing file is not a warning');
 });
 
 test('digestLines counts only what was added up to the cutoff', async (t) => {
