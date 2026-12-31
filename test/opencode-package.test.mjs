@@ -354,6 +354,31 @@ test('loadOrgConfig: the cache first, one bounded network attempt when an org co
   assert.deepEqual([none.orgUnavailable, !!none.config], [false, true], 'no org config configured: the defaults are the answer');
 });
 
+test('loadOrgConfig: a cached top-level org config whose extends source is not cached is not loaded, so the online attempt runs', async (t) => {
+  const project = path.join(tmpProject(t), 'app');
+  fs.mkdirSync(project, { recursive: true });
+  const top = 'https://org.example.test/org-config.yaml';
+  const { resolveConfig } = await import('../lib/resolve-config.mjs');
+  const { fakeFetch } = await import('./helpers.mjs');
+  const noCreds = () => ({ source: 'none', canCreatePr: false });
+  const seeded = await resolveConfig({ projectRoot: project, flag: top, creds: noCreds, env: {}, fetchImpl: fakeFetch({ [top]: { body: 'schemaVersion: 1\nextends: [base.yaml]\n' } }) });
+  assert.deepEqual(seeded.sources.map((x) => x.layer), ['defaults'], 'the failed chain is not reported as applied');
+  assert.ok(seeded.warnings.some((w) => /unavailable/.test(w)));
+  const real = await import('../lib/agent-sync.mjs');
+  const detailed = await real.loadConfigDetailed({ root: project, env: process.env, userConfigPath: top });
+  assert.equal(detailed.orgUnavailable, true, 'the top level is cached but its base is not');
+  const attempts = [];
+  const config = await pkg.loadOrgConfig({
+    directory: project, env: process.env, options: { orgConfig: top }, loadConfigDetailed: real.loadConfigDetailed,
+    resolveConfig: async (o) => { attempts.push(o.userConfigPath); return { config: { agents: { models: { architect: 'openai/gpt-5' } } } }; },
+  });
+  assert.deepEqual(attempts, [top]);
+  assert.equal(config.agents.models.architect, 'openai/gpt-5');
+  const full = fakeFetch({ [top]: { body: 'schemaVersion: 1\nextends: [base.yaml]\n' }, 'https://org.example.test/base.yaml': { body: 'schemaVersion: 1\norg: acme\n' } });
+  await resolveConfig({ projectRoot: project, flag: top, creds: noCreds, env: {}, fetchImpl: full });
+  assert.equal((await real.loadConfigDetailed({ root: project, env: process.env, userConfigPath: top })).orgUnavailable, false, 'the whole chain is cached now');
+});
+
 test('loadCatalog: an org extension that cannot be fetched is a warning, the catalog still has the plugin\'s and the project\'s profiles', async (t) => {
   const project = path.join(tmpProject(t), 'app');
   fs.mkdirSync(project, { recursive: true });
@@ -425,6 +450,51 @@ test('migration 003: with the package plugin active it removes the unedited file
   assert.equal(again.status, 'up-to-date', 'the edited file alone is not a reason to migrate again');
   setup.rollback({ root: project, ts: backup.ts });
   assert.ok(fs.existsSync(path.join(base, 'plugins', 'brief2app.js')) && fs.existsSync(path.join(base, 'skills', 'brief2app-build', 'SKILL.md')), 'rollback restores the install');
+});
+
+test('a symlink inside the install never leads outside it: a linked skill folder, agents folder or file with a matching hash survives uninstall, migration, prune and managedFiles', async (t) => {
+  const outsideOf = (project) => {
+    const outside = path.join(project, 'outside');
+    fs.mkdirSync(outside, { recursive: true });
+    fs.writeFileSync(path.join(outside, 'foreign.txt'), 'not yours\n');
+    return outside;
+  };
+  const plant = ({ project, base }) => {
+    const outside = outsideOf(project);
+    const hash = sha256('not yours\n');
+    fs.symlinkSync(outside, path.join(base, 'skills', 'link'));
+    fs.symlinkSync(path.join(outside, 'foreign.txt'), path.join(base, 'agents', 'linked-file.md'));
+    const mf = path.join(base, inst.MANIFEST);
+    const m = JSON.parse(read(mf));
+    Object.assign(m.files, { 'skills/link/foreign.txt': hash, 'agents/linked-file.md': hash });
+    fs.writeFileSync(mf, JSON.stringify(m));
+    return outside;
+  };
+  const a = copiedInstall(t);
+  const outsideA = plant(a);
+  assert.equal(inst.ownedPath(a.base, 'skills/link/foreign.txt'), null);
+  assert.equal(inst.ownedPath(a.base, 'agents/linked-file.md'), null);
+  assert.ok(inst.ownedPath(a.base, 'plugins/brief2app.js'), 'a real file of the install is owned');
+  const dry = inst.uninstall(a.base, { dryRun: true });
+  assert.ok(!dry.removed.some((k) => k.includes('link')) && !dry.kept.some((k) => k.includes('link')));
+  inst.uninstall(a.base);
+  assert.equal(read(path.join(outsideA, 'foreign.txt')), 'not yours\n');
+  assert.ok(fs.lstatSync(path.join(a.base, 'skills', 'link')).isSymbolicLink(), 'the link itself is not ours to prune either');
+  const b = copiedInstall(t);
+  const outsideB = plant(b);
+  const r = await setup.migrate({ root: b.project, env: { ...process.env, B2A_OPENCODE_PACKAGE: '1' }, now: NOW });
+  assert.equal(r.status, 'migrated');
+  assert.equal(read(path.join(outsideB, 'foreign.txt')), 'not yours\n');
+  const c = copiedInstall(t);
+  const outsideC = outsideOf(c.project);
+  fs.rmSync(path.join(c.base, 'skills'), { recursive: true });
+  fs.symlinkSync(outsideC, path.join(c.base, 'skills'));
+  const before = fs.readdirSync(outsideC);
+  inst.uninstall(c.base);
+  inst.pruneEmptyDirs(c.base);
+  assert.deepEqual(fs.readdirSync(outsideC), before, 'a linked skills folder is neither read, removed from nor pruned');
+  const managed = [...(await import('../lib/runtime/opencode.mjs')).create({ ...process.env, B2A_RUNTIME: 'opencode' }).managedFiles(b.project).keys()];
+  assert.ok(!managed.some((f) => f.includes(`${path.sep}link${path.sep}`) || f.endsWith('linked-file.md')));
 });
 
 test('migration 003 keeps a whole skill folder when one of its files was edited: the edited SKILL.md still reads its reference files', async (t) => {
