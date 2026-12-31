@@ -129,7 +129,7 @@ test('refresh keeps lessons: they live in one file under .brief2app, never in a 
   const lessonFiles = ['api-developer', 'api-migration-developer'].map((r) => lessons.lessonsFile(root, r));
   const before = [...files, ...lessonFiles].map(read);
   for (const f of files) assert.ok(!read(f).includes(RULE), 'a profile never holds a lesson');
-  assert.equal(sync.status({ root, env: CLAUDE }).counts['up-to-date'], 2, 'a lesson changes no hash a profile is generated from');
+  assert.equal(sync.status({ root, env: CLAUDE }).counts['up-to-date'], 4, 'a lesson changes no hash a profile is generated from (each profile is written for both CLIs)');
   const olds = { developer: DEV.replace('You are a Developer at brief2app.', 'You are an older Developer.'), migration: MIG.replace('You are a Migration Developer', 'You are an older Migration Developer') };
   files.forEach((f, i) => {
     const kind = ['developer', 'migration'][i];
@@ -143,7 +143,7 @@ test('refresh keeps lessons: they live in one file under .brief2app, never in a 
   assert.equal(r.json.refreshed.length, 2);
   assert.deepEqual([...files, ...lessonFiles].map(read).map((x) => prov.strip(x)), before.map((x) => prov.strip(x)), 'the profiles are regenerated as they were and the lessons are untouched');
   assert.ok(cli(root, ['lessons', 'show', 'api-developer'], CLAUDE).stdout.includes(RULE));
-  assert.equal(sync.status({ root, env: CLAUDE }).counts['up-to-date'], 2);
+  assert.equal(sync.status({ root, env: CLAUDE }).counts['up-to-date'], 4);
 });
 
 test('lessons are one file for both runtimes: the same lessons show under Claude Code and opencode', async (t) => {

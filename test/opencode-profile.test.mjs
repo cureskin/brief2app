@@ -153,7 +153,7 @@ test('writeDevelopers under opencode: the <repo>-developer profile is written in
   const config = { agents: { tiers: { build: 'anthropic/claude-sonnet-5-5' } } };
   const out = pp.writeDevelopers({ root, profileDir: dir, project: 'shop', repos: ['api'], config, rt: opencodeRt });
   const file = path.join(root, '.opencode', 'agents', 'api-developer.md');
-  assert.deepEqual([out.written, out.errors], [[file], []]);
+  assert.deepEqual([out.written, out.errors], [[file, path.join(root, '.claude', 'agents', 'api-developer.md')], []], 'the Claude Code copy is written too');
   const text = fs.readFileSync(file, 'utf8');
   assert.ok(text.includes(pp.DEV_MARKER));
   const { frontmatter: fm, body } = parseFrontmatter(text);
@@ -164,7 +164,7 @@ test('writeDevelopers under opencode: the <repo>-developer profile is written in
   assert.deepEqual(checkProfile(text, file, { plugin: false }).errors, []);
   const found = discover({ projectRoot: root, home: path.join(root, 'home'), env: { B2A_RUNTIME: 'opencode' } });
   assert.equal(found.profiles['api-developer'].file, file);
-  assert.deepEqual(pp.writeDevelopers({ root, profileDir: dir, project: 'shop', repos: ['api'], config, rt: opencodeRt }).written, [file], 'regenerated over its own marker');
+  assert.equal(pp.writeDevelopers({ root, profileDir: dir, project: 'shop', repos: ['api'], config, rt: opencodeRt }).written[0], file, 'regenerated over its own marker');
   fs.writeFileSync(file, '---\nname: api-developer\ndescription: mine\nmode: subagent\n---\nmine\n');
   assert.deepEqual(pp.writeDevelopers({ root, profileDir: dir, project: 'shop', repos: ['api'], rt: opencodeRt }).kept, [file], 'a hand-written profile is kept');
   assert.equal(repoMap('api').repo, 'api');
