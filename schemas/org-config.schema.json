@@ -72,6 +72,8 @@
       "tiers": { "type": "object", "additionalProperties": false, "description": "Model per neutral tier (x-brief2app.modelTier of each profile); agents.models[role] still wins. Built-in: planning opus, build sonnet, review opus, status haiku", "properties": {
         "planning": { "type": "string", "minLength": 1 }, "build": { "type": "string", "minLength": 1 },
         "review": { "type": "string", "minLength": 1 }, "status": { "type": "string", "minLength": 1 } } } } },
+    "setup": { "type": "object", "additionalProperties": false, "properties": {
+      "autoMigrate": { "type": "boolean", "description": "At each session start (and init-run, resume, before an agent starts) run the setup migrations a plugin update brought (migrations/NNN-<name>.mjs, with a backup under .brief2app/backups), once no agent is running. false only warns and blocks new tasks until brief2app setup migrate runs. Default true" } } },
     "discovery": { "type": "object", "additionalProperties": false, "properties": {
       "maxItems": { "type": "integer", "minimum": 1, "maximum": 100 } } },
     "budgets": { "type": "object", "additionalProperties": false, "properties": {

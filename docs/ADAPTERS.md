@@ -27,7 +27,18 @@ brief2app's core is plain Node CLIs, JSON files and AGENTS.md-style Markdown, so
 
 The neutral and Claude Code columns of `exportProfile` are identity: only opencode has a second profile format. `brief2app agents refresh` regenerates a generated profile once per runtime folder in use (`profileTargets` in `lib/runtime/index.mjs`), each through its own `exportProfile`, so a profile that exists under both runtimes is refreshed in both formats; the provenance is a YAML comment line, which every runtime accepts ([AGENT-REFRESH.md](AGENT-REFRESH.md)).
 
-Profiles are written only to the active runtime's `agentProfilesDir`. They are read from every runtime's directory, the active runtime's first, so a profile written under Claude Code is still found when the CLI runs in a plain terminal (for example a headless gate check).
+A generated profile is written to the Claude Code and the opencode folder, whichever runtime is active (`writeTargets` in `lib/runtime/index.mjs`, `lib/profile-write.mjs`; the neutral folder only when neutral is active), each in its own format with the same provenance (ADR-036). They are read from every runtime's directory, the active runtime's first, so a profile written under one CLI is found by the other and in a plain terminal (for example a headless gate check).
+
+The two CLI adapters also describe where each reads agents, commands, skills and instructions, for the runtime mirror (`lib/runtimes-sync.mjs`, ADR-036):
+
+| Adapter method | Claude Code | opencode |
+|---|---|---|
+| `layout(root)` | `{ agents, commands, skills, instructions, personalInstructions }`: the Claude Code folders, `CLAUDE.md` and `.claude/CLAUDE.md`, `CLAUDE.local.md` | the opencode folders and `AGENTS.md` |
+| `alsoReads()` | none | the Claude Code skills folder, unless `OPENCODE_DISABLE_CLAUDE_CODE` or `_SKILLS` is set |
+| `importFile(kind, text, { name, models, tiers })` | an opencode agent or command as Claude Code's (`claude-mirror.mjs`) | a Claude Code agent or command as opencode's (`opencode-mirror.mjs`) |
+| `managedFiles(root)`, `dropFromInstall(root, files)`, `setupFiles(root)` | none | the install manifest's files; the manifest without some files, as a migration step; the manifest as a file a migration may touch |
+
+`hosts(env)` in `lib/runtime/index.mjs` returns the two adapters for the mirror and the migrations.
 
 A command whose feature needs a capability the runtime lacks answers `{ supported: false, reason }` with exit 0 instead of failing. Today that is transcript usage for the budget, telemetry export (`telemetry env` prints `{}` and says unsupported) and headless launch flags (`models --role`) (the ledger still works through `budget record` and `budget status`). `agents-health`, and the agents-health part of `watch-prs`, run everywhere: without transcripts they check only the run's registry of running agents (`R/artifacts/agents-running.json`, ADR-022), which is runtime-neutral.
 

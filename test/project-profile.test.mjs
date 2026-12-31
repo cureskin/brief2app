@@ -303,9 +303,9 @@ test('developer profiles: valid generated <repo>-developer with conventions and 
   assert.throws(() => pp.renderDeveloper(bare, { project: 'shop', profileDir: dir, baseText: 'no frontmatter' }), /missing frontmatter/);
   const hand = write(path.join(root, '.claude', 'agents', 'web-developer.md'), '---\nname: web-developer\n---\nmine\n');
   const out = pp.writeDevelopers({ root, profileDir: dir, project: 'shop', repos: ['api', 'web', 'mobile'] });
-  assert.deepEqual([out.written, out.kept, out.errors], [[path.join(root, '.claude', 'agents', 'api-developer.md')], [hand], ['repo-map-mobile.json missing']]);
+  assert.deepEqual([out.written, out.kept, out.errors], [[path.join(root, '.claude', 'agents', 'api-developer.md'), path.join(root, '.opencode', 'agents', 'api-developer.md'), path.join(root, '.opencode', 'agents', 'web-developer.md')], [hand], ['repo-map-mobile.json missing']], 'both CLIs get each profile; the hand-written Claude Code copy stays');
   // Regeneration overwrites a generated profile.
-  assert.deepEqual(pp.writeDevelopers({ root, profileDir: dir, project: 'shop', repos: ['api'] }).written.length, 1);
+  assert.deepEqual(pp.writeDevelopers({ root, profileDir: dir, project: 'shop', repos: ['api'] }).written.length, 2);
   const longDesc = { ...repoMap('api'), stack: { languages: ['x'.repeat(400)] } };
   assert.ok(checkProfile(pp.renderDeveloper(longDesc, { project: 'shop', profileDir: dir }), 'f', { plugin: false }).errors.length === 0);
 });

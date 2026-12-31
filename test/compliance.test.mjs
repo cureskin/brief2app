@@ -321,10 +321,11 @@ test('generated compliance-<domain> profiles: valid, renamed, scope section with
   const R = path.join(root, '.brief2app', 'runs', '20261226-000000-abcdef');
   const r = compliance.writeAgents({ projectRoot: root, runDir: R, scope, plan, profile, config });
   assert.deepEqual(r.errors, []);
-  assert.deepEqual(r.written.map((f) => path.basename(f, '.md')), scope.agents);
+  assert.deepEqual(r.written.filter((f) => f.includes(`${path.sep}.claude${path.sep}`)).map((f) => path.basename(f, '.md')), scope.agents);
+  assert.equal(r.written.filter((f) => f.includes(`${path.sep}.opencode${path.sep}`)).length, scope.agents.length, 'every agent is also written for opencode');
   // Each applicable control is given to exactly one agent.
   const given = new Map();
-  for (const f of r.written) for (const m of fs.readFileSync(f, 'utf8').matchAll(/^- \*\*([A-Z0-9-]+)\*\* /gm)) given.set(m[1], [...(given.get(m[1]) ?? []), path.basename(f)]);
+  for (const f of r.written.filter((x) => x.includes(`${path.sep}.claude${path.sep}`))) for (const m of fs.readFileSync(f, 'utf8').matchAll(/^- \*\*([A-Z0-9-]+)\*\* /gm)) given.set(m[1], [...(given.get(m[1]) ?? []), path.basename(f)]);
   assert.deepEqual([...given.keys()].sort(), scope.controls.filter((c) => c.applicable).map((c) => c.id).sort());
   for (const [id, files] of given) assert.equal(files.length, 1, `${id} is owned by ${files}`);
 
@@ -461,7 +462,7 @@ test('CLI: check, scope, agents, route and evidence; G1 to G4 with domain agents
   assert.match(errors, /compliance-thirdparty findings missing for architecture \(review-findings-compliance-thirdparty-architecture.json\)/);
   const agents = b2a('compliance', 'agents', runId);
   assert.equal(agents.code, 0, agents.stdout);
-  assert.deepEqual(agents.json.written.map((f) => path.basename(f, '.md')), DOMAIN_AGENTS);
+  assert.deepEqual([...new Set(agents.json.written.map((f) => path.basename(f, '.md')))], DOMAIN_AGENTS);
   const pv = b2a('profiles', 'validate');
   assert.equal(pv.json.valid, true, JSON.stringify(pv.json));
   assert.ok(b2a('profiles', 'list').json.profiles.some((p) => p.name === 'compliance-privacy' && p.origin === 'project'));

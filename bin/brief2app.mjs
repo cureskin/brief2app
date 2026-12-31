@@ -50,6 +50,9 @@ import { ensureDeps } from '../lib/deps-install.mjs';
 import * as opencodeInstall from '../lib/runtime/opencode-install.mjs';
 import * as registry from '../lib/agents-registry.mjs';
 import * as agentSync from '../lib/agent-sync.mjs';
+import * as runtimesSync from '../lib/runtimes-sync.mjs';
+import { sessionStart as startSession, warningLines as sessionWarnings } from '../lib/session-start.mjs';
+import * as setup from '../lib/setup-migrate.mjs';
 import { DEFAULT_TIERS, MODEL_TIERS, modelTable } from '../lib/models.mjs';
 import { selectSources, telemetryEnvFor } from '../lib/cost/index.mjs';
 import { headersEnvName, shellLines } from '../lib/cost/otlp.mjs';
@@ -173,6 +176,8 @@ commands['init-run'] = async (argv) => {
   const brief = assertValid('brief.schema.json', { title: title.slice(0, 200), text, source: path.relative(root, briefFile), ...(preferences ? { preferences } : {}), ...(briefCompliance ? { compliance: briefCompliance } : {}), version: 1 }, 'brief');
   const effective = await resolveConfig({ projectRoot: root, flag: values['org-config'], userConfigPath: values['user-org-config'], userSelfImprove: values['user-self-improve'], briefPreferences: preferences });
   assertValid('effective-config.schema.json', effective, 'effective-config');
+  const setupGate = await setup.gate({ root, config: effective.config });
+  if (setupGate.why) throw new Error(`no new run: ${setupGate.why}`);
   // Existing-project mode: only with an approved, current project profile (G0); otherwise refresh it first.
   const existing = values.project ? existingProfile(root, values, effective.config) : null;
   // Existing projects use the engines (impact analyze needs codegraph): install them first, before the run exists.
@@ -213,7 +218,7 @@ commands['init-run'] = async (argv) => {
     return run;
   });
   logEvent(path.join(dir, 'logs'), { runId, stage: 'intake', role: 'orchestrator', event: 'run-created', sources: effective.sources.map((s) => s.layer) });
-  const agents = agentSync.sessionStart({ root, run: runId, config: effective.config });
+  const agents = await startSession({ root, run: runId, config: effective.config, gate: setupGate });
   out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? []), ...(engineSetup?.warnings ?? []), ...companionWarnings(effective.config, runtime()), ...agents.warnings], next: st.nextStep(st.loadState(dir), order(dir)),
     ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved, complianceProfile: existing.complianceProfile, engineInstall: engineSetup.engines } : {}) });
 };
@@ -249,7 +254,7 @@ commands.resume = async (argv) => {
   // Existing projects: agents read the live profile, so it must still be the approved one; a newly approved
   // revision replaces the run's manifest copy, which invalidates the impact report and everything after it.
   const profileUpdated = st.loadState(dir).mode === 'existing' ? syncProfile(dir, st.loadState(dir)) : false;
-  const agents = agentSync.sessionStart({ root, run: runId, config: effectiveOf(dir)?.config ?? null });
+  const agents = await startSession({ root, run: runId, config: effectiveOf(dir)?.config ?? null });
   const state = st.loadState(dir);
   const changed = st.changedArtifacts(dir, state);
   const reset = [];
@@ -1542,8 +1547,38 @@ commands.agents = async ([action, ...rest]) => {
   }
   const taskId = positionals[1];
   if (!taskId || !values.role || positionals.length > 2) throw new UsageError(AGENTS_USAGE);
+  const gate = await setup.gate({ root: projectRoot(), config: effectiveOf(dir)?.config ?? null });
+  if (gate.why) throw new Error(`no new agent: ${gate.why}`);
   const entry = await registry.startAgent(file, { agentId: values['agent-id'], taskId, role: values.role, lane: values.lane, phase: values.phase, worktree: values.worktree });
   out({ agentId: values['agent-id'], ...entry });
+};
+
+// ---- setup migrations and the runtime mirror (ADR-036)
+
+const SETUP_USAGE = 'setup status | setup migrate [--dry-run] | setup rollback <backup>';
+
+commands.setup = async ([action, ...rest]) => {
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { 'dry-run': { type: 'boolean', default: false } } });
+  const root = projectRoot();
+  const config = await agentSync.loadConfig({ root });
+  if (action === 'status' && !positionals.length) {
+    out({ ...await setup.status({ root, config }), autoMigrate: setup.autoMigrate(config), running: setup.runningAgents(root), backups: setup.backups(root) });
+  } else if (action === 'migrate' && !positionals.length) {
+    const r = await setup.migrate({ root, config, dryRun: values['dry-run'] });
+    out({ ...r, summary: setup.summary(r) });
+    if (r.status === 'failed') process.exitCode = 1;
+  } else if (action === 'rollback' && positionals.length === 1 && !values['dry-run']) {
+    out(setup.rollback({ root, ts: positionals[0] }));
+  } else throw new UsageError(SETUP_USAGE);
+};
+
+commands.runtimes = async ([action, ...rest]) => {
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { 'dry-run': { type: 'boolean', default: false } } });
+  if (!['sync', 'status'].includes(action) || positionals.length || (action === 'status' && values['dry-run'])) throw new UsageError('runtimes sync [--dry-run] | runtimes status');
+  const root = projectRoot();
+  const config = await agentSync.loadConfig({ root });
+  const r = runtimesSync.sync({ root, dryRun: action === 'status' || values['dry-run'], models: config?.agents?.models, tiers: config?.agents?.tiers });
+  out({ ...r, summary: runtimesSync.summary(r) });
 };
 
 // ---- PR watcher and digest (continuous delivery flow): read-only GraphQL polling, no LLM
@@ -1572,7 +1607,7 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
   const hOpts = healthOptions(dir, values, usage);
   const health = values['no-agents-health'] ? null : () => runtime().agentsHealth(hOpts);
-  const warnings = agentSync.warningLines({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null });
+  const warnings = await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null });
   for (const w of warnings) log(w);
   const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health, config, warnings });
   out(result);
@@ -1582,7 +1617,7 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
 commands['pr-digest'] = async ([runId, ...rest]) => {
   const { dir } = runCtx(runId);
   const { values } = parseArgs({ args: rest, options: { json: { type: 'boolean', default: false } } });
-  const warnings = agentSync.warningLines({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null });
+  const warnings = await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null });
   const poll = await prWatch.pollOnce({ runDir: dir, config: prWatchConfigOf(dir), warnings });
   const digest = poll.digest ?? { generatedAt: new Date().toISOString(), prs: [], nextMerge: [], ...(warnings.length ? { warnings } : {}) };
   if (values.json) out(digest);
@@ -2248,6 +2283,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   agents start <runId> <taskId> --agent-id <id> --role <r> [--lane --phase --worktree] | agents stop <runId> --agent-id <id> | agents list <runId>   (registry of running agents, agents-running.json)
   agents status [<runId>] [--global]   agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global]   (generated agents, skills and commands against the plugin: up-to-date, stale, hand-edited, orphaned; refresh regenerates the stale ones, a .new beside a hand-edited one; ADR-034)
   agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--force]   (the <repo>-developer of the continuous flow, with its provenance)
+  setup status|migrate [--dry-run]|rollback <backup>   (the project's setup layout version against the plugin's migrations/; migrations run at session start, init-run and before an agent starts, with a backup under .brief2app/backups; ADR-036)
+  runtimes sync [--dry-run]|status   (mirror agents, commands and skills added by hand to one CLI's folder (Claude Code or opencode) to the other's, converted; reports what it will not mirror and why)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
   opencode install [--project <dir> | --global] [--user-org-config <ref>] [--self-improve off|local|on] [--dry-run]   (writes the opencode agents, skills, commands and plugin pointer; see the opencode guide in docs/)

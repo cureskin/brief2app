@@ -134,6 +134,14 @@ Third-party marketplaces do not auto-update by default. Either turn auto-update 
 
 The plugin writes agents into your projects (`<repo>-developer`, `compliance-<domain>`) and, on opencode, agents, skills and commands into `.opencode/`. After a plugin update, `brief2app agents status` lists those that are stale, hand-edited or orphaned, and `brief2app agents refresh` regenerates the stale ones (a `.new` beside a hand-edited file, nothing under a running agent). It runs by itself at session start, `init-run` and `resume`; set `agents.autoRefresh: false` to only report. Details: [AGENT-REFRESH.md](AGENT-REFRESH.md).
 
+### Setup migrations after an update
+
+A plugin release that changes what brief2app writes into a project ships an ordered migration. The project records its layout version in `.brief2app/setup.json`; at session start, `init-run` and before an agent starts, pending migrations run first (backup under `.brief2app/backups/`, never overwriting a hand edit, deferred while an agent runs, restored and blocking new tasks on failure), then the agent refresh. Set `setup.autoMigrate: false` to only warn and block new tasks until `brief2app setup migrate` runs. `brief2app setup status|migrate [--dry-run]|rollback <backup>`. Details: [AGENT-REFRESH.md](AGENT-REFRESH.md#after-a-plugin-update).
+
+### Claude Code and opencode in one folder
+
+A project can be used from both CLIs: generated agents are written for both, and agents, commands and skills added by hand to one are mirrored to the other (`brief2app runtimes sync`, automatic at session start). Keep project instructions in `AGENTS.md` with a `CLAUDE.md` that starts with `@AGENTS.md`. See [OPENCODE.md](OPENCODE.md#using-both-clis-in-one-project).
+
 ## 7. Existing projects (optional)
 
 To run brief2app on an existing multi-repo project, list it under `projects` and onboard it once with `/brief2app:onboard <name>` (see [EXISTING-PROJECTS.md](EXISTING-PROJECTS.md)):

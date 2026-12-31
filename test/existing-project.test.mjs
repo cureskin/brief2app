@@ -242,7 +242,7 @@ test('refresh in a new workspace starts from the profile; a profile folder witho
   fs.rmSync(path.join(root, '.claude', 'agents'), { recursive: true });
   const agents = b2a('onboard', 'agents', 'shop', '--profile-dir', P);
   assert.equal(agents.code, 0, agents.stderr);
-  assert.equal(agents.json.written.length, 2);
+  assert.equal(agents.json.written.length, 4, 'two repos, written for both CLIs');
   assert.equal(b2a('onboard', 'convention', 'shop', 'api', 'src/legacy/a.ts', '--profile-dir', P).json.path, 'src/legacy/**');
   // The org config names a third repo: the profile is stale until it is read.
   mkRepo(root, 'worker', { 'a.txt': 'a' });
