@@ -18,7 +18,11 @@ function seenUsage(runDir) {
   return { file: f, map: Array.isArray(raw) ? Object.fromEntries(raw.map((id) => [id, null])) : raw };
 }
 
-export function decide(input, { env = process.env } = {}) {
+/**
+ * `usageItems(seen, { phase, runDir })` replaces the Claude transcript reader for a host that reports token usage
+ * another way (the opencode plugin): it returns `[{ entry, seen }]` of the usage not yet counted.
+ */
+export function decide(input, { env = process.env, usageItems } = {}) {
   const projectRoot = projectRootOf(input, env);
   const run = activeRun(projectRoot);
   if (!run?.dir || !fs.existsSync(run.dir)) return { exitCode: 0, stdout: '' };
@@ -28,18 +32,20 @@ export function decide(input, { env = process.env } = {}) {
   const transcript = isSub ? input.agent_transcript_path : input.transcript_path;
   const role = isSub ? String(input.agent_type || 'subagent').split(':').pop() : 'orchestrator';
 
-  // Hooks exist only under Claude Code, so the runtime is Claude's; telemetry.source can still turn transcripts off.
+  // Claude Code's hooks read transcripts; telemetry.source can still turn that off.
   const rt = runtime({ ...env, B2A_RUNTIME: 'claude-code' });
   const transcripts = uses(selectSources({ rt, telemetry: effective?.config?.telemetry }), 'claude-transcript');
-  if (transcripts && transcript && fs.existsSync(transcript)) {
-    const seen = seenUsage(run.dir);
-    const items = SOURCES['claude-transcript'].collect({ rt, runDir: run.dir, transcript, seen: seen.map, role, phase: ledgerPhase(state), agentId: input.agent_id });
-    // Checkpoint after each ledger append: a failed append leaves its ids uncounted (retried next time).
-    for (const { entry, seen: counted } of items) {
-      record(run.dir, entry);
-      Object.assign(seen.map, counted);
-      writeJson(seen.file, seen.map);
-    }
+  const seen = seenUsage(run.dir);
+  const items = usageItems
+    ? usageItems(seen.map, { phase: ledgerPhase(state), runDir: run.dir })
+    : transcripts && transcript && fs.existsSync(transcript)
+      ? SOURCES['claude-transcript'].collect({ rt, runDir: run.dir, transcript, seen: seen.map, role, phase: ledgerPhase(state), agentId: input.agent_id })
+      : [];
+  // Checkpoint after each ledger append: a failed append leaves its ids uncounted (retried next time).
+  for (const { entry, seen: counted } of items) {
+    record(run.dir, entry);
+    Object.assign(seen.map, counted);
+    writeJson(seen.file, seen.map);
   }
 
   const result = check(run.dir, { budgets: effective?.config?.budgets, overrides: state.budgetOverrides, phase: state.currentPhase });

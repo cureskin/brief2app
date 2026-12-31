@@ -86,7 +86,8 @@ export function isSecretPath(p) {
 }
 
 function editTargets(toolInput) {
-  return [toolInput.file_path, toolInput.notebook_path, toolInput.path].filter((x) => typeof x === 'string');
+  const paths = Array.isArray(toolInput.paths) ? toolInput.paths : [];
+  return [toolInput.file_path, toolInput.notebook_path, toolInput.path, ...paths].filter((x) => typeof x === 'string');
 }
 
 function editContent(toolInput) {
