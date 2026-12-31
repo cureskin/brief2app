@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.39.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.38.0...brief2app--v0.39.0) (2026-12-31)
+
+
+### Features
+
+* install and update brief2app with opencode's plugin manager ([#133](https://github.com/flashsprintsolutions/brief2app/issues/133)) ([5736e4d](https://github.com/flashsprintsolutions/brief2app/commit/5736e4d79f53f7ae4c5c13df23f91346d81cbf45))
+* onboard a whole workspace, track repos and links, resume across Claude Code and opencode ([#134](https://github.com/flashsprintsolutions/brief2app/issues/134)) ([58587f1](https://github.com/flashsprintsolutions/brief2app/commit/58587f1ad304d178369bf10a731b72f079b5a7b4))
+
+
+### Bug Fixes
+
+* close the remaining lessons-guard bypasses and lesson merge cases from [#128](https://github.com/flashsprintsolutions/brief2app/issues/128) review ([#135](https://github.com/flashsprintsolutions/brief2app/issues/135)) ([15b623a](https://github.com/flashsprintsolutions/brief2app/commit/15b623a72530482d9a6b9673de6293d21cb283dc))
+
 ## [0.38.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.37.0...brief2app--v0.38.0) (2026-12-31)
 
 
