@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.40.0...brief2app--v0.40.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* opencode companion identity and manifest-less uninstall, [#138](https://github.com/flashsprintsolutions/brief2app/issues/138) follow-ups ([#141](https://github.com/flashsprintsolutions/brief2app/issues/141)) ([f8cb43e](https://github.com/flashsprintsolutions/brief2app/commit/f8cb43ee86a9f321cc4bd80379c59b17d4cb5664))
+
 ## [0.40.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.39.0...brief2app--v0.40.0) (2026-12-31)
 
 
