@@ -293,3 +293,20 @@ companions: { ponytail: recommend, superpowers: recommend }   # default; off: no
 3. Compare `byTask.<task-id>` (`usd`, `outputTokens`) and `prs[].usd` in each run's `artifacts/cost-report.json`, keeping in mind tasks differ in size.
 
 ponytail's own band and board count whole sessions, not brief2app tasks, so use the cost report for the comparison.
+
+## 12. Proof of each change (pull request artifacts)
+
+Every task PR publishes a `verification-report` pull request artifact for its head commit (ADR-033, [PROOF.md](PROOF.md)). It is on by default for new runs:
+
+```yaml
+proof:
+  required: true               # false: no proof is asked for or checked
+  artifactName: verification-report
+  whenUnavailable: comment     # comment | block | skip, when artifacts cannot be used
+  types:
+    ui: { minAttachments: 1 }                # images the Screenshots section holds
+    api: { minRequests: 1 }                  # request lines in the Flow proof section
+    ci: { extraSections: [Rollback] }        # extraSections work for every type
+```
+
+One human step per GitHub account the runs use: **Settings > Feature preview > Pull Request Artifacts > Enable** (public preview, per user). Without it, `whenUnavailable` decides: `comment` (default) has the developer post the report as a PR comment marked for the head; `block` holds the PR at `WAIT` for you to enable the preview; `skip` asks for no proof. A run whose effective config was written before this key existed is not held back.

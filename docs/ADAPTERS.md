@@ -66,6 +66,8 @@ What the opencode adapter does with each Claude-only piece (details and install 
 
 Limits: the tool hook is read from opencode's source and probed with the real binary only up to plugin load (`test/opencode-binary.test.mjs`); that a blocked call stays blocked inside a subagent running a model is a human check ([OPENCODE.md](OPENCODE.md#check-that-a-blocked-command-stays-blocked-in-a-subagent)). The opencode 1.x plugin API (`@opencode-ai/plugin`) is not supported.
 
+Proof of a change (ADR-033) is a neutral CLI: `brief2app proof template|publish|check|install` reads and writes run files and calls `gh` only, so it behaves the same under Claude Code, opencode and the neutral runtime. The guard rule that allows `gh extension install github/gh-pr-artifact` and `gh pr-artifact publish|list|view` lives in `hooks/scripts/git-guard.mjs`, which both adapters call; there is no adapter-specific piece.
+
 ## The boundary check
 
 `test/core-neutral.test.mjs` fails when a file under `lib/` or `bin/`, other than `lib/runtime/claude*.mjs`, names a `CLAUDE_` env var, `CLAUDECODE` or a `.claude` path segment, and when a file other than `lib/runtime/opencode*.mjs` names an `OPENCODE` env var or a `.opencode` path segment. Each exception is in its allowlist with a reason, matched per line, and the test prints the list. A new Claude Code specific goes into the Claude adapter, with a neutral fallback in `lib/runtime/neutral.mjs` (or `supported: false`) and a row in the table above.

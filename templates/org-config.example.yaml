@@ -22,6 +22,7 @@ cloud:
   regions: [asia-south1]
   secrets: gcp-secret-manager
 cicd: { platform: github-actions, environments: [preview, staging, prod], previewPerPR: true }
+proof: { required: true, whenUnavailable: comment }   # each task PR publishes a verification-report PR artifact (screenshots for UI, flow proof for API, output for CI/docs) for its head; false turns it off; extra rules per type under types: (docs/PROOF.md)
 merge: { requireApprovalOnHead: false }   # true: the orchestrator merges only with a human approval of the head commit
 quality: { coverageMin: 80, lint: eslint, format: prettier, e2e: playwright }
 security:

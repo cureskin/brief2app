@@ -93,11 +93,16 @@ With frameworks set, a run adds a `compliance` step after intake. The orchestrat
 
 To add a framework, add `defaults/compliance/frameworks/<ID>.md` in the same format, map the common controls it needs (add its clauses to their `Maps` lines), and add its id to the `complianceFramework` enum in `schemas/org-config.schema.json`. The tests check that the enum equals the files, that every mapped framework exists and that every control id is unique.
 
+## Proof of each change
+
+Every task PR carries a `verification-report` [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts) for its head commit, so a reviewer sees what was checked without running the change: screenshots for UI changes, a flow transcript for API changes, command output and a reason for CI or docs-only changes. Developers write it with `b2a proof template`, publish it with `b2a proof publish` (it validates the report, masks tokens and personal data, and calls `gh pr-artifact publish`), and the PR watcher treats a missing or stale report as `ROUTE` to the developer, never `MERGE`. Pull request artifacts are a GitHub public preview: each account enables **Feature preview > Pull Request Artifacts** once. Rules, config (`proof` in the org config) and the fallback when the preview is off: [docs/PROOF.md](docs/PROOF.md).
+
 ## Docs
 
 - [docs/ORG-SETUP.md](docs/ORG-SETUP.md): roll out to an org (config, managed agents, budgets)
 - [docs/EXISTING-PROJECTS.md](docs/EXISTING-PROJECTS.md): onboarding and change impact for existing projects
 - [docs/FORKING.md](docs/FORKING.md): run your own fork
+- [docs/PROOF.md](docs/PROOF.md): proof of each change (pull request artifacts), per change type
 - [docs/SECURITY.md](docs/SECURITY.md): threat model, sandboxing, observability
 - [docs/ADAPTERS.md](docs/ADAPTERS.md): neutral core and the Claude Code adapter (running on other agent terminals)
 - [docs/AGENT-REFRESH.md](docs/AGENT-REFRESH.md): generated agents and skills after a plugin update (`brief2app agents status|refresh`)
