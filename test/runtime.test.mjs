@@ -6,6 +6,7 @@ import path from 'node:path';
 import { detect, runtime, agentProfileDirs, RUNTIMES } from '../lib/runtime/index.mjs';
 import * as claude from '../lib/runtime/claude.mjs';
 import * as neutral from '../lib/runtime/neutral.mjs';
+import * as opencode from '../lib/runtime/opencode.mjs';
 import { checkSession, projectTranscriptDir, usageFromTranscript } from '../lib/runtime/claude-transcripts.mjs';
 import * as budget from '../lib/budget.mjs';
 import { discover } from '../lib/profiles.mjs';
@@ -17,7 +18,7 @@ const tmp = (t) => {
   return dir;
 };
 
-test('detect: B2A_RUNTIME wins, else claude-code when Claude Code env is present, else neutral', () => {
+test('detect: B2A_RUNTIME wins, else claude-code when Claude Code env is present, else opencode when its env is, else neutral', () => {
   const cases = [
     [{}, 'neutral'],
     [{ CLAUDE_PROJECT_DIR: '/p' }, 'claude-code'],
@@ -28,13 +29,24 @@ test('detect: B2A_RUNTIME wins, else claude-code when Claude Code env is present
     [{ B2A_RUNTIME: ' claude ' }, 'claude-code'],
     [{ B2A_RUNTIME: '', CLAUDECODE: '1' }, 'claude-code'],
     [{ B2A_RUNTIME: '  ' }, 'neutral'],
+    [{ B2A_RUNTIME: 'opencode' }, 'opencode'],
+    [{ OPENCODE: '1' }, 'opencode'],
+    [{ OPENCODE: 'true' }, 'opencode'],
+    [{ OPENCODE: '0' }, 'neutral'],
+    [{ OPENCODE: '' }, 'neutral'],
+    [{ OPENCODE_SESSION_ID: 'ses_1' }, 'opencode'],
+    [{ OPENCODE: '1', CLAUDECODE: '1' }, 'claude-code'], // ambiguous: Claude Code users see no change
+    [{ OPENCODE: '1', CLAUDE_PROJECT_DIR: '/p' }, 'claude-code'],
+    [{ OPENCODE: '1', CLAUDECODE: '1', B2A_RUNTIME: 'opencode' }, 'opencode'],
+    [{ OPENCODE: '1', B2A_RUNTIME: 'neutral' }, 'neutral'],
   ];
   for (const [env, want] of cases) assert.equal(detect(env), want, JSON.stringify(env));
-  assert.throws(() => detect({ B2A_RUNTIME: 'opencode' }), /B2A_RUNTIME must be one of claude-code, neutral, got "opencode"/);
+  assert.throws(() => detect({ B2A_RUNTIME: 'cursor' }), /B2A_RUNTIME must be one of claude-code, neutral, opencode, got "cursor"/);
   assert.throws(() => detect({ B2A_RUNTIME: 'toString' }), /must be one of/, 'no prototype keys');
   assert.equal(runtime({ CLAUDECODE: '1' }).id, 'claude-code');
   assert.equal(runtime({}).id, 'neutral');
-  assert.deepEqual(Object.keys(RUNTIMES), ['claude-code', 'neutral']);
+  assert.equal(runtime({ OPENCODE: '1' }).id, 'opencode');
+  assert.deepEqual(Object.keys(RUNTIMES), ['claude-code', 'neutral', 'opencode']);
 });
 
 test('neutral adapter: B2A_* env, .brief2app/agents, no capabilities, unsupported results, registry-only agents-health', () => {
@@ -80,6 +92,44 @@ test('claude adapter: Claude Code env first (B2A_PROJECT_DIR of the run wrapper 
   assert.deepEqual(bare.telemetryEnv({}), {}, 'no telemetry config: no export env');
   assert.equal(claude.SESSION_PLACEHOLDER, '${CLAUDE_SESSION_ID}');
   assert.equal(claude.detected({}), false);
+});
+
+test('opencode adapter: B2A_* env, .opencode/agents, an opencode data dir, no session fallback, honest capabilities', () => {
+  const rt = opencode.create({ B2A_PROJECT_DIR: '/work/app', B2A_DATA_DIR: '/data', B2A_SESSION: 's1', OPENCODE_SESSION_ID: 'ses_child', CLAUDE_PROJECT_DIR: '/ignored' });
+  assert.equal(rt.id, 'opencode');
+  assert.deepEqual([...rt.capabilities], ['hooks']);
+  assert.equal(rt.projectRoot('/cwd'), path.resolve('/work/app'));
+  assert.equal(rt.dataDir(), '/data');
+  assert.equal(rt.sessionId(), 's1', 'a subagent shell has its own OPENCODE_SESSION_ID: never the lock owner');
+  assert.equal(rt.sessionId('explicit'), 'explicit');
+  assert.equal(opencode.create({ OPENCODE_SESSION_ID: 'ses_x' }).sessionId(), undefined);
+  assert.equal(rt.agentProfilesDir('/r'), path.join('/r', '.opencode', 'agents'));
+  assert.equal(opencode.create({ XDG_DATA_HOME: '/xdg' }).dataDir(), path.join('/xdg', 'opencode', 'brief2app'));
+  assert.equal(opencode.create({}).dataDir(), path.join(os.homedir(), '.local', 'share', 'opencode', 'brief2app'));
+  assert.equal(rt.transcripts({ root: '/r', session: 's1' }), null);
+  assert.equal(rt.usage({ transcript: '/t.jsonl' }), null);
+  assert.deepEqual(rt.telemetryEnv({ run: 'r' }), {});
+  assert.deepEqual(rt.agentsHealth({ session: 's1' }), { flagged: [], warning: 'no agent transcripts in the opencode runtime: only the running-agents registry is checked' });
+  assert.equal(typeof rt.exportProfile, 'function');
+  assert.equal(neutral.create({}).exportProfile('profile text'), 'profile text', 'one profile format outside opencode: unchanged');
+  assert.equal(claude.create({}).exportProfile('profile text'), 'profile text');
+  assert.equal(opencode.detected({}), false);
+  assert.equal(opencode.detected({ OPENCODE: '1' }), true);
+});
+
+test('opencode modelFor: only provider/model names count, else inherit; headless flags carry the model and no spend cap', () => {
+  const rt = runtime({ B2A_RUNTIME: 'opencode' });
+  const profiles = { qa: { frontmatter: { model: 'haiku' }, x: { modelTier: 'status' } }, architect: { frontmatter: {}, x: { modelTier: 'planning' } } };
+  assert.equal(rt.modelFor('qa', { profiles }), 'inherit', 'a Claude model name is not an opencode model');
+  assert.equal(rt.modelFor('qa', { profiles, tiers: { status: 'anthropic/claude-haiku-5-5' } }), 'anthropic/claude-haiku-5-5');
+  assert.equal(rt.modelFor('architect', { profiles, tiers: { planning: 'opus' }, models: { architect: 'openai/gpt-5#high' } }), 'openai/gpt-5#high');
+  assert.deepEqual(rt.modelFor('qa', { profiles, detail: true }), { role: 'qa', modelTier: 'status', model: 'inherit', source: 'fallback' });
+  assert.equal(rt.modelFor('qa', { profiles, tiers: { status: 'anthropic/x' }, detail: true }).source, 'agents.tiers');
+  assert.deepEqual(rt.headlessArgs({ model: 'anthropic/claude-opus-5-5', maxBudgetUsd: 3 }), ['--model', 'anthropic/claude-opus-5-5']);
+  assert.deepEqual(rt.headlessArgs({ model: 'inherit', maxBudgetUsd: 3 }), []);
+  assert.deepEqual(rt.headlessArgs(), []);
+  const claudeRt = runtime({ CLAUDECODE: '1' });
+  assert.equal(claudeRt.modelFor('qa', { profiles, tiers: { status: 'anthropic/x' } }), 'haiku', 'Claude Code skips a provider/model tier');
 });
 
 test('modelFor: agents.models, then the profile model, then sonnet (same in both runtimes)', () => {
@@ -136,8 +186,10 @@ test('claude adapter: agentsHealth is checkSession with the adapter env', (t) =>
 });
 
 test('agentProfileDirs: the active runtime\'s dir first, then the others', () => {
-  assert.deepEqual(agentProfileDirs('/r', { CLAUDECODE: '1' }), [path.join('/r', '.claude', 'agents'), path.join('/r', '.brief2app', 'agents')]);
-  assert.deepEqual(agentProfileDirs('/r', { B2A_RUNTIME: 'neutral' }), [path.join('/r', '.brief2app', 'agents'), path.join('/r', '.claude', 'agents')]);
+  const [claudeDir, neutralDir, opencodeDir] = ['.claude', '.brief2app', '.opencode'].map((d) => path.join('/r', d, 'agents'));
+  assert.deepEqual(agentProfileDirs('/r', { CLAUDECODE: '1' }), [claudeDir, neutralDir, opencodeDir]);
+  assert.deepEqual(agentProfileDirs('/r', { B2A_RUNTIME: 'neutral' }), [neutralDir, claudeDir, opencodeDir]);
+  assert.deepEqual(agentProfileDirs('/r', { OPENCODE: '1' }), [opencodeDir, claudeDir, neutralDir]);
 });
 
 test('discover reads profiles written under either runtime; the active runtime\'s copy wins', (t) => {
@@ -157,7 +209,7 @@ test('discover reads profiles written under either runtime; the active runtime\'
 });
 
 // The CLI commands of the core work the same under both runtimes; only transcript features differ.
-for (const id of ['claude-code', 'neutral']) {
+for (const id of ['claude-code', 'neutral', 'opencode']) {
   describe(`CLI under the ${id} runtime`, () => {
     test('init-run, next, step, gate, port, parallelism, agents-health and budget status', (t) => {
       const root = tmpProject(t);
@@ -181,7 +233,7 @@ for (const id of ['claude-code', 'neutral']) {
       assert.equal(par.code, 0, par.stderr);
       const health = b2a('agents-health', runId);
       assert.equal(health.code, 0, health.stderr);
-      if (id === 'neutral') assert.deepEqual(Object.keys(health.json), ['flagged', 'warning']);
+      if (id !== 'claude-code') assert.deepEqual(Object.keys(health.json), ['flagged', 'warning']);
       else assert.deepEqual([health.json.session, health.json.flagged], ['test-session', []]);
       assert.equal(b2a('budget', 'record', runId, '--role', 'developer', '--model', 'opus', '--in', '1000', '--out', '500').code, 0);
       const status = b2a('budget', 'status', runId);
