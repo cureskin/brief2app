@@ -120,7 +120,13 @@
       "additionalProperties": { "type": "object", "additionalProperties": false, "properties": {
         "repos": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" }, "description": "Repo folders, cloned side by side in the workspace; one not in the profile makes it stale" },
         "approvers": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Who may approve the project profile at G0 (git user.email); empty: anyone" },
-        "profileDir": { "type": "string", "minLength": 1, "description": "Local folder of the project profile, relative to the workspace (usually a clone of the org knowledge repo); default .brief2app/projects/<name>" } } } },
+        "profileDir": { "type": "string", "minLength": 1, "description": "Local folder of the project profile, relative to the workspace (usually a clone of the org knowledge repo); default .brief2app/projects/<name>" },
+        "links": { "type": "array", "uniqueItems": true, "description": "How the repos of the project are linked, written by onboarding as a proposal after G0 (never invented by an agent): built by script from the system map and the repos' workflows",
+          "items": { "type": "object", "additionalProperties": false, "required": ["from", "to", "kind", "via"], "properties": {
+            "from": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$", "description": "The repo that depends on, calls or deploys the other" },
+            "to": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+            "kind": { "enum": ["calls-http", "generated-client", "shared-store", "queue", "deploys", "ci-workflow"] },
+            "via": { "type": "string", "minLength": 1, "maxLength": 120, "description": "Short evidence: an operationId, a collection, a queue, a workflow file" } } } } } } },
     "engines": { "type": "object", "additionalProperties": false,
       "description": "Code-graph engines behind the onboarding and impact scripts (ADR-029, ADR-030). They are required: auto (default) or the engine's name means brief2app installs the pinned version into its plugin data dir and uses it, and onboarding and impact analyze stop with an error naming the engine and the fix when it cannot be installed or run; off is the org's explicit opt-out (never installed or used). The scripts stay the source of truth and win on any disagreement.",
       "properties": {

@@ -5,13 +5,14 @@
 // ADR-034 and ADR-036; after the install, since it needs the dependencies).
 import { fileURLToPath } from 'node:url';
 import { ensureDeps } from '../../lib/deps-install.mjs';
+import { dataDirs } from '../../lib/runtime/index.mjs';
 import { projectRootOf, readInput } from './_hook.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const say = (systemMessage) => process.stdout.write(JSON.stringify({ systemMessage }));
 
 try {
-  ensureDeps({ root, data: process.env.CLAUDE_PLUGIN_DATA });
+  ensureDeps({ root, data: process.env.CLAUDE_PLUGIN_DATA, also: dataDirs() });
 } catch (err) {
   say(`brief2app: could not install dependencies into plugin data dir: ${String(err.stderr || err.message).slice(0, 300)}. Run: cd "$CLAUDE_PLUGIN_DATA" && npm ci --omit=dev`);
   process.exit(0);

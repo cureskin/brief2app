@@ -64,6 +64,8 @@ selfImprove:
 #     repos: [shop-api, shop-web, shop-api-client]   # cloned side by side in the workspace
 #     approvers: [lead@acme.example]                  # who approves the project profile at G0 (git user.email)
 #     profileDir: acme-knowledge/projects/shop        # local clone of the org knowledge repo (default .brief2app/projects/shop)
+#     links:                                          # how the repos link (calls-http, generated-client, shared-store, queue, deploys, ci-workflow): written by onboarding as a proposal after G0, never by hand
+#       - { from: shop-web, to: shop-api, kind: generated-client, via: getOrder }
 # engines: { systemMap: auto, impact: auto }   # optional code-graph engines: auto uses codebase-memory-mcp / codegraph when the pinned version is installed; off never (docs/ORG-SETUP.md)
 # companions: { ponytail: recommend, superpowers: recommend }   # optional token-saving Claude Code plugins the human installs once; recommend warns at init-run when missing, off never (docs/ORG-SETUP.md)
 # extensions:
