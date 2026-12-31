@@ -7,6 +7,7 @@ import path from 'node:path';
 import { tmpProject, write } from './helpers.mjs';
 import { deriveLinks, workflowLinks, applyCorrections, repoLinks, linksDiff, linkLine, CORRECTIONS_FILE, LINK_KINDS } from '../lib/repo-links.mjs';
 import { proposeText, prepareProposal, applyProposal, PROPOSAL_FILE } from '../lib/org-proposal.mjs';
+import { loadDep } from '../lib/deps.mjs';
 import { validateLayer, parseYamlSafe } from '../lib/resolve-config.mjs';
 import { validate } from '../lib/validate.mjs';
 import { sha256 } from '../lib/fsutil.mjs';
@@ -196,4 +197,22 @@ test('prepareProposal and applyProposal: a local org file is changed only after 
   assert.equal(none.kind, 'none');
   assert.match(none.instructions, /no org config file is loaded/);
   assert.equal(applyProposal(tmpProject(t), 'shop').status, 'none');
+});
+
+test('proposeText and YAML aliases: a project that defines an anchor is left to a manual proposal, one that only reads an alias is edited alone', () => {
+  const owner = 'schemaVersion: 1\nprojects:\n  shop:\n    repos: &repos [api]\n  other:\n    repos: *repos\n';
+  const manual = proposeText({ text: owner, project: 'shop', repos: ['api', 'web'], links: [] });
+  assert.equal(manual.next, null);
+  assert.match(manual.manual, /projects\.shop defines the YAML anchor &repos/);
+  assert.match(manual.snippet, /shop:/);
+  const whole = proposeText({ text: 'schemaVersion: 1\nprojects:\n  shop: &shop\n    repos: [api]\n  other: *shop\n', project: 'shop', repos: ['api', 'web'], links: [] });
+  assert.match(whole.manual, /&shop/);
+  // The reader of the alias gets its own list; the project that owns the anchor keeps its value.
+  const reader = proposeText({ text: owner, project: 'other', repos: ['api', 'web'], links: [] });
+  assert.equal(reader.manual, undefined);
+  assert.match(reader.next, /shop:\n {4}repos: &repos \[api\]\n {2}other:\n {4}repos: \[api, web\]\n/);
+  const parsed = loadDep('yaml').parse(reader.next);
+  assert.deepEqual([parsed.projects.shop.repos, parsed.projects.other.repos], [['api'], ['api', 'web']]);
+  // The alias already says the right thing: nothing to change.
+  assert.equal(proposeText({ text: owner, project: 'other', repos: ['api'], links: [] }).next, owner);
 });

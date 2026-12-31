@@ -36,9 +36,9 @@ export function mapOf(repos, { calls = [], queues = [] } = {}) {
 
 /**
  * The onboard skill's steps through the CLI for the repos of this round (`work`: the init repos, or the added ones), up to
- * and including G0 approval. `cli` is the runner to use (so a test can switch runtime between steps). Returns the gate output.
+ * and including G0 approval (`smoke`: the repos to smoke-test, `gate: false` stops before the gate). `cli` is the runner to use (so a test can switch runtime between steps). Returns the gate output.
  */
-export function driveRound(ws, work, { calls = [], queues = [], runner = ws.b2a, approve = true, first = false } = {}) {
+export function driveRound(ws, work, { calls = [], queues = [], runner = ws.b2a, approve = true, first = false, smoke = work, gate: showGate = true } = {}) {
   const { P } = ws;
   const run = (...a) => { const r = runner(...a); assert.equal(r.code, 0, `${a.join(' ')}: ${r.stderr}`); return r; };
   const step = (s, status = 'done') => run('onboard', 'step', 'shop', s, status);
@@ -61,7 +61,8 @@ export function driveRound(ws, work, { calls = [], queues = [], runner = ws.b2a,
   run('onboard', 'agents', 'shop');
   step('agents');
   step('smoke');
-  for (const r of work) run('onboard', 'smoke', 'shop', r, '--status', 'passed');
+  for (const r of smoke) run('onboard', 'smoke', 'shop', r, '--status', 'passed');
+  if (!showGate) return null;
   const gate = run('onboard', 'gate', 'shop');
   if (approve) run('onboard', 'approve', 'shop');
   return gate.json;

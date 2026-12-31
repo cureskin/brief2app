@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { write, FIX, tmpProject, cli } from './helpers.mjs';
-import { mkRepo, pkg, git, ENGINES_OFF } from './onboard-helpers.mjs';
+import { mkRepo, pkg, git, commit, ENGINES_OFF, put, repoMap, writeRules } from './onboard-helpers.mjs';
 import { workspaceOf, driveRound, jsonOf, stateOf } from './workspace-helpers.mjs';
 import { discoverRepos, selfReason, newRepoWarnings, workspaceDrift } from '../lib/workspace.mjs';
 import * as pp from '../lib/project-profile.mjs';
@@ -308,4 +308,129 @@ test('onboard org-config: the proposal as files and as output, with no write to 
   // Approving with changes or rejecting does not touch the org config.
   assert.equal(b2a('onboard', 'approve', 'shop', '--decision', 'reject', '--comment', 'no').code, 0);
   assert.equal(fs.readFileSync(orgFile, 'utf8'), before);
+});
+
+test('system-index after an add: the repos outside the round get their snapshot and facts back at the commit they were read at, by script', (t) => {
+  const ws = workspaceOf(t);
+  const { root, b2a, P } = ws;
+  assert.equal(b2a('onboard', 'init', '--project', 'shop', '--repos', 'api').code, 0);
+  driveRound(ws, ['api'], { first: true });
+  const apiCommit = git(path.join(root, 'api'), 'rev-parse', 'HEAD');
+  assert.equal(b2a('onboard', 'snapshot', 'shop', '--remove').code, 0, 'the finish step removes the snapshots');
+  fs.rmSync(path.join(root, '.brief2app', 'onboarding', 'shop', 'facts'), { recursive: true, force: true });
+  commit(path.join(root, 'api'), { 'src/later.ts': 'later\n' }, 'moved on after onboarding');
+  assert.notEqual(git(path.join(root, 'api'), 'rev-parse', 'HEAD'), apiCommit);
+
+  assert.equal(b2a('onboard', 'add', 'shop', 'web').code, 0);
+  assert.deepEqual(Object.keys(b2a('onboard', 'snapshot', 'shop').json.snapshots), ['web']);
+  assert.deepEqual(Object.keys(b2a('onboard', 'facts', 'shop').json.facts), ['web']);
+  const index = b2a('onboard', 'system-index', 'shop');
+  assert.equal(index.code, 0, index.stderr);
+  assert.deepEqual(jsonOf(path.join(P, 'system-map.json')).repos.map((r) => r.name), ['api', 'web']);
+  const facts = jsonOf(path.join(root, '.brief2app', 'onboarding', 'shop', 'facts', 'api.json'));
+  assert.equal(facts.commit, apiCommit, 'api is indexed at the commit it was read at, not at its newer head');
+  const snap = stateOf(root).snapshots.api;
+  assert.deepEqual([snap.commit, snap.mode], [apiCommit, 'worktree']);
+  assert.ok(!fs.existsSync(path.join(snap.path, 'src', 'later.ts')));
+  assert.equal(stateOf(root).repoStatus.api.status, 'done', 'no reader work is repeated: the status of api is kept');
+  // A recorded commit the clone lost is a clear error, not a silent index of another commit.
+  assert.throws(() => pp.takeSnapshot(root, 'shop', path.join(root, 'api'), 'api', { commit: '0'.repeat(40) }), /recorded commit 0{40} is not in this clone any more/);
+});
+
+test('system-index in a workspace that holds only the approved profile: the old repos are rebuilt from their recorded commits', (t) => {
+  const ws = workspaceOf(t);
+  const { root, b2a } = ws;
+  assert.equal(b2a('onboard', 'init', '--project', 'shop', '--repos', 'api,web').code, 0);
+  driveRound(ws, ['api', 'web'], { calls: [CALL_WEB_API], first: true });
+  fs.rmSync(path.join(root, '.brief2app', 'onboarding'), { recursive: true });
+  assert.equal(b2a('onboard', 'add', 'shop', 'worker').code, 0);
+  b2a('onboard', 'snapshot', 'shop');
+  b2a('onboard', 'facts', 'shop');
+  const index = b2a('onboard', 'system-index', 'shop');
+  assert.equal(index.code, 0, index.stderr);
+  assert.deepEqual(jsonOf(path.join(ws.P, 'system-map.json')).repos.map((r) => r.name), ['api', 'web', 'worker']);
+});
+
+test('adding a repo before G0 keeps a repo that was read but not smoke-tested in the round, without reading it again; G0 needs its smoke result and approval finishes it', (t) => {
+  const ws = workspaceOf(t);
+  const { root, b2a, P } = ws;
+  assert.equal(b2a('onboard', 'init', '--project', 'shop', '--repos', 'api').code, 0);
+  assert.equal(b2a('onboard', 'snapshot', 'shop').code, 0);
+  assert.equal(b2a('onboard', 'facts', 'shop').code, 0);
+  put(path.join(P, 'repo-map-api.json'), repoMap('api'));
+  writeRules(P, 'api');
+  assert.equal(b2a('onboard', 'record-repo', 'shop', 'api').code, 0);
+  const apiMap = fs.readFileSync(path.join(P, 'repo-map-api.json'), 'utf8');
+
+  const add = b2a('onboard', 'add', 'shop', 'web');
+  assert.deepEqual([add.json.added, add.json.refresh], [['web'], ['api', 'web']]);
+  assert.equal(add.json.repoStatus.api.status, 'read', 'api was read: not reset');
+  assert.equal(add.json.repoStatus.web.status, 'pending');
+  assert.ok(stateOf(root).snapshots.api, 'its snapshot is kept');
+  assert.deepEqual(Object.keys(b2a('onboard', 'snapshot', 'shop').json.snapshots), ['web'], 'only the repo that still needs a read is snapshotted');
+  assert.deepEqual(Object.keys(b2a('onboard', 'facts', 'shop').json.facts), ['web']);
+  assert.equal(fs.readFileSync(path.join(P, 'repo-map-api.json'), 'utf8'), apiMap);
+
+  driveRound(ws, ['web'], { smoke: ['web'], gate: false });
+  const refused = b2a('onboard', 'gate', 'shop');
+  assert.equal(refused.code, 1);
+  assert.match(refused.stdout + refused.stderr, /no smoke result for api/);
+  assert.equal(b2a('onboard', 'smoke', 'shop', 'api', '--status', 'passed').code, 0);
+  assert.equal(b2a('onboard', 'gate', 'shop').code, 0);
+  assert.equal(b2a('onboard', 'approve', 'shop').code, 0);
+  assert.deepEqual(Object.values(b2a('onboard', 'status', 'shop').json.repoStatus).map((x) => x.status), ['done', 'done']);
+});
+
+test('approve with changes for read-repos puts the round repos back to pending, so the next snapshot and facts read them again', () => {
+  const state = { project: 'shop', repos: ['api', 'web'], refresh: ['web'], steps: {}, repoStatus: { api: { status: 'done' }, web: { status: 'agents' } } };
+  pp.resetSteps(state, ['system-map']);
+  assert.equal(state.repoStatus.web.status, 'agents', 'other steps leave the progress alone');
+  pp.resetSteps(state, ['read-repos']);
+  assert.deepEqual([state.repoStatus.api.status, state.repoStatus.web.status], ['done', 'pending']);
+  assert.equal(pp.needsRead(state, 'web'), true);
+  assert.equal(pp.needsRead(state, 'api'), false, 'api is not in the round');
+});
+
+test('the org config proposal G0 showed is the one that is applied: a changed proposal refuses the approval until the gate is run again', (t) => {
+  const ws = workspaceOf(t);
+  const { root, b2a, orgFile } = ws;
+  assert.equal(b2a('onboard', 'init', '--project', 'shop', '--repos', 'api').code, 0);
+  driveRound(ws, ['api'], { first: true, approve: false });
+  const orgBefore = fs.readFileSync(orgFile, 'utf8');
+  const proposal = path.join(root, '.brief2app', 'onboarding', 'shop', 'org-config.proposal.yaml');
+  fs.writeFileSync(proposal, fs.readFileSync(proposal, 'utf8').replace('repos: [api]', 'repos: [api, ghost]'));
+  const refused = b2a('onboard', 'approve', 'shop');
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /org config proposal changed since "onboard gate"/);
+  assert.equal(fs.readFileSync(orgFile, 'utf8'), orgBefore, 'nothing was written to the org config');
+  assert.notEqual(stateOf(root).status, 'approved');
+  assert.equal(b2a('onboard', 'status', 'shop').json.repoStatus.api.status, 'agents');
+  const record = path.join(root, '.brief2app', 'onboarding', 'shop', 'org-proposal.json');
+  // The record counts too: another target file or another digest of the file it was made against.
+  assert.equal(b2a('onboard', 'gate', 'shop').code, 0, 'the gate prepares the proposal again');
+  const rec = jsonOf(record);
+  fs.writeFileSync(record, JSON.stringify({ ...rec, beforeSha256: '0'.repeat(64) }));
+  assert.match(b2a('onboard', 'approve', 'shop').stderr, /org config proposal changed/);
+  assert.equal(b2a('onboard', 'gate', 'shop').code, 0);
+  const ok = b2a('onboard', 'approve', 'shop');
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.equal(ok.json.orgConfig.status, 'updated');
+  assert.match(fs.readFileSync(orgFile, 'utf8'), /repos: \[api\]/);
+  assert.doesNotMatch(fs.readFileSync(orgFile, 'utf8'), /ghost/);
+});
+
+test('a project whose values another project reads through a YAML alias is not edited in place: a manual proposal, the org file untouched', (t) => {
+  const org = `schemaVersion: 1\n${ENGINES_OFF}projects:\n  shop:\n    repos: &repos [api]\n  other:\n    repos: *repos\n`;
+  const ws = workspaceOf(t, { org });
+  const { root, b2a, orgFile } = ws;
+  assert.equal(b2a('onboard', 'init', '--project', 'shop', '--repos', 'api,web').code, 0);
+  const gate = driveRound(ws, ['api', 'web'], { first: true, approve: false });
+  assert.equal(gate.orgConfig.kind, 'local');
+  assert.match(gate.orgConfig.instructions, /not edited: projects\.shop defines the YAML anchor &repos, which other projects may read through an alias/);
+  assert.match(gate.orgConfig.diff, /\+ {4}repos:\n?|\+ {6}- api/);
+  const ok = b2a('onboard', 'approve', 'shop');
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.equal(ok.json.orgConfig.status, 'proposal');
+  assert.equal(fs.readFileSync(orgFile, 'utf8'), org, 'the org file is not touched');
+  assert.ok(fs.existsSync(path.join(root, '.brief2app', 'onboarding', 'shop', 'org-config.proposal.yaml')));
 });
