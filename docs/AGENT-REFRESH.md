@@ -21,7 +21,7 @@ Each generated profile has one YAML comment line in its frontmatter:
 # brief2app-provenance: {"v":1,"kind":"onboard-developer","role":"api-developer","ref":{"project":"shop","repo":"api","profileDir":"..."},"sources":{"base":"...","generator":"...","inputs":"..."},"plugin":"0.37.0","content":"..."}
 ```
 
-A comment is the one place both runtimes accept: opencode logs a warning for an unknown frontmatter key, and no runtime reads a comment. `plugin` is the version that generated the file. `sources` are 16-character hashes of the base profile, the generator code and its inputs; `ref` is what is needed to render the file again (the project and repo, or the run and domain). `content` is the hash of what was written, so a hand edit shows as a different hash. The opencode install keeps the same facts in its manifest (`.opencode/brief2app-install.json`: `pluginVersion`, `inputs` with the options baked into the skills, and per file `provenance` with the plugin version and source hashes), since its files are tracked there already.
+A comment is the one place both runtimes accept: opencode logs a warning for an unknown frontmatter key, and no runtime reads a comment. `plugin` is the version of the plugin that generated the file. Every later plugin update refreshes the profiles nobody edited (the session start does it, see below) and writes the new version into this line, with new hashes. A generated profile with no such line, no version, was written by a plugin older than this and counts as an update required (below). `sources` are 16-character hashes of the base profile, the generator code and its inputs; `ref` is what is needed to render the file again (the project and repo, or the run and domain). `content` is the hash of what was written, so a hand edit shows as a different hash. The opencode install keeps the same facts in its manifest (`.opencode/brief2app-install.json`: `pluginVersion`, `inputs` with the options baked into the skills, and per file `provenance` with the plugin version and source hashes), since its files are tracked there already.
 
 ## `brief2app agents status [<run>] [--global]`
 
@@ -29,17 +29,18 @@ Lists every generated file, per runtime folder in use (the active runtime's firs
 
 - `up-to-date`
 - `stale`, with the source that changed: `the base profile changed`, `the generator changed`, `its inputs changed` (for the install: `the skill source changed`, `the notes template changed`, `the plugin folder, data dir or install options changed`, `the source profile changed`, `agents.models or agents.tiers changed`)
+- `update-required`: no plugin version is recorded (no provenance line: written by a plugin older than ADR-034), so it is regenerated and stamped. A lane developer is recognised by its `x-brief2app` role and tier and the plugin's "Developer profile (brief2app)" section; a file with a generated-by marker (onboard, compliance) by that marker. `ambiguous` says the plugin's part cannot be located (see refresh)
 - `hand-edited`: the file differs from what was generated (`stale: true` says the plugin also changed it)
 - `orphaned`: its source is gone (the repo map, the compliance domain, the run, the skill the plugin no longer ships)
 - `unchecked`: it cannot be told (an install made before options were recorded, a lane developer whose "Developer profile (brief2app)" heading was removed, a file written by a newer plugin, a profile from an older plugin with only a marker, an org profile extension that is remote and not cached)
 
-It compares hashes first and renders a file again only when a hash differs, to tell a real change from a refactor of the generator that left the output as it was (that case is `up-to-date` and only the record is rewritten by the next refresh). A profile generated before provenance existed and shaped like a lane developer is `stale` with `legacy: true`: nothing says whether it was edited.
+It compares hashes first and renders a file again only when a hash differs, to tell a real change from a refactor of the generator that left the output as it was (that case is `up-to-date` and only the record is rewritten by the next refresh).
 
 `<run>` adds that run's registry to the running agents the refresh defers for (the active run is always read). `--global` also checks opencode's own config folder.
 
 ## `brief2app agents refresh [<run>] [--dry-run] [--force] [--prune] [--global]`
 
-Regenerates what is stale from the current plugin and the recorded inputs, in every runtime folder in use. Each folder gets its own runtime's format.
+Regenerates what is stale or update-required from the current plugin and the recorded inputs, in every runtime folder in use. Each folder gets its own runtime's format.
 
 - **Idempotent**: a second run changes nothing.
 - **A hand-edited file is never overwritten** without `--force`. When the plugin also changed it, the new version is written beside it as `<file>.new` (once; run again and it is left as it is) and reported under `newFiles`. Merge it by hand, or `--force` to overwrite.
@@ -47,12 +48,12 @@ Regenerates what is stale from the current plugin and the recorded inputs, in ev
 - **Orphans** are listed; `--prune` removes the ones nobody edited (`--force` also the edited ones).
 - **`--dry-run`** reports without writing.
 - A lane developer's "Your repo" section is yours: edit it any time, refresh keeps it and regenerates the rest (the frontmatter and the plugin's developer profile).
-- A profile from an older plugin without provenance (`legacy`) is not overwritten: its new version goes to a `.new`; `--force` replaces it and adopts it (from then on it has provenance). Profiles with only a generated-by marker are listed with the command that regenerates them (`onboard agents <project>`, `compliance agents <run>`).
+- **A profile with no plugin version (`update-required`) is adopted automatically, with no `--force`:** the plugin's part (the frontmatter and the "Developer profile (brief2app)" section) is regenerated from the current plugin, a lane developer's "Your repo" section is kept byte for byte, the provenance line is stamped with the plugin version and hashes, and the other CLI's copy is written too. The original is saved first under `.brief2app/backups/adopt-<ts>/` (`setup rollback adopt-<ts>` restores it). When the plugin's part cannot be located unambiguously (its heading is missing or appears twice, or a section was added after it by hand), nothing is replaced: the current version goes beside it as `<file>.new` and the digest warns. A profile that cannot be regenerated from the file alone (an onboard profile, a compliance profile whose run is gone) stays `update-required` with the command that regenerates it (`onboard agents <project>`, `compliance agents <run>`). A running agent's profile is deferred. Frontmatter fields the orchestrator customized (for example `goals`) are not kept: the header is the plugin's, so look at the backup if you need one back.
 - An opencode install made before options were recorded is `unchecked`: run `brief2app opencode install` once (the same options as before) and it is recorded.
 
 ## Automatically
 
-At session start (the SessionStart dependency hook on Claude Code, after the dependency step; plugin setup on opencode), and at `init-run` and `resume`, brief2app first runs the pending setup migrations (below), then refreshes the files that are stale and not hand-edited, then prints what changed. Hand-edited, legacy, orphaned and global files are only reported. The output tells you when an agent type may need `/agents` to reload.
+At session start (the SessionStart dependency hook on Claude Code, after the dependency step; plugin setup on opencode), and at `init-run` and `resume`, brief2app first runs the pending setup migrations (below), then refreshes the files that are stale and not hand-edited and adopts the ones with no plugin version, then prints what changed. Hand-edited, orphaned and global files are only reported. The output tells you when an agent type may need `/agents` to reload.
 
 Turn it off in the org config:
 
@@ -68,6 +69,7 @@ The session start reads the config from the active run or from local files and c
 A release that changes what brief2app puts on disk ships a migration (`migrations/NNN-<name>.mjs`, ADR-036). The project records the layout version it is on in `.brief2app/setup.json`; when the plugin has newer migrations, they run before any new task starts, then the agent refresh and the runtime mirror run on the migrated layout. Nothing calls a model or the network, and each migration is idempotent.
 
 - **When:** every session start (Claude Code's SessionStart hook, opencode's plugin setup), `init-run`, and before `agents start`. By hand: `brief2app setup status`, `setup migrate [--dry-run]`, `setup rollback <backup>`.
+- **Migration 002, `adopt-legacy-profiles`:** every generated profile with no plugin version is regenerated and stamped as `agents refresh` describes (the repo section kept byte for byte, the original in the migration's backup, `.new` plus a WARN when the plugin's part cannot be located); the digest says `setup: adopted N legacy profiles (plugin vX)`. `setup rollback` restores the originals; `agents refresh` then leaves them alone until `setup migrate` runs.
 - **Migration 001, `shared-agent-layout`:** the generated profiles (`<repo>-developer`, `compliance-<domain>`) used to live only in the folder of the runtime that wrote them. It writes the missing copy for the other CLI (each in its own format, with the same provenance) and takes over the opencode install's copy of a generated profile.
 - **Backup:** every file a migration touches is copied to `.brief2app/backups/<ts>/` with a `manifest.json` first (the folder is gitignored). `setup rollback <ts>` puts the files back and pauses automatic migration until you run `setup migrate`; a file you edited since stays, with the backed-up version beside it as `.new`.
 - **Hand edits:** a file that is not what brief2app wrote is never overwritten: the new version goes beside it as `<file>.new` with a `WARN setup:` line (the digest shows it for a day).

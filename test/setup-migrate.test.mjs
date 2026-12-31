@@ -15,6 +15,8 @@ import { sha256 } from '../lib/fsutil.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
 import { exportProfile, INSTALL_MARKER } from '../lib/runtime/opencode-profile.mjs';
 import * as st from '../lib/state.mjs';
+import * as lane from '../lib/agent-lane.mjs';
+import { pluginVersion } from '../lib/deps.mjs';
 
 const CLAUDE = { B2A_RUNTIME: 'claude-code' };
 const OPENCODE = { B2A_RUNTIME: 'opencode' };
@@ -43,7 +45,7 @@ function installCopy(root, profileFile, name) {
 
 test('the shipped migrations are named NNN-<name>.mjs with matching ids and a check, plan and apply', async () => {
   const all = await setup.loadMigrations();
-  assert.deepEqual(all.map((m) => [m.id, m.name]), [[1, 'shared-agent-layout']]);
+  assert.deepEqual(all.map((m) => [m.id, m.name]), [[1, 'shared-agent-layout'], [2, 'adopt-legacy-profiles']]);
   const dir = tmpProject({ after() {} });
   write(path.join(dir, 'bad-name.mjs'), 'export default {};');
   await assert.rejects(setup.loadMigrations(dir), /named NNN-<name>\.mjs/);
@@ -57,22 +59,22 @@ test('the shipped migrations are named NNN-<name>.mjs with matching ids and a ch
 test('a fresh project: nothing to migrate, no .brief2app folder from a session start, the version recorded by an explicit run', async (t) => {
   const root = tmpProject(t);
   const auto = await setup.migrate({ root, auto: true, now: NOW });
-  assert.deepEqual([auto.status, auto.skipped.map((s) => s.name), fs.existsSync(path.join(root, '.brief2app'))], ['up-to-date', ['shared-agent-layout'], false]);
+  assert.deepEqual([auto.status, auto.skipped.map((s) => s.name), fs.existsSync(path.join(root, '.brief2app'))], ['up-to-date', ['shared-agent-layout', 'adopt-legacy-profiles'], false]);
   assert.equal(await setup.blocker({ root }), null);
   assert.deepEqual(await setup.warningLines({ root, now: NOW }), []);
   const explicit = await setup.migrate({ root, now: NOW });
-  assert.equal(explicit.to, 1);
-  assert.deepEqual([setup.readSetup(root).version, fs.existsSync(setup.backupsDir(root))], [1, false], 'no backup when nothing was touched');
+  assert.equal(explicit.to, 2);
+  assert.deepEqual([setup.readSetup(root).version, fs.existsSync(setup.backupsDir(root))], [2, false], 'no backup when nothing was touched');
   assert.equal((await setup.migrate({ root, now: NOW })).status, 'up-to-date');
 });
 
 test('migration 001: every generated profile is written for the other CLI too, with a backup and the version recorded; a second run is a no-op', async (t) => {
   const { root, cc, oc } = oldLayout(t);
   const before = await setup.status({ root });
-  assert.deepEqual([before.version, before.latest, before.pending.map((p) => p.name)], [0, 1, ['shared-agent-layout']]);
+  assert.deepEqual([before.version, before.latest, before.pending.map((p) => p.name)], [0, 2, ['shared-agent-layout']]);
   assert.match((await setup.warningLines({ root, now: NOW }))[0], /^WARN setup: 1 migration pending \(shared-agent-layout\): run "brief2app setup migrate"/);
   const r = await setup.migrate({ root, now: NOW });
-  assert.deepEqual([r.status, r.from, r.to, r.migrated.map((m) => [m.id, m.name, m.steps])], ['migrated', 0, 1, [[1, 'shared-agent-layout', 2]]]);
+  assert.deepEqual([r.status, r.from, r.to, r.migrated.map((m) => [m.id, m.name, m.steps])], ['migrated', 0, 2, [[1, 'shared-agent-layout', 2]]]);
   for (const n of ['api-developer', 'web-developer']) {
     const copy = prov.read(read(oc(n)));
     const source = prov.read(read(cc(n)));
@@ -82,9 +84,9 @@ test('migration 001: every generated profile is written for the other CLI too, w
   const manifest = JSON.parse(read(path.join(setup.backupsDir(root), r.backup, 'manifest.json')));
   assert.deepEqual([manifest.from, manifest.to, manifest.migrations[0].files.map((f) => [f.file, f.existed])], [0, 1, [['.opencode/agents/api-developer.md', false], ['.opencode/agents/web-developer.md', false]]]);
   assert.match(read(path.join(root, '.gitignore')), /^\.brief2app\/backups\/$/m);
-  assert.deepEqual([setup.readSetup(root).version, setup.readSetup(root).last.to], [1, 1]);
-  assert.match(setup.summary(r)[0], /^setup: migrated from v0 to v1 \(shared-agent-layout\); backup \.brief2app\/backups\/.*"brief2app setup rollback /);
-  assert.match((await setup.warningLines({ root, now: NOW + 1000 }))[0], /^setup: migrated from v0 to v1 \(shared-agent-layout\) at 2026-12-31T10:00:00.000Z$/);
+  assert.deepEqual([setup.readSetup(root).version, setup.readSetup(root).last.to], [2, 2]);
+  assert.match(setup.summary(r)[0], /^setup: migrated from v0 to v2 \(shared-agent-layout\); backup \.brief2app\/backups\/.*"brief2app setup rollback /);
+  assert.match((await setup.warningLines({ root, now: NOW + 1000 }))[0], /^setup: migrated from v0 to v2 \(shared-agent-layout\) at 2026-12-31T10:00:00.000Z$/);
   assert.deepEqual(await setup.warningLines({ root, now: NOW + 25 * 3600 * 1000 }), [], 'the digest shows it for a day');
   const again = await setup.migrate({ root, now: NOW });
   assert.deepEqual([again.status, fs.readdirSync(setup.backupsDir(root)).length], ['up-to-date', 1]);
@@ -193,7 +195,7 @@ test('migrations are deferred while any run has an agent running, then run when 
   await stopAgent(file, 'a1');
   const started = cli(root, ['agents', 'start', run.runId, 'T2', '--agent-id', 'a2', '--role', 'web-developer'], CLAUDE);
   assert.equal(started.code, 0, started.stderr);
-  assert.equal(setup.readSetup(root).version, 1, 'the gate migrated before the agent started');
+  assert.equal(setup.readSetup(root).version, 2, 'the gate migrated before the agent started');
   assert.ok(fs.existsSync(path.join(root, '.opencode', 'agents', 'api-developer.md')));
 });
 
@@ -229,7 +231,7 @@ test('rollback restores the backed-up files, removes what the migration created,
   assert.equal(fs.existsSync(oc('api-developer')), true);
   assert.deepEqual(setup.backups(root).map((b) => [b.ts, b.from, b.to, b.migrations]), [[r.backup, 0, 1, ['shared-agent-layout']]]);
   const back = setup.rollback({ root, ts: r.backup, now: NOW + 5 });
-  assert.deepEqual([back.from, back.to, back.warnings, fs.existsSync(oc('api-developer')), fs.existsSync(oc('web-developer'))], [1, 0, [], false, false]);
+  assert.deepEqual([back.from, back.to, back.warnings, fs.existsSync(oc('api-developer')), fs.existsSync(oc('web-developer'))], [2, 0, [], false, false]);
   assert.deepEqual([setup.readSetup(root).version, !!setup.readSetup(root).hold], [0, true]);
   const held = await setup.migrate({ root, auto: true });
   assert.equal(held.status, 'held');
@@ -257,13 +259,13 @@ test('both runtimes run the migrations at session start: the Claude Code hook an
   const a = oldLayout(t);
   const r = hook('install-deps', { cwd: a.root }, { CLAUDE_PROJECT_DIR: a.root });
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.json.systemMessage, /setup: migrated from v0 to v1 \(shared-agent-layout\)/);
+  assert.match(r.json.systemMessage, /setup: migrated from v0 to v2 \(shared-agent-layout\)/);
   assert.ok(fs.existsSync(a.oc('api-developer')));
   assert.equal(hook('install-deps', { cwd: a.root }, { CLAUDE_PROJECT_DIR: a.root }).stdout, '', 'nothing to say the second time');
 
   const b = oldLayout(t);
   const lines = await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(b.root);
-  assert.match(lines.join('\n'), /setup: migrated from v0 to v1/);
+  assert.match(lines.join('\n'), /setup: migrated from v0 to v2/);
   assert.ok(fs.existsSync(b.oc('web-developer')));
   assert.deepEqual(await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(b.root), []);
 });
@@ -284,7 +286,7 @@ test('CLI: setup status lists the version, the pending migrations and the backup
   const { root } = oldLayout(t);
   const status = cli(root, ['setup', 'status'], OPENCODE);
   assert.equal(status.code, 0, status.stderr);
-  assert.deepEqual([status.json.version, status.json.latest, status.json.pending.map((p) => p.name), status.json.autoMigrate, status.json.running], [0, 1, ['shared-agent-layout'], true, []]);
+  assert.deepEqual([status.json.version, status.json.latest, status.json.pending.map((p) => p.name), status.json.autoMigrate, status.json.running], [0, 2, ['shared-agent-layout'], true, []]);
   const plan = cli(root, ['setup', 'migrate', '--dry-run'], OPENCODE);
   assert.deepEqual([plan.json.status, plan.json.plans[0].needed, plan.json.plans[0].steps.map((s) => s.file)], ['planned', true, ['.opencode/agents/api-developer.md', '.opencode/agents/web-developer.md']]);
   assert.equal(fs.existsSync(path.join(root, '.opencode')), false);
@@ -295,4 +297,112 @@ test('CLI: setup status lists the version, the pending migrations and the backup
   const rolled = cli(root, ['setup', 'rollback', ts], OPENCODE);
   assert.deepEqual([rolled.code, rolled.json.to], [0, 0]);
   for (const args of [['setup'], ['setup', 'nope'], ['setup', 'rollback'], ['setup', 'status', 'x'], ['setup', 'rollback', ts, '--dry-run']]) assert.equal(cli(root, args, OPENCODE).code, 64, args.join(' '));
+});
+
+// ---- migration 002: profiles with no plugin version are update-required, so they are regenerated and stamped
+
+const REPO_SECTION = '## Your repo (api lane)\n\n- Repo: acme/shop (default branch `main`)\n- A human rule the orchestrator was given.\n\n  Indented detail, two trailing spaces  \n- Tabs\there.';
+
+/** A project with lane developers written by a plugin older than provenance: `x-brief2app` frontmatter, no provenance line. */
+function legacyLanes(t, roles = ['shop-developer', 'shop-ui-developer']) {
+  const root = tmpProject(t);
+  const files = Object.fromEntries(roles.map((role) => {
+    const text = lane.render({ role, description: `${role} of shop.`, preamble: REPO_SECTION }).replace('You are a Developer', 'You were a Developer');
+    return [role, { file: write(path.join(root, '.claude', 'agents', `${role}.md`), text), text }];
+  }));
+  return { root, files, oc: (r) => path.join(root, '.opencode', 'agents', `${r}.md`) };
+}
+const repoOf = (text) => text.slice(text.indexOf('## Your repo'), text.indexOf(lane.LANE_HEADING));
+
+test('migration 002 adopts profiles that recorded no plugin version: the plugin part regenerated, the repo section byte for byte, the version stamped, both CLIs written', async (t) => {
+  const { root, files, oc } = legacyLanes(t);
+  const dry = await setup.migrate({ root, dryRun: true });
+  assert.deepEqual(dry.plans.map((p) => [p.name, p.needed]), [['shared-agent-layout', false], ['adopt-legacy-profiles', true]]);
+  assert.equal(read(files['shop-developer'].file), files['shop-developer'].text, 'a dry run writes nothing');
+  const r = await setup.migrate({ root, now: NOW });
+  assert.deepEqual([r.status, r.to, r.migrated.map((m) => [m.name, m.detail])], ['migrated', 2, [['adopt-legacy-profiles', `adopted 2 legacy profiles (plugin v${pluginVersion()})`]]]);
+  assert.ok(setup.summary(r).includes(`setup: adopted 2 legacy profiles (plugin v${pluginVersion()})`));
+  for (const [role, { file, text }] of Object.entries(files)) {
+    for (const f of [file, oc(role)]) {
+      const now = read(f);
+      const record = prov.read(now);
+      assert.deepEqual([record.kind, record.role, record.plugin], ['lane-developer', role, pluginVersion()], f);
+      assert.doesNotMatch(now, /You were a Developer/);
+      assert.equal(repoOf(now), repoOf(text), 'the repo section is kept byte for byte');
+    }
+    assert.equal(read(path.join(setup.backupsDir(root), r.backup, 'files', '.claude', 'agents', `${role}.md`)), text, 'the original is in the backup');
+  }
+  assert.match((await setup.warningLines({ root, now: NOW + 1000 })).join('\n'), /setup: adopted 2 legacy profiles \(plugin v/);
+  const status = cli(root, ['agents', 'status'], CLAUDE);
+  assert.deepEqual([status.json.counts['update-required'], status.json.counts['up-to-date']], [0, 4]);
+  const again = await setup.migrate({ root, now: NOW + 5 });
+  assert.deepEqual([again.status, fs.readdirSync(setup.backupsDir(root)).length], ['up-to-date', 1], 'a second run does nothing');
+});
+
+test('before the migration `agents status` reports a profile with no plugin version as update-required, and the session start runs the migration', async (t) => {
+  const { root, files } = legacyLanes(t, ['shop-developer']);
+  const status = cli(root, ['agents', 'status'], CLAUDE);
+  assert.deepEqual(status.json.entries.map((e) => [e.role, e.status, e.plugin]), [['shop-developer', 'update-required', null]]);
+  assert.match(status.json.warnings[0], /no plugin version, so an update is required \(shop-developer\)/);
+  const r = hook('install-deps', { cwd: root }, { CLAUDE_PROJECT_DIR: root });
+  assert.match(r.json.systemMessage, /setup: adopted 1 legacy profile \(plugin v/);
+  assert.ok(prov.read(read(files['shop-developer'].file)));
+});
+
+test('a profile whose plugin part cannot be located is not rewritten: the current version goes beside it as .new with a warning', async (t) => {
+  const { root, files, oc } = legacyLanes(t);
+  const ambiguous = `${files['shop-developer'].text}\n## Team conventions\n\nWritten by hand.\n`;
+  fs.writeFileSync(files['shop-developer'].file, ambiguous);
+  const r = await setup.migrate({ root, now: NOW });
+  assert.equal(r.status, 'migrated');
+  assert.equal(read(files['shop-developer'].file), ambiguous);
+  assert.ok(prov.read(read(`${files['shop-developer'].file}.new`)));
+  assert.match(r.warnings[0], /shop-developer\.md recorded no plugin version but its plugin part cannot be located \("## Team conventions" after the heading is not a section/);
+  assert.match(r.warnings[0], /the current version is \.claude\/agents\/shop-developer\.md\.new, merge it by hand/);
+  assert.equal(fs.existsSync(oc('shop-developer')), false, 'no copy for the other CLI of what is not adopted');
+  assert.ok(prov.read(read(files['shop-ui-developer'].file)), 'the other profile is adopted');
+  assert.deepEqual(r.migrated[0].detail, `adopted 1 legacy profile (plugin v${pluginVersion()})`);
+  assert.match((await setup.warningLines({ root, now: NOW })).join('\n'), /WARN setup: .*shop-developer\.md recorded no plugin version/);
+});
+
+test('rolling back migration 002 restores the originals and removes what it created; automatic adoption stays paused until `setup migrate`', async (t) => {
+  const { root, files, oc } = legacyLanes(t, ['shop-developer']);
+  const r = await setup.migrate({ root, now: NOW });
+  assert.ok(prov.read(read(files['shop-developer'].file)));
+  const back = setup.rollback({ root, ts: r.backup, now: NOW + 5 });
+  assert.deepEqual([back.warnings, read(files['shop-developer'].file), fs.existsSync(oc('shop-developer'))], [[], files['shop-developer'].text, false]);
+  const { sessionStart } = await import('../lib/session-start.mjs');
+  const held = await sessionStart({ root, env: {} });
+  assert.equal(read(files['shop-developer'].file), files['shop-developer'].text, 'the session start does not adopt it again');
+  assert.match(held.warnings.join('\n'), /1 with no plugin version need an update \(shop-developer\.md\)|paused after a rollback/);
+  assert.equal((await setup.migrate({ root, now: NOW + 9 })).status, 'migrated');
+  assert.ok(prov.read(read(files['shop-developer'].file)));
+});
+
+test('agents refresh adopts a profile that shows up later, saves the original, and `setup rollback` of that backup restores it', (t) => {
+  const { root, files } = legacyLanes(t, ['shop-developer']);
+  write(setup.setupFile(root), JSON.stringify({ version: 2, history: [] }));
+  const r = cli(root, ['agents', 'refresh'], CLAUDE);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual([r.json.adopted.map((x) => x.role), r.json.newFiles], [['shop-developer', 'shop-developer'], []]);
+  assert.ok(prov.read(read(files['shop-developer'].file)));
+  assert.match(r.json.backup, /^adopt-/);
+  const back = cli(root, ['setup', 'rollback', r.json.backup], CLAUDE);
+  assert.equal(back.code, 0, back.stderr);
+  assert.equal(read(files['shop-developer'].file), files['shop-developer'].text);
+  assert.deepEqual(back.json.warnings, []);
+});
+
+test('migration 002 waits for a running agent like every migration, and leaves a hand-written profile without x-brief2app alone', async (t) => {
+  const { root, files } = legacyLanes(t, ['shop-developer']);
+  const mine = write(path.join(root, '.claude', 'agents', 'my-developer.md'), '---\nname: my-developer\ndescription: mine\n---\nDeveloper profile (brief2app) is a phrase I like.\n');
+  const run = st.createRun(root, {});
+  await startAgent(registryFile(run.dir), { agentId: 'a1', taskId: 'T1', role: 'shop-developer' });
+  const deferred = await setup.migrate({ root, auto: true, now: NOW });
+  assert.deepEqual([deferred.status, deferred.pending], ['deferred', ['adopt-legacy-profiles']]);
+  assert.equal(read(files['shop-developer'].file), files['shop-developer'].text);
+  await stopAgent(registryFile(run.dir), 'a1');
+  assert.equal((await setup.migrate({ root, auto: true, now: NOW })).status, 'migrated');
+  assert.match(read(mine), /a phrase I like/);
+  assert.equal(prov.read(read(mine)), null);
 });

@@ -336,25 +336,52 @@ function laneDeveloper(t, { baseText = OLD_BASE, withProvenance = false } = {}) 
   return { root, runId, dir, file };
 }
 
-test('lane developer written by an older plugin (no provenance): listed as stale, never overwritten without force; force adopts it and keeps the repo section', (t) => {
+test('a lane developer with no plugin version is update-required: refresh regenerates it, stamps the version, keeps the repo section byte for byte and saves the original', (t) => {
   const { root, file, dir } = laneDeveloper(t);
+  const original = read(file);
   const e = byRole(statusOf(root), 'shop-developer');
-  assert.deepEqual([e.status, e.legacy, e.kind], ['stale', true, 'lane-developer']);
-  assert.match(e.reasons[0], /no provenance/);
-  const auto = sync.refresh({ ctx: ctxOf(root), auto: true });
-  assert.deepEqual([auto.refreshed, auto.newFiles, auto.manual.map((x) => x.role)], [[], [], ['shop-developer']]);
-  assert.match(read(file), /an older plugin/);
-  const r = sync.refresh({ ctx: ctxOf(root) });
-  assert.deepEqual(r.newFiles.map((x) => path.basename(x.new)), ['shop-developer.md.new']);
-  assert.match(read(file), /an older plugin/);
-  assert.doesNotMatch(read(`${file}.new`), /an older plugin/);
-  assert.match(read(`${file}.new`), /A human rule the orchestrator was given/);
-  assert.ok(read(`${file}.new`).includes(`Run directory: ${dir}`));
-  const f = sync.refresh({ ctx: ctxOf(root), force: true });
-  assert.deepEqual(f.refreshed.map((x) => x.role), ['shop-developer']);
-  assert.deepEqual(byRole(statusOf(root), 'shop-developer').status, 'up-to-date');
-  assert.equal(prov.read(read(file)).ref.run, '20261231-100000-abcdef', 'the run is taken from the repo section');
-  assert.deepEqual(checkProfile(read(file), file, { plugin: false }).errors, []);
+  assert.deepEqual([e.status, e.kind, e.legacy, e.plugin], ['update-required', 'lane-developer', undefined, null]);
+  assert.match(e.reasons[0], /no plugin version recorded \(written by an older plugin\): update required/);
+  assert.match(sync.warnings([e])[0], /^agents: 1 generated agent file has no plugin version, so an update is required \(shop-developer\)/);
+  const dry = sync.refresh({ ctx: ctxOf(root), dryRun: true });
+  assert.deepEqual([dry.adopted.length, read(file) === original, dry.backup], [2, true, undefined], 'the file and the other CLI\'s copy');
+  const r = sync.refresh({ ctx: ctxOf(root), auto: true });
+  assert.deepEqual([r.adopted.map((x) => x.role), r.newFiles, r.manual], [['shop-developer', 'shop-developer'], [], []]);
+  assert.ok(prov.read(read(path.join(root, '.opencode', 'agents', 'shop-developer.md'))), 'written for opencode too');
+  assert.match(sync.summary(r)[0], /^agents: adopted 1 legacy profile \(plugin v[\d.]+\): they recorded no plugin version, so they were regenerated and stamped \(shop-developer\); the originals are in \.brief2app\/backups\/adopt-/);
+  const now = read(file);
+  assert.doesNotMatch(now, /an older plugin/);
+  assert.equal(prov.read(now).plugin, ctxOf(root).version);
+  assert.equal(prov.read(now).ref.run, '20261231-100000-abcdef', 'the run is taken from the repo section');
+  const repo = (text) => text.slice(text.indexOf('## Your repo'), text.indexOf(lane.LANE_HEADING));
+  assert.equal(repo(now), repo(original), 'the repo section is kept byte for byte');
+  assert.ok(repo(now).includes(`Run directory: ${dir}`));
+  assert.deepEqual(checkProfile(now, file, { plugin: false }).errors, []);
+  const saved = path.join(root, '.brief2app', 'backups', r.backup, 'files', '.claude', 'agents', 'shop-developer.md');
+  assert.equal(read(saved), original);
+  assert.equal(byRole(statusOf(root), 'shop-developer').status, 'up-to-date');
+  const again = sync.refresh({ ctx: ctxOf(root), auto: true });
+  assert.deepEqual([again.adopted, again.refreshed, again.newFiles, again.manual], [[], [], [], []], 'idempotent');
+});
+
+test('a lane developer whose plugin part cannot be located gets a .new beside it and a warning, never a rewrite', (t) => {
+  for (const [mutate, why] of [
+    [(x) => `${x}\n${lane.LANE_HEADING}\n\nA second copy.\n`, /appears 2 times/],
+    [(x) => x.replace(lane.LANE_HEADING, '## Developer profile (brief2app) as it was'), /heading is missing/],
+    [(x) => `${x}\n## Team conventions\n\nMine.\n`, /"## Team conventions" after the heading is not a section of the plugin's developer profile/],
+  ]) {
+    const { root, file } = laneDeveloper(t);
+    fs.writeFileSync(file, mutate(read(file)));
+    const before = read(file);
+    const e = byRole(statusOf(root), 'shop-developer');
+    assert.equal(e.status, 'update-required');
+    assert.match(e.ambiguous, why);
+    const r = sync.refresh({ ctx: ctxOf(root), auto: true });
+    assert.deepEqual([r.adopted, r.newFiles.map((x) => path.basename(x.new))], [[], ['shop-developer.md.new']]);
+    assert.equal(read(file), before);
+    assert.ok(prov.read(read(`${file}.new`)));
+    assert.match(read(`${file}.new`), /Developer profile \(brief2app\)/);
+  }
 });
 
 test('lane developer with provenance: the repo section is the people\'s (edit it freely); a changed base profile is refreshed around it', (t) => {
@@ -410,14 +437,15 @@ test('writeLaneDeveloper: writes the profile with provenance, keeps a hand-writt
   assert.match(sync.writeLaneDeveloper({ ...args, role: 'Bad Role' }).errors[0], /name must be kebab-case/);
 });
 
-test('an older plugin\'s marker-only profile (no provenance) is listed with the command that regenerates it, and not touched', (t) => {
+test('an older plugin\'s marker-only profile is update-required, with the command that regenerates it when the file alone cannot', (t) => {
   const root = tmpProject(t);
   const file = write(path.join(root, '.claude', 'agents', 'compliance-privacy.md'), `---\n${compliance.GENERATED_MARKER}\nname: compliance-privacy\ndescription: d\n---\nbody\n`);
   const e = byRole(statusOf(root), 'compliance-privacy');
-  assert.deepEqual([e.status, e.legacy], ['unchecked', true]);
-  assert.match(e.reasons[0], /regenerate with "brief2app compliance agents <run>"/);
-  const r = sync.refresh({ ctx: ctxOf(root), force: true });
-  assert.deepEqual([r.manual.length, read(file).includes('body')], [1, true]);
+  assert.equal(e.status, 'update-required');
+  assert.match(e.reasons.join(' '), /regenerate with "brief2app compliance agents <run>"/);
+  const r = sync.refresh({ ctx: ctxOf(root), auto: true });
+  assert.deepEqual([r.manual.length, r.adopted.length, read(file).includes('body')], [1, 0, true]);
+  assert.match(sync.summary(r).join('\n'), /1 with no plugin version need an update \(compliance-privacy\.md\)/);
 });
 
 // ---- the opencode install (agents, skills, commands) through the same status and refresh
@@ -725,7 +753,7 @@ test('CLI: pr-digest and watch-prs show the stale agents as a WARN line', (t) =>
   assert.match(read(api), /an older plugin/, 'autoRefresh: false leaves the file alone');
   const j = cli(root, ['pr-digest', init.json.runId, '--json'], CLAUDE);
   assert.equal(j.json.warnings.filter((w) => /stale/.test(w)).length, 1);
-  assert.ok(j.json.warnings.some((w) => /^setup: migrated from v0 to v1 \(shared-agent-layout\)/.test(w)), 'init-run migrated the old one-folder layout, and the digest says so');
+  assert.ok(j.json.warnings.some((w) => /^setup: migrated from v0 to v2 \(shared-agent-layout\)/.test(w)), 'init-run migrated the old one-folder layout, and the digest says so');
   assert.ok(fs.existsSync(path.join(root, '.opencode', 'agents', 'api-developer.md')));
 });
 
