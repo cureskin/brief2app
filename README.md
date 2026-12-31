@@ -75,7 +75,7 @@ Each later request starts from the profile. An `impact-analyst` replaces the dis
 
 Org standards (locked frameworks, licence denylist, coverage, budgets) come from a YAML file. It can be a local path, an https URL, or `github:owner/repo/path@ref` with an optional `#sha256=` pin.
 
-The file is set with `--org-config`, `BRIEF2APP_ORG_CONFIG`, the plugin's `orgConfigPath` option, `.brief2app/org-config.yaml`, or managed settings.
+The file is set with `--org-config`, `BRIEF2APP_ORG_CONFIG`, the plugin's `orgConfigPath` option, the one remembered from an earlier `--org-config` (`.brief2app/org-config-source.json`), `.brief2app/org-config.yaml`, or managed settings.
 
 See [docs/ORG-SETUP.md](docs/ORG-SETUP.md) and [templates/org-config.example.yaml](templates/org-config.example.yaml).
 

@@ -38,7 +38,7 @@ To pass options, or to set it up for one project only, write the entry yourself,
 
 | Option | Same as in Claude Code | What |
 |---|---|---|
-| `orgConfig` (also accepted as `orgConfigPath`) | `orgConfigPath` | The org config: a path, an https URL or `github:owner/repo/path@ref`. It is also written into the skills, as `--user-org-config`. Without it the plugin uses the project's `.brief2app/org-config.yaml`; `BRIEF2APP_ORG_CONFIG` in the environment wins over the option, as in Claude Code |
+| `orgConfig` (also accepted as `orgConfigPath`) | `orgConfigPath` | The org config: a path, an https URL or `github:owner/repo/path@ref`. It is also written into the skills, as `--user-org-config`. Without it the plugin uses the org config remembered for the workspace from an earlier `--org-config` on `/brief2app-onboard` or `/brief2app-build` (so the option is not needed for that), else the project's `.brief2app/org-config.yaml`; `BRIEF2APP_ORG_CONFIG` in the environment wins over the option, as in Claude Code. `brief2app setup status` shows which one is in effect |
 | `selfImprove` | `selfImprove` | `off`, `local` or `on` (default `on`) |
 
 A value that cannot be used (a quote or a line break in `orgConfig`, a `selfImprove` that is not one of the three) and any other key is reported on stderr once at start and ignored: a bad option never stops the plugin.

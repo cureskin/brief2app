@@ -22,11 +22,14 @@ The first source found wins:
 
 | Source | Use for |
 |---|---|
-| `--org-config <ref>` on `/brief2app:build` | one run |
+| `--org-config <ref>` on `/brief2app:build` or `/brief2app:onboard` | that command, and it is remembered for the workspace (below) |
 | `BRIEF2APP_ORG_CONFIG` env var | CI / shells |
 | plugin option `orgConfigPath` (asked at install, `/plugin` → configure) | each developer |
+| the org config remembered for this workspace | later commands in either CLI, with no flag |
 | `.brief2app/org-config.yaml` in the project | per project |
 | managed: `<managed dir>/brief2app/org-config.yaml` | IT-managed machines |
+
+**Remembered org config.** An org config given with `--org-config` on `init-run` or `onboard init`, once it has loaded, is recorded in the workspace's own state file `.brief2app/org-config-source.json` (a local path as an absolute path; the folder is git-ignored by `init-run`). Every later command in Claude Code and in opencode then uses it without the flag, so there is no need to also set the plugin option in `~/.config/opencode/opencode.jsonc` or in Claude Code's settings; brief2app writes into neither. The flag, `BRIEF2APP_ORG_CONFIG` and the plugin option still win over it, locked keys apply as for any org config, and a remembered local file that no longer exists is skipped with a warning. `brief2app setup status` (key `orgConfig`) and `brief2app setup org-config` show which org config is in effect, its layer (`flag`, `env`, `userConfig`, `remembered`, `project-file`, `managed`) and the remembered one; `brief2app setup org-config --forget` clears it. Read-only commands (`config show`, `onboard preflight`) never remember.
 
 The managed directory is:
 

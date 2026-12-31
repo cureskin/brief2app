@@ -7,7 +7,8 @@ import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { PLUGIN_ROOT, packageInfo, pluginVersion } from '../lib/deps.mjs';
 import { validate, assertValid, schemaNames } from '../lib/validate.mjs';
-import { resolveConfig, parseYamlSafe, validateLayer, migrate, ConfigError, loadRefText, parseRef } from '../lib/resolve-config.mjs';
+import { resolveConfig, parseYamlSafe, validateLayer, migrate, ConfigError, loadRefText, parseRef, ORG_LAYERS, findOrgSource } from '../lib/resolve-config.mjs';
+import * as orgMemory from '../lib/org-config-memory.mjs';
 import * as st from '../lib/state.mjs';
 import * as ap from '../lib/approvals.mjs';
 import * as budget from '../lib/budget.mjs';
@@ -160,6 +161,15 @@ function companionNote({ missing, unknown }) {
   return parts.length ? parts.join('. ') : 'nothing to install first';
 }
 
+/**
+ * Keep an org config the person gave with `--org-config` for the workspace's later commands in either CLI
+ * (lib/org-config-memory.mjs), once it has loaded. Returns `{ ref, rememberedAt }` or null (no flag, or it did not load).
+ */
+function rememberOrgFlag(root, flag, effective) {
+  if (!flag?.trim() || !effective.sources.some((x) => x.layer === 'flag' && x.sha256)) return null;
+  return orgMemory.remember(root, parseRef(flag, root), { runtime: runtime().id });
+}
+
 /** Refuse when the org config requires a companion plugin (companions.<name>: require) that is not detected as installed. */
 function assertRequiredCompanions(config, root, surface) {
   const problem = requiredCompanionsProblem(config, runtime(), process.env, root);
@@ -195,6 +205,7 @@ commands['init-run'] = async (argv) => {
   const brief = assertValid('brief.schema.json', { title: title.slice(0, 200), text, source: path.relative(root, briefFile), ...(preferences ? { preferences } : {}), ...(briefCompliance ? { compliance: briefCompliance } : {}), version: 1 }, 'brief');
   const effective = await resolveConfig({ projectRoot: root, flag: values['org-config'], userConfigPath: values['user-org-config'], userSelfImprove: values['user-self-improve'], briefPreferences: preferences });
   assertValid('effective-config.schema.json', effective, 'effective-config');
+  const rememberedOrg = rememberOrgFlag(root, values['org-config'], effective);
   assertRequiredCompanions(effective.config, root, 'no new run');
   const setupGate = await setup.gate({ root, config: effective.config });
   if (setupGate.why) throw new Error(`no new run: ${setupGate.why}`);
@@ -240,6 +251,7 @@ commands['init-run'] = async (argv) => {
   logEvent(path.join(dir, 'logs'), { runId, stage: 'intake', role: 'orchestrator', event: 'run-created', sources: effective.sources.map((s) => s.layer) });
   const agents = await startSession({ root, run: runId, config: effective.config, gate: setupGate, surface: 'init-run' });
   out({ runId, runDir: dir, bin: path.join(dir, 'bin', 'b2a'), conflicts: effective.conflicts, warnings: [...effective.warnings, ...(existing?.warnings ?? []), ...(engineSetup?.warnings ?? []), ...companionWarnings(effective.config, runtime(), process.env, root), ...agents.warnings], next: st.nextStep(st.loadState(dir), order(dir)),
+    ...(rememberedOrg ? { orgConfigRemembered: rememberedOrg.ref } : {}),
     ...(existing ? { mode: 'existing', project: existing.project, profileDir: existing.profileDir, reposMoved: existing.moved, complianceProfile: existing.complianceProfile, engineInstall: engineSetup.engines } : {}) });
 };
 
@@ -651,7 +663,7 @@ function writeProjectConfig(dir) {
   const eff = effectiveOf(dir);
   const arch = readJsonIfExists(artifactPath(dir, 'architecture.json'));
   const file = path.join(projectRoot(), '.brief2app', 'project-config.yaml');
-  if (!arch || fs.existsSync(file) || eff?.sources?.some((s) => s.layer.startsWith('org') || ['flag', 'env', 'userConfig', 'project-file', 'managed'].includes(s.layer))) return;
+  if (!arch || fs.existsSync(file) || eff?.sources?.some((s) => s.layer.startsWith('org') || [...ORG_LAYERS, 'managed'].includes(s.layer))) return;
   const keys = Object.entries(arch.stack).filter(([, v]) => v.origin === 'architect');
   if (!keys.length) return;
   const lines = ['# Stack confirmed at G2 by brief2app. Edit freely; used as the project config layer.', 'schemaVersion: 1'];
@@ -1054,6 +1066,7 @@ commands.onboard = async ([actionArg, ...rest]) => {
     const effective = await resolveConfig({ projectRoot: root, flag: sources.orgConfig, userConfigPath: sources.userOrgConfig });
     assertValid('effective-config.schema.json', effective, 'effective-config');
     const config = effective.config;
+    const rememberedOrg = rememberOrgFlag(root, values['org-config'], effective);
     assertRequiredCompanions(config, root, `onboarding ${project} cannot start`);
     // Adding repos one at a time: decide first what is added, so a no-op or a missing folder changes and installs nothing.
     let plan = null;
@@ -1139,13 +1152,15 @@ commands.onboard = async ([actionArg, ...rest]) => {
         writeJson(path.join(pp.onboardingDir(root, project), 'effective-config.json'), effective);
         out({ project, all: true, profileDir: state.profileDir, repos: state.repos, missing: state.missing, excluded: found.excluded, skipped: found.skipped, repoStatus: state.repoStatus,
           note: 'every git repo side by side was taken (the org knowledge repo too, unless excluded); the plugin\'s own checkout and folders that are not git repos were skipped',
-          approvers: config.projects?.[project]?.approvers ?? [], complianceFrameworks: config.compliance?.frameworks ?? [], conflicts: effective.conflicts, warnings: [...effective.warnings, ...engineSetup.warnings], engineInstall: engineSetup.engines, next: pp.nextStep(state) });
+          approvers: config.projects?.[project]?.approvers ?? [], complianceFrameworks: config.compliance?.frameworks ?? [], conflicts: effective.conflicts, warnings: [...effective.warnings, ...engineSetup.warnings], engineInstall: engineSetup.engines, next: pp.nextStep(state),
+      ...(rememberedOrg ? { orgConfigRemembered: rememberedOrg.ref } : {}) });
         return;
       }
     }
     writeJson(path.join(pp.onboardingDir(root, project), 'effective-config.json'), effective);
     out({ project, profileDir: state.profileDir, repos: state.repos, missing: state.missing, approvers: config.projects?.[project]?.approvers ?? [],
-      complianceFrameworks: config.compliance?.frameworks ?? [], conflicts: effective.conflicts, warnings: [...effective.warnings, ...engineSetup.warnings], engineInstall: engineSetup.engines, next: pp.nextStep(state) });
+      complianceFrameworks: config.compliance?.frameworks ?? [], conflicts: effective.conflicts, warnings: [...effective.warnings, ...engineSetup.warnings], engineInstall: engineSetup.engines, next: pp.nextStep(state),
+      ...(rememberedOrg ? { orgConfigRemembered: rememberedOrg.ref } : {}) });
     return;
   }
 
@@ -1756,14 +1771,32 @@ commands.agents = async ([action, ...rest]) => {
 
 // ---- setup migrations and the runtime mirror (ADR-036)
 
-const SETUP_USAGE = 'setup status | setup migrate [--dry-run] | setup rollback <backup>';
+const SETUP_USAGE = 'setup status [--user-org-config <ref>] | setup org-config [--forget] | setup migrate [--dry-run] | setup rollback <backup>';
+
+/** Which org config is in effect for the workspace and where it comes from, and the one remembered from an earlier --org-config. */
+function orgConfigInEffect(root, { userConfigPath }) {
+  const warnings = [];
+  const source = findOrgSource({ userConfigPath, projectRoot: root, warnings });
+  const remembered = orgMemory.recall(root);
+  return {
+    inEffect: source ? { layer: source.layer, ref: source.ref } : null,
+    remembered: remembered ? { ...remembered, exists: orgMemory.present(remembered), file: path.join(root, orgMemory.MEMORY_FILE) } : null,
+    precedence: [...ORG_LAYERS, 'managed'],
+    warnings,
+  };
+}
 
 commands.setup = async ([action, ...rest]) => {
-  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { 'dry-run': { type: 'boolean', default: false } } });
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { 'dry-run': { type: 'boolean', default: false }, 'user-org-config': { type: 'string' }, forget: { type: 'boolean', default: false } } });
   const root = projectRoot();
-  const config = await agentSync.loadConfig({ root });
+  if (action === 'org-config' && !positionals.length && !values['dry-run']) {
+    const forgot = values.forget ? orgMemory.forget(root) : undefined;
+    out({ ...orgConfigInEffect(root, { userConfigPath: values['user-org-config'] }), ...(forgot === undefined ? {} : { forgot }) });
+    return;
+  }
+  const config = await agentSync.loadConfig({ root, userConfigPath: values['user-org-config'] });
   if (action === 'status' && !positionals.length) {
-    out({ ...await setup.status({ root, config }), plugin: pluginVersion(), package: { ...packageInfo(), active: hosts().some((h) => h.packageActive()) }, opencodeInstalls: hosts().map((h) => h.installStatus?.(root)).filter(Boolean), autoMigrate: setup.autoMigrate(config), running: setup.runningAgents(root), backups: setup.backups(root) });
+    out({ ...await setup.status({ root, config }), plugin: pluginVersion(), package: { ...packageInfo(), active: hosts().some((h) => h.packageActive()) }, opencodeInstalls: hosts().map((h) => h.installStatus?.(root)).filter(Boolean), autoMigrate: setup.autoMigrate(config), orgConfig: orgConfigInEffect(root, { userConfigPath: values['user-org-config'] }), running: setup.runningAgents(root), backups: setup.backups(root) });
   } else if (action === 'migrate' && !positionals.length) {
     const r = await setup.migrate({ root, config, dryRun: values['dry-run'] });
     out({ ...r, summary: setup.summary(r) });
@@ -2520,7 +2553,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   agents status [<runId>] [--global]   agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global]   (generated agents, skills and commands against the plugin: up-to-date, stale, update-required (no plugin version), hand-edited, orphaned; refresh regenerates the stale and update-required ones, a .new beside a hand-edited one; ADR-034, ADR-036)
   agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--kind developer|migration] [--force]   (the <repo>-developer or <repo>-migration-developer of the continuous flow, with its provenance)
   lessons add <role> --lesson <rule> --evidence <url|finding:id|run:id> | lessons list [<role>] [--retired] | lessons show <role> | lessons remove <role> <id> | lessons ack <role>   (what developer agents learned from reviews, ADR-035; the only writer; ack is for a person who has read an edited file)
-  setup status|migrate [--dry-run]|rollback <backup>   (the project's setup layout version against the plugin's migrations/; migrations run at session start, init-run and before an agent starts, with a backup under .brief2app/backups; ADR-036)
+  setup status|org-config [--forget]|migrate [--dry-run]|rollback <backup>   (status and org-config show which org config is in effect and where it came from; the project's setup layout version against the plugin's migrations/; migrations run at session start, init-run and before an agent starts, with a backup under .brief2app/backups; ADR-036)
   runtimes sync [--dry-run]|status   (mirror agents, commands and skills added by hand to one CLI's folder (Claude Code or opencode) to the other's, converted; reports what it will not mirror and why)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
