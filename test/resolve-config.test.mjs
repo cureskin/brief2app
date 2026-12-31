@@ -233,6 +233,18 @@ test('extends list merges each base in order; relative refs resolve against a re
   assert.equal(remote.config['x-stacks'].node.runtime, 'node@26');
 });
 
+test('a chain that fails part way is not applied at all: sources hold only the layers in effect, and the failure is a warning', async (t) => {
+  const dir = tmpProject(t);
+  const top = 'https://cfg.example.com/a/org.yaml';
+  const f = fakeFetch({ [top]: { body: 'schemaVersion: 1\nextends: [stacks/node.yaml]\norg: acme\n' } });
+  const eff = await resolveConfig({ projectRoot: dir, flag: top, fetchImpl: f, env: {}, creds: noCreds });
+  assert.deepEqual(eff.sources.map((s) => s.layer), ['defaults']);
+  assert.notEqual(eff.config.org, 'acme');
+  assert.ok(eff.warnings.some((w) => w.includes('continuing with built-in defaults')));
+  const cached = await resolveConfig({ projectRoot: dir, flag: top, fetchImpl: f, env: {}, creds: noCreds });
+  assert.deepEqual(cached.sources.map((s) => s.layer), ['defaults'], 'the top level is cached now, its base still is not');
+});
+
 test('locked keys: project config and brief cannot override; conflicts listed; deep-merge objects, arrays replace', async (t) => {
   const dir = tmpProject(t);
   write(path.join(dir, 'org.yaml'), 'schemaVersion: 1\nlocked: [auth.provider, security]\nauth: { provider: auth0, mfa: optional }\nsecurity: { sast: [semgrep] }\nlicensing: { denylist: [AGPL-3.0, SSPL-1.0] }\n');
