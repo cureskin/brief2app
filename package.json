@@ -2,7 +2,7 @@
   "name": "brief2app",
   "version": "0.0.0-private",
   "private": true,
-  "description": "Claude Code plugin: brief -> researched requirements -> approved phased plan -> built, reviewed, released app.",
+  "description": "Claude Code and opencode plugin: brief -> researched requirements -> approved phased plan -> built, reviewed, released app.",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/flashsprintsolutions/brief2app/actions/workflows/ci.yml/badge.svg)](https://github.com/flashsprintsolutions/brief2app/actions/workflows/ci.yml) [![codecov](https://codecov.io/gh/flashsprintsolutions/brief2app/graph/badge.svg)](https://codecov.io/gh/flashsprintsolutions/brief2app)
 
-A Claude Code plugin that takes an app brief to a built, reviewed and released application through a team of role subagents and five human approval gates.
+A Claude Code and opencode plugin that takes an app brief to a built, reviewed and released application through a team of role subagents and five human approval gates.
 
 ```
 brief.md ─► discovery (personas, researcher, skeptic) ─► requirements ──G1──►
@@ -23,6 +23,16 @@ claude plugin install brief2app@brief2app
 Requires Claude Code ≥ 2.1.323 and Node 22.8+. Runtime dependencies (ajv, yaml) are installed into the plugin data directory on first session start.
 
 To pick up new releases, turn on auto-update for this marketplace in `/plugin` → Marketplaces, or run `claude plugin update brief2app@brief2app`. Orgs can pin a version through managed settings.
+
+### opencode
+
+brief2app also runs on opencode 2.x. From a checkout of this repository (or the folder Claude Code installed the plugin into):
+
+```sh
+node bin/brief2app.mjs opencode install --project <your-app-dir>
+```
+
+It writes the agents, skills, slash commands (`/brief2app-build`, ...) and the guard plugin into `<your-app-dir>/.opencode/`, is safe to re-run, and touches `~/.config/opencode` only with `--global`. What works on each runtime, the limits and the check to run with a model are in [docs/OPENCODE.md](docs/OPENCODE.md).
 
 For cloud sessions, install at project scope (`--scope project`), because user-only plugins do not load there.
 

@@ -1,27 +1,30 @@
-# Runtime adapters: neutral core, optional Claude Code adapter
+# Runtime adapters: neutral core, Claude Code and opencode adapters
 
-brief2app's core is plain Node CLIs, JSON files and AGENTS.md-style Markdown, so it can run on agent terminals other than Claude Code (for example opencode). Everything specific to Claude Code sits behind the runtime adapter layer in `lib/runtime/` (ADR-024). Nothing changes for a Claude Code user.
+brief2app's core is plain Node CLIs, JSON files and AGENTS.md-style Markdown, so it runs on agent terminals other than Claude Code. Everything specific to one runtime sits behind the runtime adapter layer in `lib/runtime/` (ADR-024): Claude Code (`claude.mjs`) and opencode (`opencode*.mjs`, ADR-032; guide in [OPENCODE.md](OPENCODE.md)). Nothing changes for a Claude Code user.
 
 ## How the runtime is chosen
 
 `lib/runtime/index.mjs` exports `detect(env)` and `runtime(env)`.
 
-- `B2A_RUNTIME` wins: `claude-code` (alias `claude`) or `neutral`. Any other value is an error.
-- Otherwise the runtime is `claude-code` when `CLAUDE_PROJECT_DIR` (set for hooks) or `CLAUDECODE` (set in Claude Code's shells) is present, and `neutral` when neither is.
+- `B2A_RUNTIME` wins: `claude-code` (alias `claude`), `neutral` or `opencode`. Any other value is an error.
+- Otherwise the runtime is `claude-code` when `CLAUDE_PROJECT_DIR` (set for hooks) or `CLAUDECODE` (set in Claude Code's shells) is present, else `opencode` when `OPENCODE=1` or `OPENCODE_SESSION_ID` (set in opencode's shells) is present, and `neutral` when none is. Claude Code is checked first so a shell that shows both (opencode started from a Claude Code terminal) behaves as it always did for a Claude Code user; set `B2A_RUNTIME=opencode` there. The opencode plugin pins `B2A_RUNTIME=opencode` for its own process, and the generated skills put it in front of every `brief2app` call.
 
-| Adapter method | Claude Code (`lib/runtime/claude.mjs`) | Neutral (`lib/runtime/neutral.mjs`) |
-|---|---|---|
-| `capabilities` | `hooks`, `subagentTranscripts`, `workflows`, `worktreeIsolation`, `otel`, `claudeSecurity` when the claude-security plugin is installed, and `ponytail` and `superpowers` when those companion plugins are (all from `<config>/plugins/installed_plugins.json`) | none |
-| `projectRoot(cwd)` | `B2A_PROJECT_DIR` (set by the run's `R/bin/b2a` wrapper, ADR-022), else `CLAUDE_PROJECT_DIR`, else the working directory | `B2A_PROJECT_DIR`, else the working directory |
-| `dataDir()` | `CLAUDE_PLUGIN_DATA`, else `B2A_DATA_DIR` | `B2A_DATA_DIR` |
-| `sessionId(explicit)` | `--session`, else `B2A_SESSION`. The skills pass `--session "${CLAUDE_SESSION_ID}"` (a skill text substitution, not an env var) | `--session`, else `B2A_SESSION` |
-| `agentProfilesDir(root)` | `<root>/.claude/agents` | `<root>/.brief2app/agents` |
-| `transcripts({ root, session })` | `[{ agentId, file }]` of the session's subagent transcripts | `null` (unsupported) |
-| `usage({ transcript, seen })` | token usage deltas from a transcript | `null`: ledger entries come from `budget record` |
-| `agentsHealth(opts)` | stalled-subagent check from the transcripts, plus the running-agents registry | registry only: registered agents with no activity for the stale period, as `unknown-liveness` |
-| `telemetryEnv(tags, { telemetry })` | Claude Code's native OTel export env: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, the OTLP exporter, endpoint and protocol, and `OTEL_RESOURCE_ATTRIBUTES` with `b2a.run`, `b2a.phase`, `b2a.task`, `b2a.role` (ADR-026); `{}` without `telemetry.otlp.endpoint`. Never the headers value | `{}`; `telemetry env` says unsupported |
-| `modelFor(role, { profiles, models, tiers })` | `agents.models[role]`, else `agents.tiers[modelTier]`, else the profile's `model`, else `sonnet`; only Claude model names count, so a tier mapped to another runtime's model falls through | same order, any model name |
-| `headlessArgs({ model, maxBudgetUsd })` | `claude -p` flags: `--model`, and `--max-budget-usd` with the spend left when a limit is set | `null` (unsupported) |
+| Adapter method | Claude Code (`lib/runtime/claude.mjs`) | Neutral (`lib/runtime/neutral.mjs`) | opencode (`lib/runtime/opencode.mjs`) |
+|---|---|---|---|
+| `capabilities` | `hooks`, `subagentTranscripts`, `workflows`, `worktreeIsolation`, `otel`, `claudeSecurity` when the claude-security plugin is installed, and `ponytail` and `superpowers` when those companion plugins are (all from `<config>/plugins/installed_plugins.json`) | none | `hooks` only: the plugin entry runs the tool and idle guards. No `subagentTranscripts`, `workflows`, `worktreeIsolation`, `otel` or `claudeSecurity` | |
+| `projectRoot(cwd)` | `B2A_PROJECT_DIR` (set by the run's `R/bin/b2a` wrapper, ADR-022), else `CLAUDE_PROJECT_DIR`, else the working directory | `B2A_PROJECT_DIR`, else the working directory | same as neutral: `B2A_PROJECT_DIR`, else the working directory | |
+| `dataDir()` | `CLAUDE_PLUGIN_DATA`, else `B2A_DATA_DIR` | `B2A_DATA_DIR` | `B2A_DATA_DIR`, else `<XDG_DATA_HOME or ~/.local/share>/opencode/brief2app` | |
+| `sessionId(explicit)` | `--session`, else `B2A_SESSION`. The skills pass `--session "${CLAUDE_SESSION_ID}"` (a skill text substitution, not an env var) | `--session`, else `B2A_SESSION` | `--session`, else `B2A_SESSION`; never `OPENCODE_SESSION_ID` (a subagent's shell has its own, which would break the lock-owner check). The generated skills pass `--session "$OPENCODE_SESSION_ID"` | |
+| `agentProfilesDir(root)` | `<root>/.claude/agents` | `<root>/.brief2app/agents` | `<root>/.opencode/agents` | |
+| `transcripts({ root, session })` | `[{ agentId, file }]` of the session's subagent transcripts | `null` (unsupported) | `null` (unsupported): opencode keeps sessions in its own store, the plugin reads them through its API | |
+| `usage({ transcript, seen })` | token usage deltas from a transcript | `null`: ledger entries come from `budget record` | `null`: the plugin records usage itself on each session idle (`ctx.session.context`, the message cost and tokens) through `budget-check` | |
+| `agentsHealth(opts)` | stalled-subagent check from the transcripts, plus the running-agents registry | registry only: registered agents with no activity for the stale period, as `unknown-liveness` | registry only, with the warning that no agent transcripts exist | |
+| `telemetryEnv(tags, { telemetry })` | Claude Code's native OTel export env: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, the OTLP exporter, endpoint and protocol, and `OTEL_RESOURCE_ATTRIBUTES` with `b2a.run`, `b2a.phase`, `b2a.task`, `b2a.role` (ADR-026); `{}` without `telemetry.otlp.endpoint`. Never the headers value | `{}`; `telemetry env` says unsupported | `{}`; `telemetry env` says unsupported | |
+| `modelFor(role, { profiles, models, tiers })` | `agents.models[role]`, else `agents.tiers[modelTier]`, else the profile's `model`, else `sonnet`; only Claude model names count, so a tier mapped to another runtime's model falls through | same order, any model name | same order as Claude Code, but only `provider/model[#variant]` names count (a Claude name such as `sonnet` falls through to `inherit`: the agent runs with the session's model) | |
+| `headlessArgs({ model, maxBudgetUsd })` | `claude -p` flags: `--model`, and `--max-budget-usd` with the spend left when a limit is set | `null` (unsupported) | `--model <provider/model>` for `opencode run`; no spend cap exists, so `maxBudgetUsd` is ignored (the ledger budget still stops the run) | |
+| `exportProfile(text, { models, tiers })` | the profile text as it is | as it is | the profile in opencode's agent format: `mode: subagent`, `permissions` from `tools`, `disallowedTools` and `Bash(...)` patterns, `model` from the tiers, `steps` from `maxTurns`, the `x-brief2app` block kept for per-run profiles (`<repo>-developer`, `compliance-*`) |
+
+The neutral and Claude Code columns of `exportProfile` are identity: only opencode has a second profile format.
 
 Profiles are written only to the active runtime's `agentProfilesDir`. They are read from every runtime's directory, the active runtime's first, so a profile written under Claude Code is still found when the CLI runs in a plain terminal (for example a headless gate check).
 
@@ -46,8 +49,24 @@ A command whose feature needs a capability the runtime lacks answers `{ supporte
 | Profile frontmatter: `tools`, `model`, `effort`, `omitClaudeMd`, `isolation`, `color` and the other native fields | `agents/**`, `lib/profiles.mjs` | Ignored by other runtimes, except `model`, the last fallback of `modelFor`. The `x-brief2app` block (role, tier, `modelTier`, inputs, outputs, budget) is neutral: `agents.tiers` maps `modelTier` to a model for any runtime |
 | `.claude-plugin/plugin.json` and `marketplace.json` | packaging | The manifest is read for the version only (`lib/deps.mjs`, allowlisted) |
 
+## opencode
+
+What the opencode adapter does with each Claude-only piece (details and install steps in [OPENCODE.md](OPENCODE.md)):
+
+| Claude Code piece | On opencode |
+|---|---|
+| Hooks (`PreToolUse`, `SubagentStop`, `Stop`, `SessionStart`) | The plugin `opencode/plugin.mjs` (opencode 2.x plugin API) maps `tool.execute.before` to `policy-guard` and `git-guard` (deny by throwing the guard's own message), session idle to `artifact-check` (a failing result goes back to the subagent as a prompt, at most 3 times) and `budget-check` (usage read from the session's messages), and plugin setup to the dependency install. The predicates are the same functions the Claude hooks call (`hooks/scripts/*.mjs`, `lib/deps-install.mjs`). |
+| `SubagentStart`/`SubagentStop` events | Not available. A subagent is a child session: its idle is the stop event, its tool calls go through the same `execute.before` hook. |
+| Budget warnings in the conversation (`systemMessage`) | Logged only; a blocked run (budget) is enforced by the `subagent` guard. |
+| Skills with `allowed-tools`, `${CLAUDE_*}` and `$ARGUMENTS` | `brief2app opencode install` renders them to `.opencode/skills/brief2app-<name>/` with every substitution resolved, plus one `.opencode/commands/brief2app-<name>.md` per skill for the slash command and its arguments. The Claude files are untouched. |
+| Agent types `brief2app:<folder>:<role>` | The bare role name (`developer`, `architect`, ...). |
+| Profile `tools`, `model`, `effort`, `isolation`, `color` | `permissions` and `model` per the export above; the rest has no opencode equivalent and is dropped from the opencode copy. |
+| Workflows, OTel export, claude-security, transcripts | Not available (same fallbacks as neutral). |
+
+Limits: the tool hook is read from opencode's source and probed with the real binary only up to plugin load (`test/opencode-binary.test.mjs`); that a blocked call stays blocked inside a subagent running a model is a human check ([OPENCODE.md](OPENCODE.md#check-that-a-blocked-command-stays-blocked-in-a-subagent)). The opencode 1.x plugin API (`@opencode-ai/plugin`) is not supported.
+
 ## The boundary check
 
-`test/core-neutral.test.mjs` fails when a file under `lib/` or `bin/`, other than `lib/runtime/claude*.mjs`, names a `CLAUDE_` env var, `CLAUDECODE` or a `.claude` path segment. Each exception is in its allowlist with a reason, matched per line, and the test prints the list. A new Claude Code specific goes into the Claude adapter, with a neutral fallback in `lib/runtime/neutral.mjs` (or `supported: false`) and a row in the table above.
+`test/core-neutral.test.mjs` fails when a file under `lib/` or `bin/`, other than `lib/runtime/claude*.mjs`, names a `CLAUDE_` env var, `CLAUDECODE` or a `.claude` path segment, and when a file other than `lib/runtime/opencode*.mjs` names an `OPENCODE` env var or a `.opencode` path segment. Each exception is in its allowlist with a reason, matched per line, and the test prints the list. A new Claude Code specific goes into the Claude adapter, with a neutral fallback in `lib/runtime/neutral.mjs` (or `supported: false`) and a row in the table above.
 
 Code-graph engines (codebase-memory-mcp, codegraph) are neutral CLIs, not adapters (ADR-029, ADR-030): the scripts install and run them under every runtime, and their install and index dirs come from `dataDir()` (`<data dir>/engines/<id>/<version>` and `<id>/index`; else `~/.brief2app/engines`), so the neutral runtime uses `B2A_DATA_DIR`.
