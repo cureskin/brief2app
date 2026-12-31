@@ -1193,7 +1193,7 @@ commands.onboard = async ([actionArg, ...rest]) => {
       out({ project, removed });
       return;
     }
-    const repos = positionals.length > 1 ? positionals.slice(1) : (state.refresh?.length ? state.refresh : state.repos);
+    const repos = positionals.length > 1 ? positionals.slice(1) : pp.workRepos(state).filter((r) => pp.needsRead(state, r));
     for (const r of repos) if (!state.repos.includes(r)) throw new UsageError(`repo must be one of: ${state.repos.join(', ')}`);
     const warnings = values.fetch ? repos.flatMap((r) => fetchDefault(path.join(state.workspace, r), r)) : [];
     state.snapshots ??= {};
@@ -1206,7 +1206,7 @@ commands.onboard = async ([actionArg, ...rest]) => {
     out({ project, snapshots: Object.fromEntries(repos.map((r) => [r, state.snapshots[r]])), warnings });
   } else if (action === 'facts') {
     // Step read-repos, script first: parse each repo's snapshot into facts the repo-reader reads instead of raw files.
-    const repos = positionals.length > 1 ? positionals.slice(1) : (state.refresh?.length ? state.refresh : state.repos);
+    const repos = positionals.length > 1 ? positionals.slice(1) : pp.workRepos(state).filter((r) => pp.needsRead(state, r));
     const written = {};
     for (const r of repos) {
       if (!state.repos.includes(r)) throw new UsageError(`repo must be one of: ${state.repos.join(', ')}`);
@@ -1222,6 +1222,17 @@ commands.onboard = async ([actionArg, ...rest]) => {
     out({ project, facts: written });
   } else if (action === 'system-index') {
     // Step system-map, script first: tool graphs, contracts and the dependency index into system-map.json.
+    // The system index covers every repo. Repos outside this round (already read, or onboarded earlier) have no snapshot or
+    // facts any more, so they are rebuilt at the commit they were read at, by script: no reader runs again.
+    for (const r of state.repos) {
+      if (pp.needsRead(state, r) || (state.snapshots?.[r] && readJsonIfExists(factsFile(root, project, r)))) continue;
+      const recorded = readJsonIfExists(pp.repoMapFile(dir, r))?.recorded;
+      if (!recorded?.commit) continue;
+      state.snapshots ??= {};
+      state.snapshots[r] = pp.takeSnapshot(root, project, path.join(state.workspace, r), r, { branch: readJsonIfExists(pp.repoMapFile(dir, r))?.defaultBranch, commit: recorded.commit });
+      writeJson(factsFile(root, project, r), assertValid('repo-facts.schema.json', repoFacts(state.snapshots[r].path, { repo: r, defaultBranch: state.snapshots[r].branch }), `facts of ${r}`));
+      pp.saveOnboarding(root, state);
+    }
     const repos = state.repos.map((r) => {
       const snap = state.snapshots?.[r];
       const facts = readJsonIfExists(factsFile(root, project, r));
@@ -1301,7 +1312,7 @@ commands.onboard = async ([actionArg, ...rest]) => {
       ...(controls ? { complianceControls: { applicable: controls.applicable.length, notApplicable: controls.notApplicable.length, agents: controls.agents } } : {}),
     };
     if (!approved) {
-      state.pending = { sha256, createdAt: new Date().toISOString() };
+      state.pending = { sha256, ...(orgProposal.proposalDigest(root, project) ? { proposalSha256: orgProposal.proposalDigest(root, project) } : {}), createdAt: new Date().toISOString() };
       state.status = 'awaiting_approval';
       pp.saveOnboarding(root, state);
       result.instructions = `Review ${path.join(dir, pp.MANIFEST)} and the profile files, then run: node ${path.join(PLUGIN_ROOT, 'bin', 'brief2app.mjs')} onboard approve ${project} [--decision approve|approve_with_changes|reject] [--steps <steps to re-run>] [--comment "..."]`;
@@ -1323,6 +1334,10 @@ commands.onboard = async ([actionArg, ...rest]) => {
     // The manifest must still describe the profile on disk: re-check it before binding the decision.
     const manifest = pp.buildManifest(dir, { project, repos: state.repos, approvers: config?.projects?.[project]?.approvers ?? [] });
     if (JSON.stringify(manifest) !== JSON.stringify(readJson(manifestFile))) throw new Error(`the profile changed since "onboard gate": run it again to review the new revision`);
+    // The org config proposal is outside the profile folder: it must be the one G0 showed, or approval would write something nobody reviewed.
+    if (values.decision === 'approve' && state.pending?.proposalSha256 && state.pending.proposalSha256 !== orgProposal.proposalDigest(root, project)) {
+      throw new Error(`the org config proposal changed since "onboard gate": run it again to review the new proposal`);
+    }
     const rec = ap.recordDecision(dir, { gate: 'G0', decision: values.decision, comments: values.comment, approver: identity,
       data: { ...pp.approvalData(manifest, { links: profileLinks(dir, state.repos).links }), ...(steps.length ? { rerun: steps } : {}) }, expectedSha256: values.sha256 ?? state.pending?.sha256 });
     delete state.pending;

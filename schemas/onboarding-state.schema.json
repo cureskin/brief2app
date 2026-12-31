@@ -39,7 +39,7 @@
     "configSources": { "type": "object", "additionalProperties": false, "description": "The org config refs onboarding started with; --recheck and --refresh reuse them unless replaced",
       "properties": { "orgConfig": { "type": "string" }, "userOrgConfig": { "type": "string" } } },
     "pending": { "type": "object", "additionalProperties": false, "required": ["sha256", "createdAt"], "properties": {
-      "sha256": { "type": "string" }, "createdAt": { "type": "string" } } },
+      "sha256": { "type": "string" }, "proposalSha256": { "type": "string" }, "createdAt": { "type": "string" } } },
     "createdAt": { "type": "string", "format": "date-time" },
     "updatedAt": { "type": "string", "format": "date-time" }
   }
