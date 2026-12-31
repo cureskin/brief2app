@@ -46,6 +46,13 @@ const WAITING = [301, 303, 311];
 const without = (ids) => THREADS.filter((t) => !ids.includes(t.root.nodes[0].databaseId));
 const gh1 = (nodes) => () => page(nodes);
 
+test('threadStatus: a CodeRabbit-shaped body gives a readable title and last text, never its hidden marker', () => {
+  const body = (title) => `<!-- coderabbit-ai-generated:v1 -->\n_⚠️ Potential issue_ | _🟠 Major_\n\n**${title}**\n\n<details>\n<summary>🧩 Analysis chain</summary>\n\ntext\n</details>`;
+  const [u] = threadStatus([{ id: 1, threadId: 'PRRT_1', author: 'coderabbitai[bot]', body: body('Missing timeout on fetch.'), last: { id: 2, author: 'coderabbitai[bot]', body: body('Still missing.') } }], { selfLogin: 'run-agent' }).unresolved;
+  assert.equal(u.title, '**Missing timeout on fetch.**');
+  assert.equal(u.lastText, '**Still missing.**');
+});
+
 test('parsePrKey accepts owner/repo#n only', () => {
   assert.deepEqual(parsePrKey('example-org/api.v2#7'), { owner: 'example-org', name: 'api.v2', repo: 'example-org/api.v2', number: 7, key: 'example-org/api.v2#7' });
   for (const bad of ['api#7', 'example-org/api', 'example-org/api#x', '', null]) assert.equal(parsePrKey(bad), null, String(bad));
@@ -254,6 +261,23 @@ test('resolveThread: only a tracked PR, only an unresolved thread whose last com
   const answer = (body) => (a) => (isMutation(a) ? JSON.stringify(body) : page(THREADS));
   await assert.rejects(go('PRRT_309', { gh: answer({ errors: [{ message: 'Resource not accessible by integration' }] }) }), /graphql: Resource not accessible by integration/);
   await assert.rejects(go('PRRT_309', { gh: answer({ data: { resolveReviewThread: { thread: { isResolved: false } } } }) }), /GitHub did not resolve thread 309/);
+});
+
+test('resolveThread: an improve/* PR of the improvement target is allowed without a tracker entry, any other is refused', async (t) => {
+  const root = tmpProject(t);
+  const { dir } = st.createRun(root, { runId: '20261231-100000-abcdef' });
+  const key = 'up/brief2app#128';
+  const heads = { 128: 'improve/20261231-fix', 129: 'feature/x' };
+  const gh = (args) => {
+    if (args[0] === 'pr') return heads[args[2]] ?? (() => { throw new Error('no such PR'); })();
+    return args.some((a) => a.startsWith('query=mutation')) ? JSON.stringify({ data: { resolveReviewThread: { thread: { isResolved: true } } } }) : page(THREADS);
+  };
+  const go = (k, improveRepos) => resolveThread({ runDir: dir, key: k, target: '309', reason: 'accepted: fine', selfLogin: 'run-agent', gh, improveRepos });
+  assert.equal((await go(key, new Set(['up/brief2app']))).resolved, true);
+  await assert.rejects(go('up/brief2app#129', new Set(['up/brief2app'])), /not in this run's pr-tracker\.json/);
+  await assert.rejects(go('up/brief2app#130', new Set(['up/brief2app'])), /not in this run's pr-tracker\.json/);
+  await assert.rejects(go(key, new Set()), /not in this run's pr-tracker\.json/);
+  await assert.rejects(go('evil/brief2app#128', new Set(['up/brief2app'])), /not in this run's pr-tracker\.json/);
 });
 
 test('resolve-thread CLI: resolves through gh, usage errors, refusals exit 1', (t) => {

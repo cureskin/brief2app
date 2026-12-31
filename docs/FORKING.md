@@ -22,7 +22,7 @@ These steps take you from a fork to a working install.
 
 ## Staying in sync with upstream
 
-`git fetch upstream && git merge upstream/main`. On a conflict in `plugin.json`, keep your `repository` value. Sending your own generic improvements upstream is optional: set `selfImprove.target: github:flashsprintsolutions/brief2app` in the org config.
+`git fetch upstream && git merge upstream/main`, both in the same checkout (never merge `FETCH_HEAD` after a fetch run in another worktree: `FETCH_HEAD` is per worktree). On a conflict in `plugin.json`, keep your `repository` value. Sending your own generic improvements upstream is optional: set `selfImprove.target: github:flashsprintsolutions/brief2app` in the org config.
 
 ## Users without push access
 
