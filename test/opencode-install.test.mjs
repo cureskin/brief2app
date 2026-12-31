@@ -9,7 +9,7 @@ import path from 'node:path';
 import { ROOT, tmpProject, write, cli } from './helpers.mjs';
 import { parseFrontmatter } from '../lib/frontmatter.mjs';
 import { sha256 } from '../lib/fsutil.mjs';
-import { REQUIRED_IMPORTS, depsStamp, ensureDeps, resolvableFrom } from '../lib/deps-install.mjs';
+import { depsStamp, ensureDeps, resolvedVersion, satisfies } from '../lib/deps-install.mjs';
 import * as inst from '../lib/runtime/opencode-install.mjs';
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort();
@@ -178,26 +178,57 @@ test('ensureDeps: nothing in a checkout, the stamp makes a second run a no-op, a
   assert.ok(os.tmpdir());
 });
 
-test('resolvableFrom and ensureDeps: dependencies a package manager installed beside the plugin folder count as present', (t) => {
+test('satisfies: exact, caret, tilde and >= ranges; a prerelease or a range it cannot read is not satisfied', () => {
+  const cases = [
+    ['8.20.0', '8.20.0', true], ['8.20.1', '8.20.0', false], ['8.19.0', '8.20.0', false],
+    ['8.21.3', '^8.20.0', true], ['9.0.0', '^8.20.0', false], ['8.19.9', '^8.20.0', false],
+    ['0.3.5', '^0.3.1', true], ['0.4.0', '^0.3.1', false], ['0.0.3', '^0.0.3', true], ['0.0.4', '^0.0.3', false],
+    ['2.9.4', '~2.9.1', true], ['2.10.0', '~2.9.1', false], ['3.0.1', '>=3.0.1', true], ['4.0.0', '>=3.0.1', true], ['3.0.0', '>=3.0.1', false],
+    ['8.21.0-beta.1', '^8.20.0', false], ['8.20.0-beta.1', '8.20.0', false], ['1.0.0-rc.1', '1.0.0-rc.1', true],
+    ['8.20.0', '*', false], ['8.20.0', 'latest', false], ['8.20.0', '8.x', false], ['8.20.0', '', false], ['nope', '8.20.0', false], [undefined, '8.20.0', false],
+  ];
+  for (const [version, range, ok] of cases) assert.equal(satisfies(version, range), ok, `${version} against ${range}`);
+});
+
+test('ensureDeps: every import must resolve to a version package.json accepts, in the plugin folder and in a parent alike; otherwise the install runs', (t) => {
   const dir = tmpProject(t);
-  const root = path.join(dir, 'node_modules', 'brief2app');
-  write(path.join(root, 'package.json'), '{"name":"brief2app"}');
-  write(path.join(root, 'package-lock.json'), '{"lock":1}');
-  const fake = (name, files = { 'index.js': 'module.exports = {};' }) => {
-    write(path.join(dir, 'node_modules', name, 'package.json'), JSON.stringify({ name, main: 'index.js' }));
-    for (const [f, text] of Object.entries(files)) write(path.join(dir, 'node_modules', name, f), text);
+  const pins = { ajv: '8.20.0', 'ajv-formats': '3.0.1', yaml: '2.9.1' };
+  const AJV = { 'index.js': 'module.exports = {};', 'dist/2020.js': 'module.exports = {};' };
+  const put = (where, name, version, files = { 'index.js': 'module.exports = {};' }) => {
+    const folder = path.join(where, 'node_modules', name);
+    write(path.join(folder, 'package.json'), JSON.stringify({ name, version, main: 'index.js' }));
+    for (const [f, text] of Object.entries(files)) write(path.join(folder, f), text);
   };
-  assert.equal(resolvableFrom(root, 'ajv'), false);
-  fake('ajv', { 'index.js': 'module.exports = {};', 'dist/2020.js': 'module.exports = {};' });
-  assert.equal(resolvableFrom(root, 'ajv'), true, 'hoisted next to the plugin folder');
-  const installed = [];
-  const run = () => { installed.push(1); write(path.join(dir, 'data', 'node_modules', 'ajv', 'index.js'), ''); };
-  assert.equal(ensureDeps({ root, data: path.join(dir, 'data'), run }), 'installed', 'an ajv alone (a parent folder\'s, unrelated) is not what the plugin imports: yaml and ajv-formats are missing');
-  fake('yaml');
-  fake('ajv-formats');
-  assert.deepEqual([...REQUIRED_IMPORTS], ['yaml', 'ajv/dist/2020', 'ajv-formats']);
-  assert.equal(ensureDeps({ root, data: path.join(dir, 'data2'), run: () => assert.fail('no install: every import resolves') }), 'present');
-  assert.equal(installed.length, 1);
+  const all = (where, over = {}) => { put(where, 'ajv', over.ajv ?? pins.ajv, over.ajvFiles ?? AJV); put(where, 'ajv-formats', over['ajv-formats'] ?? pins['ajv-formats']); put(where, 'yaml', over.yaml ?? pins.yaml); };
+  const installs = [];
+  let n = 0;
+  /** A scenario: a plugin folder of its own (node resolves are cached per folder) under a parent folder that `parent` and `local` fill. */
+  const scenario = ({ parent, local }) => {
+    n += 1;
+    fs.rmSync(path.join(dir, 'node_modules'), { recursive: true, force: true });
+    const root = path.join(dir, 'node_modules', `brief2app-${n}`);
+    write(path.join(root, 'package.json'), JSON.stringify({ name: 'brief2app', dependencies: pins }));
+    write(path.join(root, 'package-lock.json'), '{"lock":1}');
+    parent?.(dir);
+    local?.(root);
+    const data = path.join(dir, `data${n}`);
+    const result = ensureDeps({ root, data, run: () => { installs.push(n); write(path.join(data, 'node_modules', 'ajv', 'index.js'), ''); } });
+    return { result, root };
+  };
+  assert.equal(scenario({}).result, 'installed', 'nothing resolves');
+  const good = scenario({ parent: all });
+  assert.equal(good.result, 'present', 'all good, in a parent folder');
+  assert.equal(resolvedVersion(good.root, 'ajv/dist/2020'), '8.20.0', 'the version of the package a subpath import belongs to');
+  assert.equal(scenario({ parent: (d) => all(d, { ajv: '8.0.0' }) }).result, 'installed', 'a wrong ajv version in a parent folder');
+  assert.equal(scenario({ parent: (d) => all(d, { 'ajv-formats': '2.1.1' }) }).result, 'installed', 'a wrong ajv-formats version in a parent folder');
+  assert.equal(scenario({ parent: (d) => all(d, { yaml: '1.10.2' }) }).result, 'installed', 'a wrong yaml version in a parent folder');
+  assert.equal(scenario({ parent: (d) => all(d, { ajvFiles: { 'index.js': 'module.exports = {};' } }) }).result, 'installed', 'a missing subpath: ajv without dist/2020');
+  assert.equal(scenario({ parent: all, local: (r) => put(r, 'ajv', '8.0.0', AJV) }).result, 'installed', 'a wrong version in the plugin folder, though a good one sits in the parent: Node resolves the nearest');
+  assert.equal(scenario({ parent: all, local: (r) => put(r, 'ajv', '8.20.0', AJV) }).result, 'present', 'ajv in the plugin folder and the others in the parent: each import resolves to a good version');
+  assert.equal(scenario({ local: all }).result, 'present', 'all good, in the plugin folder (a dev checkout)');
+  assert.equal(scenario({ local: (r) => all(r, { yaml: '2.0.0' }) }).result, 'installed', 'a wrong version in the plugin folder');
+  assert.equal(scenario({ local: (r) => all(r, { ajvFiles: { 'index.js': 'module.exports = {};' } }) }).result, 'installed', 'a missing subpath in the plugin folder');
+  assert.deepEqual(installs, [1, 3, 4, 5, 6, 7, 10, 11]);
 });
 
 test('ensureDeps: a release changes nothing the install needs, and a plugin folder without a lock file gets npm install of its dependency list', (t) => {
