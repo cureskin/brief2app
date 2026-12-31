@@ -47,6 +47,7 @@ All paths relative to `.brief2app/runs/<run-id>/`. Schemas live in the plugin's 
 | ledger | ledger.jsonl (optional `taskId`, `agentId`, `runtime` per entry) | ledger-entry.schema.json (per line) | budget-check hook, CLI | – |
 | agents history | artifacts/agents-log.jsonl: `{ event: start\|stop, agentId, taskId, role, lane, phase, at }` per line, appended by `agents start` and `agents stop` | – (CLI-owned) | CLI | – |
 | cost-report | artifacts/cost-report.json | cost-report.schema.json | CLI (`cost report`) | ledger, agents registry and history, pr-tracker, pr-watch-state |
+| proof-records | artifacts/proof-records.json: the last verification-report published for each PR (head, mode, types, counts); the proof folder `artifacts/proof/` holds the developers' reports and screenshots (ADR-033) | proof-records.schema.json | CLI (`proof publish`) | – |
 | run state | run-state.json | run-state.schema.json | CLI only | – |
 | pending gate | pending-gate.json | pending-gate.schema.json | CLI (headless gates) | – |
 
