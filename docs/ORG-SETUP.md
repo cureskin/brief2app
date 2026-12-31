@@ -22,11 +22,14 @@ The first source found wins:
 
 | Source | Use for |
 |---|---|
-| `--org-config <ref>` on `/brief2app:build` | one run |
+| `--org-config <ref>` on `/brief2app:build` or `/brief2app:onboard` | that command, and it is remembered for the workspace (below) |
 | `BRIEF2APP_ORG_CONFIG` env var | CI / shells |
 | plugin option `orgConfigPath` (asked at install, `/plugin` → configure) | each developer |
+| the org config remembered for this workspace | later commands in either CLI, with no flag |
 | `.brief2app/org-config.yaml` in the project | per project |
 | managed: `<managed dir>/brief2app/org-config.yaml` | IT-managed machines |
+
+**Remembered org config.** An org config given with `--org-config` on `init-run` or `onboard init`, once it has loaded, is recorded in the workspace's own state file `.brief2app/org-config-source.json` (a local path as an absolute path; `init-run` and `onboard init` add this file to `.gitignore`, so the local path is not committed). Every later command in Claude Code and in opencode then uses it without the flag, so there is no need to also set the plugin option in `~/.config/opencode/opencode.jsonc` or in Claude Code's settings; brief2app writes into neither. The flag, `BRIEF2APP_ORG_CONFIG` and the plugin option still win over it, locked keys apply as for any org config, and a remembered local file that no longer exists is skipped with a warning. `brief2app setup status` (key `orgConfig`) and `brief2app setup org-config` show which org config is in effect, its layer (`flag`, `env`, `userConfig`, `remembered`, `project-file`, `managed`) and the remembered one; `brief2app setup org-config --forget` clears it. Read-only commands (`config show`, `onboard preflight`) never remember.
 
 The managed directory is:
 
@@ -256,9 +259,9 @@ node bin/brief2app.mjs impact analyze --profile-dir <profile folder> --repos rel
 #   -> .brief2app/trial/engine-report.json (impact: codegraph, with base and head), to compare with what PR 468 really changed
 ```
 
-## 11. Companion plugins (optional, recommended)
+## 11. Companion plugins (recommended, or required)
 
-Two free, MIT-licensed Claude Code plugins cut the tokens developers spend (ADR-031). They are recommended, not required, and brief2app never calls them. A plugin cannot install another plugin, so each person installs them once.
+Two free, MIT-licensed plugins, for Claude Code and for opencode, cut the tokens developers spend (ADR-031). They are recommended by default, and an org can require them with `companions.<name>: require` (below). brief2app never calls them. A plugin cannot install another plugin, so each person installs them once.
 
 - **ponytail** ([DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), v5.4.0) makes the agent write only what the task needs, and never cut validation, error handling, security, accessibility or tests. Its own benchmark claims -45% tokens, -26% cost, -41% time and -53% code against the same agent without it (39 tasks in Claude Code, 5 runs each). That is ponytail's claim, not a brief2app measurement; measure your own as described below. brief2app uses it only for the developer subagents.
 - **superpowers** ([obra/superpowers](https://github.com/obra/superpowers)) is used only for three skills, which load when an agent invokes them: `test-driven-development`, `systematic-debugging` and `verification-before-completion`.
@@ -272,6 +275,14 @@ Two free, MIT-licensed Claude Code plugins cut the tokens developers spend (ADR-
 ```
 
 For cloud sessions, install them at project scope, as for brief2app.
+
+**Install in opencode** (opencode 2.x; the companions' own docs):
+
+```
+opencode plugin add @dietrichgebert/ponytail
+```
+
+and for superpowers (opencode 2.0.4 or newer) add the entry `"superpowers@git+https://github.com/obra/superpowers.git"` to the `plugins` list of `~/.config/opencode/opencode.jsonc` (or the project's `opencode.jsonc`), then restart opencode. brief2app detects them from those `plugins` lists (it reads only that list) and from the plugin files and folders in `.opencode/plugins`. `PONYTAIL_SUBAGENT_MATCHER` below is a Claude Code setting; brief2app checks it only there.
 
 **Scope ponytail to the developers.** ponytail's SubagentStart hook adds its rules to every subagent unless `PONYTAIL_SUBAGENT_MATCHER` is set. ponytail tests that regex, unanchored and case-insensitive, against the subagent's agent type. brief2app's developers are `brief2app:delivery:developer` and the generated `<repo>-developer` profiles, so set it in the `env` block of your Claude Code settings (user `~/.claude/settings.json` or the workspace's `.claude/settings.json`), then start a new session:
 
@@ -292,11 +303,15 @@ This matches no other brief2app agent: not the reviewers, QA, devops-release, in
 - The developer profile names only the three skills: `test-driven-development` for new logic, `systematic-debugging` for a failing test or CI job, and `verification-before-completion` before handing back.
 - To make it explicit in the workspace, add to its `CLAUDE.md`: "In brief2app runs, do not follow superpowers' using-superpowers, brainstorming or planning flow; brief2app's rules apply."
 
-**Setup check.** Under Claude Code, `init-run` lists a non-blocking warning when one of the plugins is not installed (read from Claude Code's installed-plugins list) or when ponytail is installed and `PONYTAIL_SUBAGENT_MATCHER` is unset, invalid or does not scope it to the developers. The run starts either way. Turn the warnings off per plugin:
+**Setup check.** `companions.<name>` takes `recommend` (default), `require` or `off`, per plugin:
 
 ```yaml
-companions: { ponytail: recommend, superpowers: recommend }   # default; off: no warning for that plugin
+companions: { ponytail: recommend, superpowers: recommend }   # default; require: refuse to start until installed; off: no warning for that plugin
 ```
+
+- `recommend`: `init-run` lists a non-blocking warning when the plugin is not installed (Claude Code: its installed-plugins list; opencode: its plugin config), when it cannot tell (a config file that cannot be parsed: unknown is never counted as installed), or, in Claude Code, when ponytail is installed and `PONYTAIL_SUBAGENT_MATCHER` is unset, invalid or does not scope it to the developers. `onboard preflight` lists the same as `missingCompanions` and `unknownCompanions`, with each plugin's install steps for the running CLI. The run starts either way.
+- `require` (human decision 2026-12-31): `init-run`, `resume`, `onboard preflight` (`blocked: true`, exit code 1) and `onboard init` refuse to start or continue until each required plugin is detected as installed. The message names each missing plugin with the install steps for the running CLI and says to restart it. A runtime that cannot be asked counts as missing. brief2app still installs nothing: the human installs, restarts and runs the same command, which resumes. To lift it, set the plugin to `recommend` or `off`. A run that already started keeps the org config it started with for its other settings; `resume` checks that stored config, so a new `require` reaches it at the next `init-run`.
+- `off`: no warning and no requirement.
 
 **Measure the saving.** `brief2app cost report <run>` already gives USD and tokens per task, per role and per merged PR (section 5). To compare:
 
