@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.37.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.36.0...brief2app--v0.37.0) (2026-12-31)
+
+
+### Features
+
+* detect and refresh generated agents and skills after a plugin update ([#127](https://github.com/flashsprintsolutions/brief2app/issues/127)) ([9165d02](https://github.com/flashsprintsolutions/brief2app/commit/9165d0296d0ce8b7f1d71031edf3971214f81b36))
+* developers publish proof of their change as a pull request artifact ([#126](https://github.com/flashsprintsolutions/brief2app/issues/126)) ([ed7f442](https://github.com/flashsprintsolutions/brief2app/commit/ed7f442f035aec628851d2ba24c87a42da0b87ad))
+* run brief2app on opencode as well as Claude Code ([#123](https://github.com/flashsprintsolutions/brief2app/issues/123)) ([0c917f5](https://github.com/flashsprintsolutions/brief2app/commit/0c917f5b5b0839c0a6d518a17c9c6e7b5d120d36))
+
 ## [0.36.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.35.0...brief2app--v0.36.0) (2026-12-30)
 
 
