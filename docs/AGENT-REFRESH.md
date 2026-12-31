@@ -1,0 +1,72 @@
+# Keeping generated agents and skills current after a plugin update
+
+A run writes agent profiles into your project, and `brief2app opencode install` writes agents, skills and commands into `.opencode/`. They are built from the plugin (the base profiles, the generators, the skill texts), the org config and the run's data. When the plugin updates, they go stale: a new rule in the base `developer` profile never reached `releasebook-developer`, and an installed skill kept pointing at the old plugin folder. brief2app now records what each generated file came from, tells you when a source changed, and regenerates it (ADR-034). Nothing here calls a model or the network.
+
+## What is generated, and from what
+
+| Kind | Files | Generated from |
+|---|---|---|
+| `onboard-developer` | `<repo>-developer` written by `brief2app onboard agents` | the base `developer` profile, `lib/project-profile.mjs`, the repo map, the rules files, the onboarding's org config |
+| `compliance-agent` | `compliance-<domain>` written by `brief2app compliance agents <run>` | the base `compliance-reviewer`, `lib/compliance.mjs` and `defaults/compliance`, the run's `compliance-scope.json`, `compliance-plan.json`, `compliance-profile.json` and effective config |
+| `lane-developer` | `<repo>-developer` of the continuous flow, written by `brief2app agents write-developer` | the base `developer` profile, `lib/agent-lane.mjs`, the run's effective config, and the "Your repo" section, which is yours |
+| install files (opencode) | `.opencode/agents`, `skills`, `commands`, `plugins/brief2app.js` | the plugin's profiles and skills, the notes template, the plugin and data folders, the install options |
+
+Files in a runtime's folder that brief2app did not generate (no provenance, no generated-by marker) are never listed or touched.
+
+## Provenance
+
+Each generated profile has one YAML comment line in its frontmatter:
+
+```yaml
+# brief2app-provenance: {"v":1,"kind":"onboard-developer","role":"api-developer","ref":{"project":"shop","repo":"api","profileDir":"..."},"sources":{"base":"...","generator":"...","inputs":"..."},"plugin":"0.37.0","content":"..."}
+```
+
+A comment is the one place both runtimes accept: opencode logs a warning for an unknown frontmatter key, and no runtime reads a comment. `plugin` is the version that generated the file. `sources` are 16-character hashes of the base profile, the generator code and its inputs; `ref` is what is needed to render the file again (the project and repo, or the run and domain). `content` is the hash of what was written, so a hand edit shows as a different hash. The opencode install keeps the same facts in its manifest (`.opencode/brief2app-install.json`: `pluginVersion`, `inputs` with the options baked into the skills, and per file `provenance` with the plugin version and source hashes), since its files are tracked there already.
+
+## `brief2app agents status [<run>] [--global]`
+
+Lists every generated file, per runtime folder in use (the active runtime's first), as:
+
+- `up-to-date`
+- `stale`, with the source that changed: `the base profile changed`, `the generator changed`, `its inputs changed` (for the install: `the skill source changed`, `the notes template changed`, `the plugin folder, data dir or install options changed`, `the source profile changed`, `agents.models or agents.tiers changed`)
+- `hand-edited`: the file differs from what was generated (`stale: true` says the plugin also changed it)
+- `orphaned`: its source is gone (the repo map, the compliance domain, the run, the skill the plugin no longer ships)
+- `unchecked`: it cannot be told (an install made before options were recorded, a lane developer whose "Developer profile (brief2app)" heading was removed, a file written by a newer plugin, a profile from an older plugin with only a marker, an org profile extension that is remote and not cached)
+
+It compares hashes first and renders a file again only when a hash differs, to tell a real change from a refactor of the generator that left the output as it was (that case is `up-to-date` and only the record is rewritten by the next refresh). A profile generated before provenance existed and shaped like a lane developer is `stale` with `legacy: true`: nothing says whether it was edited.
+
+`<run>` adds that run's registry to the running agents the refresh defers for (the active run is always read). `--global` also checks opencode's own config folder.
+
+## `brief2app agents refresh [<run>] [--dry-run] [--force] [--prune] [--global]`
+
+Regenerates what is stale from the current plugin and the recorded inputs, in every runtime folder in use. Each folder gets its own runtime's format.
+
+- **Idempotent**: a second run changes nothing.
+- **A hand-edited file is never overwritten** without `--force`. When the plugin also changed it, the new version is written beside it as `<file>.new` (once; run again and it is left as it is) and reported under `newFiles`. Merge it by hand, or `--force` to overwrite.
+- **A running agent is not touched**: if the run registry (`agents-running.json`) shows an agent with that role, the file is `deferred` and reported. Run the refresh again when it returns.
+- **Orphans** are listed; `--prune` removes the ones nobody edited (`--force` also the edited ones).
+- **`--dry-run`** reports without writing.
+- A lane developer's "Your repo" section is yours: edit it any time, refresh keeps it and regenerates the rest (the frontmatter and the plugin's developer profile).
+- A profile from an older plugin without provenance (`legacy`) is not overwritten: its new version goes to a `.new`; `--force` replaces it and adopts it (from then on it has provenance). Profiles with only a generated-by marker are listed with the command that regenerates them (`onboard agents <project>`, `compliance agents <run>`).
+- An opencode install made before options were recorded is `unchecked`: run `brief2app opencode install` once (the same options as before) and it is recorded.
+
+## Automatically
+
+At session start (the SessionStart dependency hook on Claude Code, after the dependency step; plugin setup on opencode), and at `init-run` and `resume`, brief2app refreshes the files that are stale and not hand-edited, then prints what changed. Hand-edited, legacy, orphaned and global files are only reported. The output tells you when an agent type may need `/agents` to reload.
+
+Turn it off in the org config:
+
+```yaml
+agents:
+  autoRefresh: false   # default true: only report stale files
+```
+
+The session start reads the config from the active run or from local files and caches, never the network. `watch-prs` and `pr-digest` run `agents status` and add a `WARN agents: ...` line (and a `warnings` entry in `pr-digest.json`) when something is stale, so a long run learns about it without a restart; refresh then runs when you call it, and defers the running roles.
+
+## Limits
+
+- `brief2app onboard agents` and `brief2app compliance agents` still rewrite their files when you run them, as before; `agents refresh` is the conservative path.
+- The refresh renders the compliance agents from the scope on disk (`compliance-scope.json`). A plugin change that alters which controls apply needs `brief2app compliance agents <run>`, which re-evaluates the scope.
+- A lane developer's frontmatter is regenerated from the base profile (only the name, description and role are its own). A profile whose frontmatter was customized shows as `hand-edited`.
+- A running Claude Code session loads agent types at start: a refreshed profile applies to agents started afterwards (`/agents` reloads the list).
+- opencode agents exported from a remote org profile extension (`extensions.agentProfiles` as a `github:` ref) are checked with `agents refresh`, which fetches it, and are `unchecked` in `status`, which does not use the network.

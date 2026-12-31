@@ -48,6 +48,7 @@
         } }
       }
     } },
-    "nextMerge": { "type": "array", "items": { "type": "string" }, "description": "At most one MERGE PR per repo, in merge order." }
+    "nextMerge": { "type": "array", "items": { "type": "string" }, "description": "At most one MERGE PR per repo, in merge order." },
+    "warnings": { "type": "array", "items": { "type": "string" }, "description": "Things the orchestrator should know that are not about one PR, such as generated agents left stale by a plugin update (brief2app agents refresh)." }
   }
 }

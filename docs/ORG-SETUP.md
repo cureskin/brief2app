@@ -130,6 +130,10 @@ Backend query shape (names as your backend maps them; many turn `.` into `_`):
 
 Third-party marketplaces do not auto-update by default. Either turn auto-update on for the `brief2app` marketplace, or pin a release tag (`brief2app--v<x.y.z>`) using a marketplace source pinned to that git ref. See the Claude Code marketplace docs for the ref syntax your version supports.
 
+### Generated agents after an update
+
+The plugin writes agents into your projects (`<repo>-developer`, `compliance-<domain>`) and, on opencode, agents, skills and commands into `.opencode/`. After a plugin update, `brief2app agents status` lists those that are stale, hand-edited or orphaned, and `brief2app agents refresh` regenerates the stale ones (a `.new` beside a hand-edited file, nothing under a running agent). It runs by itself at session start, `init-run` and `resume`; set `agents.autoRefresh: false` to only report. Details: [AGENT-REFRESH.md](AGENT-REFRESH.md).
+
 ## 7. Existing projects (optional)
 
 To run brief2app on an existing multi-repo project, list it under `projects` and onboard it once with `/brief2app:onboard <name>` (see [EXISTING-PROJECTS.md](EXISTING-PROJECTS.md)):
