@@ -11,6 +11,7 @@ import * as prov from '../lib/agent-provenance.mjs';
 import * as lane from '../lib/agent-lane.mjs';
 import * as sync from '../lib/agent-sync.mjs';
 import * as lessons from '../lib/lessons.mjs';
+import { MAX_AGENT_NAME } from '../lib/frontmatter.mjs';
 import * as impact from '../lib/impact.mjs';
 import * as retroMetrics from '../lib/retro-metrics.mjs';
 import { checkProfile, discover } from '../lib/profiles.mjs';
@@ -119,6 +120,48 @@ test('write-developer --kind migration writes <repo>-migration-developer with it
   assert.match(read(path.join(root, '.opencode', 'agents', 'shop-api-migration-developer.md')), /^mode: subagent$/m);
 });
 
+test('write-developer: two repos that map to one agent name are refused in either creation order; a repo regenerates its own profile', (t) => {
+  const { root, runId } = run(t);
+  const pre = write(path.join(root, 'preamble.md'), '## Your repo\n\n- Repo: acme/shop\n');
+  const go = (repo, kind, extra = []) => cli(root, ['agents', 'write-developer', runId, '--repo', repo, '--kind', kind, '--description', 'd', '--preamble-file', pre, ...extra], CLAUDE);
+  const file = path.join(root, '.claude', 'agents', 'api-migration-developer.md');
+  assert.equal(go('api-migration', 'developer').code, 0);
+  const clash = go('api', 'migration');
+  assert.equal(clash.code, 1);
+  assert.match(clash.json.errors[0], /generated for repo api-migration, and repo api maps to the same agent name api-migration-developer/);
+  assert.equal(prov.read(read(file)).ref.repo, 'api-migration', 'the first profile is untouched');
+  assert.equal(go('api', 'migration', ['--force']).code, 1, 'force does not override a collision between repos');
+  assert.equal(go('api-migration', 'developer').code, 0, 'the same repo regenerates its own');
+  fs.rmSync(file);
+  assert.equal(go('api', 'migration').code, 1, 'the other CLI folder still holds the first repo\'s copy');
+  fs.rmSync(path.join(root, '.opencode', 'agents', 'api-migration-developer.md'));
+  assert.equal(go('api', 'migration').code, 0, 'the other creation order');
+  assert.equal(go('api-migration', 'developer').code, 1);
+  assert.equal(prov.read(read(file)).ref.repo, 'api');
+  assert.equal(go('api', 'migration').code, 0);
+});
+
+test('plan: a role name over the limit is refused by profile validation, so lessons accept every generated role', (t) => {
+  const { root, runId } = run(t);
+  const pre = write(path.join(root, 'preamble.md'), '## Your repo\n\n- Repo: acme/shop\n');
+  const repo = 'r'.repeat(MAX_AGENT_NAME - '-migration-developer'.length + 1);
+  const w = cli(root, ['agents', 'write-developer', runId, '--repo', repo, '--kind', 'migration', '--description', 'd', '--preamble-file', pre], CLAUDE);
+  assert.equal(w.code, 1);
+  assert.match(w.json.errors.join(), /name longer than 200 chars/);
+  const ok = cli(root, ['agents', 'write-developer', runId, '--repo', 'r'.repeat(MAX_AGENT_NAME - '-migration-developer'.length), '--kind', 'migration', '--description', 'd', '--preamble-file', pre], CLAUDE);
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.ok(lessons.isLessonRole(ok.json.role));
+});
+
+test('the hand-off names the agent role, the launch steps start a task as its ownerRole, and the delivery manager lists it', () => {
+  for (const text of [DEV, MIG]) assert.match(text, /"developer": "<your role>"[^]*`<repo>-migration-developer`, or the plugin's `developer` or `migration-developer`/);
+  assert.ok(!DEV.includes('"developer": "<repo>-developer"') && !MIG.includes('"developer": "<repo>-developer"'));
+  const phases = read(path.join(ROOT, 'skills', 'build', 'reference', 'phases.md'));
+  assert.match(phases, /launch one agent per task \*\*in a single message\*\* \(parallel\): the task's `ownerRole`/);
+  assert.match(phases, /launch one agent per task \(one message, in parallel\): the `agent` the entry names, which is the task's `ownerRole`/);
+  assert.match(read(path.join(ROOT, 'agents', 'leadership', 'delivery-manager.md')), /task, `agent` \(its `ownerRole`: `<repo>-migration-developer`/);
+});
+
 test('refresh keeps lessons: they live in one file under .brief2app, never in a profile, so a refresh or a forced rewrite changes neither', async (t) => {
   const { root, runId } = run(t);
   const pre = write(path.join(root, 'preamble.md'), '## Your repo (api lane)\n\n- Repo: acme/shop\n');
@@ -171,6 +214,22 @@ test('CLI: pr-digest lists the lessons added since the last digest once, and nam
   const file = lessons.lessonsFile(root, 'api-developer');
   fs.writeFileSync(file, read(file).replace('barrel', 'barrel barrel'));
   assert.match(cli(root, ['pr-digest', runId], CLAUDE).stdout, /WARN lessons: api-developer edited outside "brief2app lessons"/);
+});
+
+test('CLI: a digest that fails to poll GitHub does not mark the lessons as seen', async (t) => {
+  const { root, runId } = run(t);
+  const runDir = path.join(root, '.brief2app', 'runs', runId);
+  write(path.join(runDir, 'artifacts', 'pr-tracker.json'), JSON.stringify({ prs: { 'acme/shop#1': { state: 'open', headSha: 'a'.repeat(40) } } }));
+  const bin = path.join(root, 'fake-bin');
+  write(path.join(bin, 'gh'), '#!/bin/sh\nexit 1\n');
+  fs.chmodSync(path.join(bin, 'gh'), 0o755);
+  const noGh = { ...CLAUDE, PATH: bin };
+  await lessons.add(root, 'api-developer', { lesson: RULE, evidence: [PR] });
+  const failed = cli(root, ['pr-digest', runId], noGh);
+  assert.deepEqual([failed.code, failed.stdout], [1, '']);
+  assert.ok(!fs.existsSync(path.join(runDir, 'artifacts', 'lessons-seen.json')), 'a failed poll leaves no seen marker');
+  fs.rmSync(path.join(runDir, 'artifacts', 'pr-tracker.json'));
+  assert.match(cli(root, ['pr-digest', runId], CLAUDE).stdout, /WARN lessons: 1 added since the last digest/, 'the next digest that succeeds still lists them');
 });
 
 test('retro inputs carry the lessons, their metrics are citable and a different cited value is refused', async (t) => {

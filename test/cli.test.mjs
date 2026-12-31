@@ -155,6 +155,8 @@ test('budget: record, raise via approvals, status; plan batches; finish writes s
   assert.equal(ctx.b2a('budget', 'status', ctx.runId).json.level, 'ok');
   assert.ok(fs.readFileSync(path.join(ctx.R, 'approvals.jsonl'), 'utf8').includes('"BUDGET"'));
   assert.deepEqual(ctx.b2a('plan', 'batches', ctx.runId, 'P1').json.batches, [['T1', 'T4'], ['T2', 'T3']]);
+  const tasks = JSON.parse(fs.readFileSync(path.join(ctx.R, 'artifacts', 'plan.json'), 'utf8')).phases.find((p) => p.id === 'P1').tasks;
+  assert.deepEqual(ctx.b2a('plan', 'batches', ctx.runId, 'P1').json.roles, Object.fromEntries(tasks.map((x) => [x.id, x.ownerRole])), 'the launcher starts each task as its own role');
   assert.equal(ctx.b2a('budget', 'raise', ctx.runId, '--run-usd=0').code, 64);
   const f = ctx.b2a('finish', ctx.runId);
   assert.equal(f.code, 0);

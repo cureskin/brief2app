@@ -20,24 +20,26 @@ A developer agent that misses something a review then finds (an import left behi
 | Command | Does |
 |---|---|
 | `lessons add <role> --lesson <rule> --evidence <e> [--evidence <e>]...` | Validates and records; merges a similar lesson (more evidence, higher count); exits 1 with the reasons when it refuses |
-| `lessons list [<role>] [--retired]` | Every lesson with id, text, evidence, count, dates; `tampered` when the file was edited outside the command |
+| `lessons list [<role>] [--retired]` | Every lesson with id, text, evidence, count, dates; `tampered` while the file was edited outside the command and not acknowledged |
 | `lessons show <role>` | The labelled block an agent reads |
 | `lessons remove <role> <id> [--reason <text>]` | Retires a lesson (it moves to the retired list) |
+| `lessons ack <role>` | A person accepts a file that was edited outside the command, after reading `lessons list`; clears the warning. Agents are not allowed to run it |
 
 ## What is accepted
 
 - **Evidence**, at least one and at most five: a github.com pull request URL (with an optional `#discussion_r`, `#issuecomment-` or `#pullrequestreview-` anchor), a github.com Actions run or job URL, `finding:<id>`, `run:<run-id>[#<task>]`.
 - **Text**: printable ASCII on one line, 20 to 240 characters, one sentence, starting with an imperative verb, "never", "always" or a condition (`when`, `before`, `if`, ...), plain text (no code fences, headings, lists, links, HTML or template markers; backticked code is fine).
-- **Refused**: a URL; a secret; a protected file or setting (`.brief2app`, the runtimes' config folders, `.env`, `.npmrc`, `settings.json`, `x-brief2app`, ...); a risky command (`curl`, `eval`, `sudo`, `--force`, `--no-verify`, `reset --hard`, ...); a phrase that overrides instructions ("ignore previous instructions"); and a change to permissions, tools, guards, hooks, budgets, gates, approvals, secrets, policy or profiles (a verb such as allow, grant, skip, disable, raise, edit, add near one of those words). Say the rule positively ("Run the proof report before returning"), or leave it out: lessons are coding practice only, and the org config and the plugin own the rest.
-- **Caps**: 20 lessons per role. The 21st retires the least used, then oldest one (kept in `retired`, newest 30). A similar lesson is merged, not added.
+- **Refused**: a URL; a secret; a protected file or setting (`.brief2app`, the runtimes' config folders, `.env`, `.npmrc`, `settings.json`, `x-brief2app`, ...); a risky command (`curl`, `eval`, `sudo`, `--force`, `--no-verify`, `core.hooksPath`, `reset --hard`, ...); a phrase that overrides instructions ("ignore previous instructions"); and a change to permissions, tools, guards, hooks, budgets, gates, approvals, secrets, policy or profiles (a verb such as allow, grant, skip, disable, raise, edit, add near one of those words). Say the rule positively ("Run the proof report before returning"), or leave it out: lessons are coding practice only, and the org config and the plugin own the rest.
+- **Caps**: 20 lessons per role. The 21st retires the least used, then oldest one (kept in `retired`, newest 30). A lesson that says the same (equal after ignoring case, plurals and filler words, at most one word apart) is merged, not added; a rule that differs in a material word ("for create handlers" and "for delete handlers") is a new lesson.
+- **Role names**: every role a profile can have (up to 200 characters, the limit profile validation enforces) can learn.
 
 ## What stops an agent from going around the command
 
-`policy-guard` (Claude Code and the opencode plugin) denies a file tool or shell write to `.brief2app/lessons` for every agent, a write to an agent profile (`.claude/agents`, `.opencode/agents`, `.brief2app/agents`) by a developer-type agent, and `lessons add|remove` for another role than the agent's own. Whatever reaches the file anyway is checked again on every read: an entry that `add` would refuse is not loaded, and the digest names the file.
+`policy-guard` (Claude Code and the opencode plugin) denies a file tool or shell write to `.brief2app/lessons` for every agent, a write to an agent profile (`.claude/agents`, `.opencode/agents`, `.brief2app/agents`) by a developer-type agent, and `lessons add|remove` for another role than the agent's own. Paths are judged as written and after following symlinks, a `cd` earlier in the same command moves relative paths, and deleting or moving a folder above a protected one (`rm -rf .claude`) is refused too. Whatever reaches the file anyway is checked again on every read: an entry that `add` would refuse is not loaded, and the digest names the file. When `add` or `remove` then writes such a file, the original is copied beside it (`<role>.json.edited-<time>`, never loaded) and the file records the edit, so the warning stays in `lessons show`, `list` and the digest until a person runs `lessons ack <role>`.
 
 ## What the human sees
 
-`brief2app pr-digest <run>` (and the watcher's log) print `lessons:` lines for the lessons recorded since the previous digest: role, id, text, first evidence. The delivery manager passes them on, and developers list theirs in the hand-off. Drop a wrong one with `lessons remove`. `retro inputs` hands every lesson to the retro agent, which may propose promoting a generic one into a plugin profile (a plugin PR, G5) or an org-specific one into the org config.
+`brief2app pr-digest <run>` (and the watcher's log) print `lessons:` lines for the lessons recorded since the previous digest: role, id, text, first evidence. The lessons are marked as seen only after the digest has been shown, so a digest that fails to reach GitHub lists them again next time. The delivery manager passes them on, and developers list theirs in the hand-off. Drop a wrong one with `lessons remove`. `retro inputs` hands every lesson to the retro agent, which may propose promoting a generic one into a plugin profile (a plugin PR, G5) or an org-specific one into the org config.
 
 ## After a plugin update
 

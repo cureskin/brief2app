@@ -417,7 +417,7 @@ commands.plan = async ([action, runId, ...rest]) => {
   } else if (action === 'batches') {
     const phase = plan.phases.find((p) => p.id === rest[0]);
     if (!phase) throw new UsageError(`plan batches <runId> <phaseId>; phases: ${plan.phases.map((p) => p.id).join(', ')}`);
-    out({ phase: phase.id, batches: parallelBatches(phase.tasks, eff?.config?.budgets?.maxParallelDevelopers ?? 4) });
+    out({ phase: phase.id, batches: parallelBatches(phase.tasks, eff?.config?.budgets?.maxParallelDevelopers ?? 4), roles: Object.fromEntries(phase.tasks.map((t) => [t.id, t.ownerRole])) });
   } else throw new UsageError('plan check|render|batches <runId>');
 };
 
@@ -1518,7 +1518,7 @@ async function agentsSync(action, positionals, values) {
     const collision = impact.roleCollisions([values.repo])[0];
     if (collision) throw new Error(collision);
     const r = agentSync.writeLaneDeveloper({
-      root, run, role, description: values.description, preamble: fs.readFileSync(path.resolve(root, values['preamble-file']), 'utf8'), config, rt: runtime(), force: values.force, laneId: kind,
+      root, run, role, description: values.description, preamble: fs.readFileSync(path.resolve(root, values['preamble-file']), 'utf8'), config, rt: runtime(), force: values.force, laneId: kind, repo: values.repo,
     });
     out({ ...r, role, next: r.errors ? undefined : 'run "profiles validate"; if the session does not list the new agent type, ask the human to reload agents (/agents) once' });
     if (r.errors) process.exitCode = 1;
@@ -1535,8 +1535,8 @@ async function agentsSync(action, positionals, values) {
 // ---- lessons: what developer-type agents learned from reviews (ADR-035); the only writer of .brief2app/lessons
 
 commands.lessons = async ([action, ...rest]) => {
-  const usage = 'lessons add <role> --lesson "<one rule>" --evidence <PR thread URL | finding:<id> | run:<run-id>> [--evidence ...] | lessons list [<role>] [--retired] | lessons show <role> | lessons remove <role> <lessonId> [--reason <text>]';
-  if (!['add', 'list', 'show', 'remove'].includes(action)) throw new UsageError(usage);
+  const usage = 'lessons add <role> --lesson "<one rule>" --evidence <PR thread URL | finding:<id> | run:<run-id>> [--evidence ...] | lessons list [<role>] [--retired] | lessons show <role> | lessons remove <role> <lessonId> [--reason <text>] | lessons ack <role>   (a person accepts a lessons file that was edited outside this command)';
+  if (!['ack', 'add', 'list', 'show', 'remove'].includes(action)) throw new UsageError(usage);
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
     lesson: { type: 'string' }, evidence: { type: 'string', multiple: true }, reason: { type: 'string' }, retired: { type: 'boolean', default: false },
   } });
@@ -1551,6 +1551,11 @@ commands.lessons = async ([action, ...rest]) => {
   if (action === 'show') {
     if (id) throw new UsageError(usage);
     process.stdout.write(lessons.render(root, role));
+    return;
+  }
+  if (action === 'ack') {
+    if (id) throw new UsageError(usage);
+    out({ role, ...await lessons.acknowledge(root, role) });
     return;
   }
   if (action === 'remove') {
@@ -1633,12 +1638,16 @@ function prWatchConfigOf(dir) {
   return { prWatch: config.cicd?.prWatch, requireApprovalOnHead: config.merge?.requireApprovalOnHead === true, proof: config.proof };
 }
 
-/** `lessons:` lines for the watcher and the digest: lessons added since the last digest of this run (the run's start before the first one). `mark` records now as that point. */
-function lessonLines(dir, state, { mark }) {
+/**
+ * `lessons:` lines for the watcher and the digest: lessons added after the last digest of this run (the run's start before the
+ * first one) up to a cutoff taken before they are read. `markSeen()` records that cutoff as the new point; the digest calls it
+ * only after it has been shown, so a failed poll shows the same lessons next time and one added meanwhile is never skipped.
+ */
+function lessonLines(dir, state) {
   const seen = artifactPath(dir, 'lessons-seen.json');
-  const r = lessons.digestLines(projectRoot(), { since: readJsonIfExists(seen)?.at ?? state?.createdAt ?? null });
-  if (mark) writeJson(seen, { at: new Date().toISOString() });
-  return r.lines;
+  const until = new Date().toISOString();
+  const r = lessons.digestLines(projectRoot(), { since: readJsonIfExists(seen)?.at ?? state?.createdAt ?? null, until });
+  return { lines: r.lines, markSeen: () => writeJson(seen, { at: until }) };
 }
 
 commands['watch-prs'] = async ([runId, ...rest]) => {
@@ -1659,7 +1668,7 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
   const log = (msg) => process.stderr.write(`watch-prs: ${msg}\n`);
   const hOpts = healthOptions(dir, values, usage);
   const health = values['no-agents-health'] ? null : () => runtime().agentsHealth(hOpts);
-  const warnings = [...await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null }), ...lessonLines(dir, state, { mark: false })];
+  const warnings = [...await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null }), ...lessonLines(dir, state).lines];
   for (const w of warnings) log(w);
   const { code, result } = await prWatch.watch({ runDir: dir, intervalSec, maxMinutes, maxFailures, log, health, config, warnings });
   out(result);
@@ -1669,11 +1678,13 @@ commands['watch-prs'] = async ([runId, ...rest]) => {
 commands['pr-digest'] = async ([runId, ...rest]) => {
   const { dir, state } = runCtx(runId);
   const { values } = parseArgs({ args: rest, options: { json: { type: 'boolean', default: false } } });
-  const warnings = [...await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null }), ...lessonLines(dir, state, { mark: true })];
+  const lesson = lessonLines(dir, state);
+  const warnings = [...await sessionWarnings({ root: projectRoot(), run: runId, config: effectiveOf(dir)?.config ?? null }), ...lesson.lines];
   const poll = await prWatch.pollOnce({ runDir: dir, config: prWatchConfigOf(dir), warnings });
   const digest = poll.digest ?? { generatedAt: new Date().toISOString(), prs: [], nextMerge: [], ...(warnings.length ? { warnings } : {}) };
   if (values.json) out(digest);
   else process.stdout.write(`${prDigest.digestLines(digest).join('\n')}\n`);
+  lesson.markSeen();
 };
 
 /** The run's GitHub account: `cicd.prWatch.selfLogin`, else `merge-order.json` `selfLogin`. */
@@ -2335,7 +2346,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   agents start <runId> <taskId> --agent-id <id> --role <r> [--lane --phase --worktree] | agents stop <runId> --agent-id <id> | agents list <runId>   (registry of running agents, agents-running.json)
   agents status [<runId>] [--global]   agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global]   (generated agents, skills and commands against the plugin: up-to-date, stale, hand-edited, orphaned; refresh regenerates the stale ones, a .new beside a hand-edited one; ADR-034)
   agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--kind developer|migration] [--force]   (the <repo>-developer or <repo>-migration-developer of the continuous flow, with its provenance)
-  lessons add <role> --lesson <rule> --evidence <url|finding:id|run:id> | lessons list [<role>] [--retired] | lessons show <role> | lessons remove <role> <id>   (what developer agents learned from reviews, ADR-035; the only writer)
+  lessons add <role> --lesson <rule> --evidence <url|finding:id|run:id> | lessons list [<role>] [--retired] | lessons show <role> | lessons remove <role> <id> | lessons ack <role>   (what developer agents learned from reviews, ADR-035; the only writer; ack is for a person who has read an edited file)
   setup status|migrate [--dry-run]|rollback <backup>   (the project's setup layout version against the plugin's migrations/; migrations run at session start, init-run and before an agent starts, with a backup under .brief2app/backups; ADR-036)
   runtimes sync [--dry-run]|status   (mirror agents, commands and skills added by hand to one CLI's folder (Claude Code or opencode) to the other's, converted; reports what it will not mirror and why)
   config show|validate [file]|init|migrate <file>
