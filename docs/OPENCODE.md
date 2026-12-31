@@ -92,7 +92,8 @@ opencode runs subagents as child sessions in the background. The generated skill
 - **No transcript-based agents-health.** `agents-health` checks the running-agents registry only.
 - **No Claude workflows, OTel export, claude-security or worktree isolation.** The orchestrator runs the same agents itself, cost comes from the ledger, the CI scanners' SARIF is the security input, and brief2app's own worktrees isolate tasks.
 - **No spend cap flag** exists for `opencode run`: the ledger budget is the only cap.
-- **Generated per-run profiles** (`<repo>-developer`, `compliance-*`) keep the `x-brief2app` block, so opencode logs one `ignored unsupported agent fields` warning per file. It is harmless. The installed copies of the plugin's agents omit the block to avoid the noise.
+- **Generated per-run profiles** (`<repo>-developer`, `compliance-*`) keep the `x-brief2app` block, so opencode logs one `ignored unsupported agent fields` warning per file. It is harmless. The installed copies of the plugin's agents omit the block to avoid the noise. Their provenance (which plugin version and sources generated them) is a YAML comment line, which adds no warning.
+- **After a plugin update**, the installed agents, skills and commands and the generated profiles go stale. The plugin's setup refreshes the ones nobody edited (`agents.autoRefresh`, default true); `brief2app agents status` and `agents refresh` do it on demand ([AGENT-REFRESH.md](AGENT-REFRESH.md)). An install made by an older plugin records its options on the next `opencode install`; until then `agents status` reports it as unchecked.
 - **A Claude Code terminal that starts opencode** shows both runtimes' variables: detection prefers Claude Code there. Set `B2A_RUNTIME=opencode`.
 - Profiles written by a run under Claude Code go to `.claude/agents` and are not read by opencode; run under opencode (or install) so they are written to `.opencode/agents`.
 

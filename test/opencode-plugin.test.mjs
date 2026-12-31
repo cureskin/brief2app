@@ -259,12 +259,14 @@ test('definition.setup: pins the runtime, makes the dependencies resolvable, reg
     session: { get: async ({ sessionID }) => { idle.push(sessionID); release(); return { id: sessionID, agent: 'build' }; }, context: async () => [], prompt: async () => {} },
   };
   const ensured = [];
-  const def = op.definition({ root: '/plugin', loadGuardsImpl: async () => ({ ...(await guardsPromise), budget: () => ({ stdout: '' }), artifact: () => ({ stdout: '' }) }), ensure: (a) => ensured.push(a) });
+  const synced = [];
+  const def = op.definition({ root: '/plugin', loadGuardsImpl: async () => ({ ...(await guardsPromise), budget: () => ({ stdout: '' }), artifact: () => ({ stdout: '' }) }), ensure: (a) => ensured.push(a), syncAgents: async (dir) => { synced.push(dir); return []; } });
   assert.equal(def.id, 'brief2app');
   const cleanup = await def.setup(ctx);
   await gate;
   assert.equal(process.env.B2A_RUNTIME, 'opencode');
   assert.deepEqual(ensured.map((e) => e.root), ['/plugin']);
+  assert.deepEqual(synced, [root], 'the generated agents are brought up to date once, after the dependency step');
   assert.ok(ensured[0].data.endsWith(path.join('opencode', 'brief2app')) || ensured[0].data === process.env.B2A_DATA_DIR, ensured[0].data);
   assert.deepEqual(registered.map(([n]) => n), ['execute.before']);
   assert.deepEqual(subscribed.types, ['session.status']);
