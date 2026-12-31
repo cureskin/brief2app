@@ -24,7 +24,7 @@ What the command writes, all under `<your-app-dir>/.opencode/` and nowhere else:
 
 | Path | What |
 |---|---|
-| `agents/<role>.md` | every profile of the catalog (the plugin's, the org's `extensions.agentProfiles`, the project's) in opencode's format |
+| `agents/<role>.md` | every profile of the catalog (the plugin's, the org's `extensions.agentProfiles`, the project's) in opencode's format; the profiles a run generates are not installed but written there with their Claude Code twin ([ADR-036](DECISIONS.md)) |
 | `skills/brief2app-<name>/` | the skills with Claude Code's text substitutions resolved |
 | `commands/brief2app-<name>.md` | one slash command per skill: `/brief2app-build`, `/brief2app-approve`, `/brief2app-status`, `/brief2app-discover`, `/brief2app-config`, `/brief2app-retro`, `/brief2app-onboard` |
 | `plugins/brief2app.js` | a one-line pointer to `<plugin>/opencode/plugin.mjs`: the guards |
@@ -95,7 +95,23 @@ opencode runs subagents as child sessions in the background. The generated skill
 - **Generated per-run profiles** (`<repo>-developer`, `compliance-*`) keep the `x-brief2app` block, so opencode logs one `ignored unsupported agent fields` warning per file. It is harmless. The installed copies of the plugin's agents omit the block to avoid the noise. Their provenance (which plugin version and sources generated them) is a YAML comment line, which adds no warning.
 - **After a plugin update**, the installed agents, skills and commands and the generated profiles go stale. The plugin's setup refreshes the ones nobody edited (`agents.autoRefresh`, default true); `brief2app agents status` and `agents refresh` do it on demand ([AGENT-REFRESH.md](AGENT-REFRESH.md)). An install made by an older plugin records its options on the next `opencode install`; until then `agents status` reports it as unchecked.
 - **A Claude Code terminal that starts opencode** shows both runtimes' variables: detection prefers Claude Code there. Set `B2A_RUNTIME=opencode`.
-- Profiles written by a run under Claude Code go to `.claude/agents` and are not read by opencode; run under opencode (or install) so they are written to `.opencode/agents`.
+
+## Using both CLIs in one project
+
+One project folder serves Claude Code and opencode (ADR-036). Whatever one CLI writes, whether brief2app, an agent or a person, the other can use without a manual step:
+
+| Kind | Where | How it is shared |
+|---|---|---|
+| Instructions | `AGENTS.md` | Both read it. If you also keep a `CLAUDE.md`, start it with the line `@AGENTS.md`; a `CLAUDE.md` that does not import an existing `AGENTS.md` makes each CLI read a different file, and brief2app warns |
+| Skills | `.claude/skills/<name>/SKILL.md` | opencode reads it too: one copy. A skill added to `.opencode/skills` is copied to `.claude/skills`. If you set `OPENCODE_DISABLE_CLAUDE_CODE` or `_SKILLS`, the Claude Code skills are copied to `.opencode/skills` instead |
+| Agents | `.claude/agents` and `.opencode/agents` | The formats differ. brief2app writes both for everything it generates (`<repo>-developer`, `compliance-<domain>`), and `brief2app runtimes sync` converts an agent you add by hand to either folder |
+| Commands | `.claude/commands` and `.opencode/commands` | Converted the same way |
+| MCP servers, hooks and plugins | `.mcp.json` and `opencode.jsonc`; the plugin's hooks and `.opencode/plugins` | Not shared: set up each CLI. brief2app's guards run in both |
+| brief2app's state | `.brief2app/` | One folder for both: runs, org knowledge, `setup.json`, backups, lessons |
+
+`brief2app runtimes sync` runs by itself at every session start in both CLIs (and `runtimes status` or `runtimes sync --dry-run` shows what it would do). A copy has a `# brief2app-provenance` line naming its source file. It never overwrites a copy you edited (the digest warns when the source changed too; delete the copy to take the source again), removes a copy whose source you deleted only while you have not edited it, and does not convert what it cannot do safely: an agent's tools are derived from its permissions (or the other way) and never widen, an agent with hooks, a permission mode or worktree isolation, a command with a `!` shell block or an `@file` reference, and a disabled agent are skipped with the reason printed. Subfolders of agents and commands are not mirrored. A running session sees a new agent after `/agents` (Claude Code) or a restart.
+
+After a plugin update the project's layout is migrated before the next task starts ([AGENT-REFRESH.md](AGENT-REFRESH.md#after-a-plugin-update)).
 
 ## Check that a blocked command stays blocked in a subagent
 

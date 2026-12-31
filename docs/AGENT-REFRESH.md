@@ -11,7 +11,7 @@ A run writes agent profiles into your project, and `brief2app opencode install` 
 | `lane-developer` | `<repo>-developer` of the continuous flow, written by `brief2app agents write-developer` | the base `developer` profile, `lib/agent-lane.mjs`, the run's effective config, and the "Your repo" section, which is yours |
 | install files (opencode) | `.opencode/agents`, `skills`, `commands`, `plugins/brief2app.js` | the plugin's profiles and skills, the notes template, the plugin and data folders, the install options |
 
-Files in a runtime's folder that brief2app did not generate (no provenance, no generated-by marker) are never listed or touched.
+Files in a runtime's folder that brief2app did not generate (no provenance, no generated-by marker) are never listed or touched; a file the runtime mirror copied (kind `mirror`) belongs to `runtimes sync`, not to the refresh.
 
 ## Provenance
 
@@ -52,7 +52,7 @@ Regenerates what is stale from the current plugin and the recorded inputs, in ev
 
 ## Automatically
 
-At session start (the SessionStart dependency hook on Claude Code, after the dependency step; plugin setup on opencode), and at `init-run` and `resume`, brief2app refreshes the files that are stale and not hand-edited, then prints what changed. Hand-edited, legacy, orphaned and global files are only reported. The output tells you when an agent type may need `/agents` to reload.
+At session start (the SessionStart dependency hook on Claude Code, after the dependency step; plugin setup on opencode), and at `init-run` and `resume`, brief2app first runs the pending setup migrations (below), then refreshes the files that are stale and not hand-edited, then prints what changed. Hand-edited, legacy, orphaned and global files are only reported. The output tells you when an agent type may need `/agents` to reload.
 
 Turn it off in the org config:
 
@@ -62,6 +62,24 @@ agents:
 ```
 
 The session start reads the config from the active run or from local files and caches, never the network. `watch-prs` and `pr-digest` run `agents status` and add a `WARN agents: ...` line (and a `warnings` entry in `pr-digest.json`) when something is stale, so a long run learns about it without a restart; refresh then runs when you call it, and defers the running roles.
+
+## After a plugin update
+
+A release that changes what brief2app puts on disk ships a migration (`migrations/NNN-<name>.mjs`, ADR-036). The project records the layout version it is on in `.brief2app/setup.json`; when the plugin has newer migrations, they run before any new task starts, then the agent refresh and the runtime mirror run on the migrated layout. Nothing calls a model or the network, and each migration is idempotent.
+
+- **When:** every session start (Claude Code's SessionStart hook, opencode's plugin setup), `init-run`, and before `agents start`. By hand: `brief2app setup status`, `setup migrate [--dry-run]`, `setup rollback <backup>`.
+- **Migration 001, `shared-agent-layout`:** the generated profiles (`<repo>-developer`, `compliance-<domain>`) used to live only in the folder of the runtime that wrote them. It writes the missing copy for the other CLI (each in its own format, with the same provenance) and takes over the opencode install's copy of a generated profile.
+- **Backup:** every file a migration touches is copied to `.brief2app/backups/<ts>/` with a `manifest.json` first (the folder is gitignored). `setup rollback <ts>` puts the files back and pauses automatic migration until you run `setup migrate`; a file you edited since stays, with the backed-up version beside it as `.new`.
+- **Hand edits:** a file that is not what brief2app wrote is never overwritten: the new version goes beside it as `<file>.new` with a `WARN setup:` line (the digest shows it for a day).
+- **Only generated setup files:** both CLIs' agent, command and skill folders, `.brief2app/agents`, the opencode install manifest and `setup.json`. Never run state, approvals, the ledger, secrets, other settings or application code; a migration that plans anything else fails.
+- **Running agents:** migrations run only when no run lists an agent as running; otherwise they are deferred (`WARN setup: ... deferred`). Running agents finish on the layout they started on, and `init-run` and `agents start` wait for the migration, with the reason, until it has run. `resume` of a run in flight is never refused.
+- **A failure** restores that migration's files from its backup, stops, records the error in `setup.json` and blocks new runs and agents with a message until `brief2app setup migrate` succeeds. The session start does not retry by itself.
+- **Org config:** `setup.autoMigrate: false` only warns and blocks new tasks until you run `brief2app setup migrate`. `pr-digest` and `watch-prs` show `setup: migrated from vX to vY`, and anything pending, deferred, failed or skipped.
+- **Writing one** (for a change to the on-disk layout): add `migrations/<next number>-<name>.mjs` exporting `{ id, name, description, check(ctx), plan(ctx), apply(ctx, plan) }`, all synchronous. `check` returns `{ needed, reasons }` and must be cheap; `plan` returns `{ steps: [{ op: 'write'|'remove', file, text?, guard, reason }] }`, where `guard` is the sha256 the file has when brief2app wrote it (null: must not exist); `apply` calls `ctx.applySteps(plan.steps)`. Test it on an old layout, on a hand-edited file and on a failure.
+
+## Both CLIs
+
+A generated profile is written to `.claude/agents` and `.opencode/agents` with the same provenance, so `status` lists both copies (the warnings count one profile once) and `refresh` regenerates each in its own format. A file you add by hand to one CLI's folder is mirrored by `brief2app runtimes sync` ([OPENCODE.md](OPENCODE.md#using-both-clis-in-one-project)); mirrored copies have a provenance line of kind `mirror` and are not listed here.
 
 ## Limits
 
