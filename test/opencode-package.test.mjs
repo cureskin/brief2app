@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { ROOT, tmpProject, write, cli } from './helpers.mjs';
 import { parseFrontmatter } from '../lib/frontmatter.mjs';
 import { discover } from '../lib/profiles.mjs';
@@ -663,6 +664,14 @@ test('pointerPluginId reads the id the pointer target declares, and is null when
   assert.equal(inst.pointerPluginId(base), null, 'target gone');
   write(inst.pointerFile(base), 'export default {};\n');
   assert.equal(inst.pointerPluginId(base), null, 'not a re-export of a file URL');
+  const quoted = path.join(old, "O'Neil plugin");
+  write(path.join(quoted, 'opencode', 'plugin.mjs'), 'export default {};\n');
+  write(path.join(quoted, 'lib', 'runtime', 'opencode-plugin.mjs'), "export const PLUGIN_ID = 'brief2app';\n");
+  write(inst.pointerFile(base), `export { default } from "${pathToFileURL(path.join(quoted, 'opencode', 'plugin.mjs')).href}";\n`.replace('%27', "'"));
+  assert.equal(inst.pointerPluginId(base), 'brief2app', 'an apostrophe inside a double-quoted URL');
+  write(inst.pointerFile(base), `export { default } from '${pathToFileURL(path.join(old, 'opencode', 'plugin.mjs')).href}';\n`);
+  write(path.join(old, 'lib', 'runtime', 'opencode-plugin.mjs'), "export const PLUGIN_ID = 'brief2app';\n");
+  assert.equal(inst.pointerPluginId(base), 'brief2app', 'single quotes');
 });
 
 test('setup status reports a 0.38 pointer plugin as an id clash with the exact fix, and not a current install', (t) => {
@@ -674,6 +683,9 @@ test('setup status reports a 0.38 pointer plugin as an id clash with the exact f
   assert.equal(clash.clash, true);
   assert.equal(clash.pluginId, 'brief2app');
   assert.equal(clash.fix, `brief2app opencode uninstall --project ${project}`);
+  const spaced = path.join(project, 'with space');
+  write(inst.pointerFile(path.join(spaced, '.opencode')), `export { default } from "file://${old}/opencode/plugin.mjs";\n`);
+  assert.equal(cli(spaced, ['setup', 'status'], { B2A_RUNTIME: 'opencode' }).json.opencodeInstalls[0].fix, `brief2app opencode uninstall --project '${spaced}'`, 'a path with a space is one shell word');
   assert.match(clash.note, /Duplicate plugin ID/);
   write(path.join(old, 'lib', 'runtime', 'opencode-plugin.mjs'), "export const PLUGIN_ID = 'brief2app.install';\n");
   const [fine] = cli(project, ['setup', 'status'], { B2A_RUNTIME: 'opencode' }).json.opencodeInstalls;

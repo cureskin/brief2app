@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { tmpProject, write, cli, FIX } from './helpers.mjs';
 import { findOrgSource, parseRef, resolveConfig, ORG_LAYERS } from '../lib/resolve-config.mjs';
 import * as memory from '../lib/org-config-memory.mjs';
@@ -84,6 +85,7 @@ test('org-scoped proposals treat the remembered org config like the flag it came
 
 test('init-run with --org-config remembers it: later commands in either CLI use it without the flag, and setup status says where it comes from', (t) => {
   const root = tmpProject(t);
+  spawnSync('git', ['init', '-q'], { cwd: root });
   const mem = org(root, 'acme');
   const started = cli(root, ['init-run', '--brief', BRIEF, '--org-config', mem], OPENCODE);
   assert.equal(started.code, 0, started.stderr);
@@ -105,7 +107,7 @@ test('init-run with --org-config remembers it: later commands in either CLI use 
   const viaOption = cli(root, ['setup', 'status', '--user-org-config', other], CLAUDE).json.orgConfig;
   assert.deepEqual([viaOption.inEffect.layer, viaOption.remembered.ref], ['userConfig', mem], 'status shows what wins and what is remembered');
   for (const f of ['.opencode', '.claude', 'opencode.jsonc', 'opencode.json']) assert.ok(!fs.existsSync(path.join(root, f)), `${f} was not written`);
-  assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /\.brief2app/, 'the state folder, with the absolute path in it, is git-ignored');
+  assert.equal(spawnSync('git', ['check-ignore', '--no-index', '-q', memory.MEMORY_FILE], { cwd: root }).status, 0, 'git ignores the memory file itself: it holds an absolute local path');
 });
 
 test('read-only commands and a flag that did not load do not remember; --forget clears it', (t) => {
@@ -161,4 +163,45 @@ test('the session-start loader (both CLIs\' plugins) finds the remembered org co
   const r = await loadConfigDetailed({ root, env: {} });
   assert.deepEqual([r.config.org, r.orgUnavailable], ['acme', false]);
   assert.equal((await loadConfigDetailed({ root, env: {}, userConfigPath: org(root, 'option') })).config.org, 'option', 'the plugin option wins');
+});
+
+test('a refused init-run still git-ignores the memory file they wrote', (t) => {
+  const root = tmpProject(t);
+  spawnSync('git', ['init', '-q'], { cwd: root });
+  const mem = org(root, 'acme', 'companions: { ponytail: require }\n');
+  const refused = cli(root, ['init-run', '--brief', BRIEF, '--org-config', mem], { ...OPENCODE, XDG_CONFIG_HOME: path.join(root, 'xdg'), HOME: root });
+  assert.notEqual(refused.code, 0);
+  assert.equal(memory.recall(root).ref, mem);
+  assert.equal(spawnSync('git', ['check-ignore', '--no-index', '-q', memory.MEMORY_FILE], { cwd: root }).status, 0);
+});
+
+test('setup status separates the config a new run would use from the one an active run keeps', (t) => {
+  const root = tmpProject(t);
+  const a = org(root, 'a', 'setup: { autoMigrate: true }\n');
+  const started = cli(root, ['init-run', '--brief', BRIEF, '--org-config', a], CLAUDE);
+  assert.equal(started.code, 0, started.stderr);
+  const b = org(root, 'b', 'setup: { autoMigrate: false }\n');
+  const status = cli(root, ['setup', 'status', '--user-org-config', b], CLAUDE).json;
+  assert.equal(status.autoMigrate, true, 'the values come from the active run, which started with a');
+  assert.deepEqual([status.orgConfig.statusConfig.from, status.orgConfig.statusConfig.runId, status.orgConfig.statusConfig.sources], ['activeRun', started.json.runId, [{ layer: 'flag', ref: a }]]);
+  assert.deepEqual([status.orgConfig.inEffect.layer, status.orgConfig.inEffect.ref], ['userConfig', b], 'a new run would use b');
+  assert.equal(cli(root, ['setup', 'status'], CLAUDE).json.orgConfig.statusConfig.from, 'activeRun');
+  const plain = tmpProject(t);
+  assert.deepEqual(cli(plain, ['setup', 'status'], CLAUDE).json.orgConfig.statusConfig, { from: 'workspace' });
+});
+
+test('a sha256 pin is carried in the loaded source, so no layer (remembered included) accepts a proposal for a pinned org config', async (t) => {
+  const root = tmpProject(t);
+  const file = org(root, 'pinned');
+  const pin = (await import('../lib/fsutil.mjs')).sha256(fs.readFileSync(file, 'utf8'));
+  const eff = await resolveConfig({ projectRoot: root, env: {}, flag: `${file}#sha256=${pin}` });
+  const source = eff.sources.find((x) => x.layer === 'flag');
+  assert.equal(source.pin, pin);
+  assert.match(orgTarget(eff.sources, root).reason, /pinned by sha256/);
+  memory.remember(root, parseRef(`${file}#sha256=${pin}`, root));
+  const viaMemory = await resolveConfig({ projectRoot: root, env: {} });
+  assert.equal(viaMemory.sources.find((x) => x.layer === 'remembered').pin, pin);
+  assert.match(orgTarget(viaMemory.sources, root).reason, /pinned by sha256/);
+  const plain = await resolveConfig({ projectRoot: root, env: {}, flag: file });
+  assert.equal(orgTarget(plain.sources, root).kind, 'local', 'an unpinned local file can still be updated');
 });

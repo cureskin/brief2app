@@ -167,7 +167,9 @@ function companionNote({ missing, unknown }) {
  */
 function rememberOrgFlag(root, flag, effective) {
   if (!flag?.trim() || !effective.sources.some((x) => x.layer === 'flag' && x.sha256)) return null;
-  return orgMemory.remember(root, parseRef(flag, root), { runtime: runtime().id });
+  const entry = orgMemory.remember(root, parseRef(flag, root), { runtime: runtime().id });
+  if (entry) st.ensureGitignore(root);
+  return entry;
 }
 
 /** Refuse when the org config requires a companion plugin (companions.<name>: require) that is not detected as installed. */
@@ -1773,12 +1775,20 @@ commands.agents = async ([action, ...rest]) => {
 
 const SETUP_USAGE = 'setup status [--user-org-config <ref>] | setup org-config [--forget] | setup migrate [--dry-run] | setup rollback <backup>';
 
-/** Which org config is in effect for the workspace and where it comes from, and the one remembered from an earlier --org-config. */
+/**
+ * Which org config a new run would use in this workspace and where it comes from, the one remembered from an earlier --org-config, and
+ * which config the status values come from (an active run keeps its own).
+ */
 function orgConfigInEffect(root, { userConfigPath }) {
   const warnings = [];
   const source = findOrgSource({ userConfigPath, projectRoot: root, warnings });
   const remembered = orgMemory.recall(root);
+  const runId = st.getActiveRun(root);
+  const own = runId ? effectiveOf(st.runDir(root, runId)) : null;
   return {
+    statusConfig: own?.config
+      ? { from: 'activeRun', runId, sources: own.sources.filter((x) => x.layer !== 'defaults').map((x) => ({ layer: x.layer, ref: x.ref })), note: 'setup values (such as autoMigrate) come from the active run, which keeps the org config it started with; inEffect is what a new run would use' }
+      : { from: 'workspace' },
     inEffect: source ? { layer: source.layer, ref: source.ref } : null,
     remembered: remembered ? { ...remembered, exists: orgMemory.present(remembered), file: path.join(root, orgMemory.MEMORY_FILE) } : null,
     precedence: [...ORG_LAYERS, 'managed'],

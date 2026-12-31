@@ -25,7 +25,7 @@ Arguments: `$ARGUMENTS`
 
 ## Preflight: what to install first
 
-Before `init` (and on every resume), run `B2A onboard preflight --project <name> --user-org-config '${user_config.orgConfigPath}'`. It reads only and returns the pinned `engines` (`present`, `will-install`: `init` installs them itself, `off`) and the companion plugins the org recommends or requires (`companions`, `missingCompanions`, `unknownCompanions`, `blocked`; ADR-031).
+Before `init` (and on every resume), run `B2A onboard preflight --project <name> [--org-config <ref>] --user-org-config '${user_config.orgConfigPath}'`, passing the same `--org-config` the human gave for `init` (so both check one config). It reads only and returns the pinned `engines` (`present`, `will-install`: `init` installs them itself, `off`) and the companion plugins the org recommends or requires (`companions`, `missingCompanions`, `unknownCompanions`, `blocked`; ADR-031).
 - `blocked: true` (exit code 1; the org requires a companion with `companions.<name>: require` and it is not detected): **stop**. Show the human `blockedReason` as is (the plugins missing, their install steps for this runtime and how to restart), and do not run `init` or any other step: `init` refuses too. After installing, the human restarts the CLI and runs the same onboard command, which resumes. Never continue without them, and never install one yourself.
 - `unknownCompanions` not empty: the runtime could not tell whether they are installed. Say that in one line, name them, and never call them installed or say there is nothing to install.
 - `missingCompanions` and `unknownCompanions` both empty: say so in one line and go on.

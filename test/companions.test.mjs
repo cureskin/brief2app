@@ -8,7 +8,7 @@ import { RUNTIMES } from '../lib/runtime/index.mjs';
 import * as claude from '../lib/runtime/claude.mjs';
 import * as neutral from '../lib/runtime/neutral.mjs';
 import { companionWarnings, companionStatus, COMPANION_INSTALL, detectCompanions, installCommands, matcherProblem, requiredCompanionsProblem, DEVELOPER_MATCHER, SUPERPOWERS_SKILLS } from '../lib/companions.mjs';
-import { companionsInstalled, configuredPlugins } from '../lib/runtime/opencode-config.mjs';
+import { companionsInstalled, configuredPlugins, pluginNameOf } from '../lib/runtime/opencode-config.mjs';
 import { resolveConfig, validateLayer } from '../lib/resolve-config.mjs';
 import { tmpProject, cli, FIX, ROOT, write } from './helpers.mjs';
 
@@ -119,7 +119,8 @@ test('companionStatus: the onboarding preflight lists missing recommended plugin
 
 test('companionStatus without a CLI: unknown is reported, never installed, never missing, and has every runtime\'s install steps', () => {
   const r = companionStatus({}, { id: 'neutral', capabilities: new Set() }, {});
-  assert.deepEqual([r.missing, r.unknown, r.required, r.plugins[0].installed], [[], [], [], null]);
+  assert.deepEqual([r.missing, r.unknown, r.required, r.plugins[0].installed], [[], ['ponytail', 'superpowers'], [], null]);
+  assert.deepEqual(companionStatus({ companions: { ponytail: 'off' } }, { id: 'neutral', capabilities: new Set() }, {}).unknown, ['superpowers'], 'an off companion is not asked about');
   assert.deepEqual(installCommands('ponytail', 'neutral'), ['Claude Code: /plugin marketplace add DietrichGebert/ponytail', 'Claude Code: /plugin install ponytail@ponytail', 'opencode: opencode plugin add @dietrichgebert/ponytail']);
   assert.deepEqual(installCommands('ponytail', 'opencode'), ['opencode plugin add @dietrichgebert/ponytail']);
   assert.match(installCommands('superpowers', 'opencode')[0], /superpowers@git\+https:\/\/github\.com\/obra\/superpowers\.git.*opencode 2\.0\.4/);
@@ -284,4 +285,56 @@ test('onboard preflight and init: required companions block with the install ste
   const ok = cli(fresh, ['onboard', 'preflight', '--org-config', org], present.env);
   assert.equal(ok.code, 0);
   assert.equal(ok.json.note, 'nothing to install first');
+});
+
+test('opencode plugin folders follow the loader: .js and .ts files, plugin folders and links to them; a disabled file, a stray file and a project-root plugins folder do not count', (t) => {
+  const w = opencodeWorld(t, { files: {
+    '.opencode/plugins/ponytail.js.disabled': 'x', '.opencode/plugins/notes.txt': 'x', '.opencode/plugins/superpowers/index.js': 'x',
+    'plugins/ponytail.js': 'x',
+  } });
+  const found = () => companionsInstalled({ directory: w.dir, env: w.env });
+  assert.deepEqual(found(), { ponytail: false, superpowers: true }, 'a folder counts, a .disabled file and a root plugins folder do not');
+  write(path.join(w.dir, '.opencode', 'plugins', 'target.ts'), 'x');
+  fs.symlinkSync(path.join(w.dir, '.opencode', 'plugins', 'target.ts'), path.join(w.dir, '.opencode', 'plugins', 'ponytail.ts'));
+  assert.equal(found().ponytail, true, 'a link to a .ts file counts');
+  fs.rmSync(path.join(w.dir, '.opencode', 'plugins', 'ponytail.ts'));
+  fs.symlinkSync(path.join(w.dir, 'missing.js'), path.join(w.dir, '.opencode', 'plugins', 'ponytail.js'));
+  assert.equal(found().ponytail, false, 'a broken link is skipped alone, the rest still lists');
+  assert.equal(found().superpowers, true);
+});
+
+test('pluginNameOf matches the plugin\'s identity, never text elsewhere in a path', () => {
+  const names = (list) => list.map(pluginNameOf);
+  assert.deepEqual(names(['@dietrichgebert/ponytail', 'ponytail@1.2', 'github:DietrichGebert/ponytail#main', 'git+https://github.com/DietrichGebert/ponytail.git#v1', 'ponytail.js', '/x/ponytail/index.js', './plugins/ponytail', 'file:///x/ponytail.ts']), Array(8).fill('ponytail'));
+  assert.equal(pluginNameOf('superpowers@git+https://github.com/obra/superpowers.git'), 'superpowers');
+  for (const other of ['file:///home/ponytail/projects/unrelated-plugin.js', '@acme/superpowers-extra', 'github:ponytail-fans/other', '/superpowers/team/tool.js']) assert.notEqual(['ponytail', 'superpowers'].includes(pluginNameOf(other)), true, other);
+  assert.equal(pluginNameOf('  '), null);
+});
+
+test('opencode: a disabled entry is not an install; a disabling entry next to an enabling one is unknown; a config that cannot be read is unknown', (t) => {
+  const off = opencodeWorld(t, { project: ['-ponytail'] });
+  assert.deepEqual(companionsInstalled({ directory: off.dir, env: off.env }), { ponytail: false, superpowers: false });
+  const both = opencodeWorld(t, { global: ['@dietrichgebert/ponytail'], project: ['-ponytail', 'superpowers@git+https://github.com/obra/superpowers.git'] });
+  assert.deepEqual(companionsInstalled({ directory: both.dir, env: both.env }), { ponytail: null, superpowers: true });
+  const stray = opencodeWorld(t, { global: ['file:///home/ponytail/projects/unrelated-plugin.js'] });
+  assert.deepEqual(companionsInstalled({ directory: stray.dir, env: stray.env }), { ponytail: false, superpowers: false });
+  const denied = opencodeWorld(t, { project: '{ "plugins": [] }' });
+  fs.rmSync(path.join(denied.dir, 'opencode.jsonc'));
+  fs.mkdirSync(path.join(denied.dir, 'opencode.jsonc'));
+  assert.deepEqual(configuredPlugins({ directory: denied.dir, env: denied.env }).unreadable, [path.join(denied.dir, 'opencode.jsonc')], 'a path that cannot be read is unreadable, not absent');
+  assert.deepEqual(companionsInstalled({ directory: denied.dir, env: denied.env }), { ponytail: null, superpowers: null });
+});
+
+test('Claude Code: a registry that cannot be read or parsed is unknown, a missing one is none installed', (t) => {
+  const dir = configDir(t, ['ponytail@ponytail']);
+  assert.deepEqual(claude.create({ CLAUDE_CONFIG_DIR: dir }).companionsInstalled(), { ponytail: true, superpowers: false });
+  write(path.join(dir, 'plugins', 'installed_plugins.json'), '{ not json');
+  const rt = claude.create({ CLAUDE_CONFIG_DIR: dir });
+  assert.deepEqual(rt.companionsInstalled(), { ponytail: null, superpowers: null });
+  assert.equal(rt.capabilities.has('ponytail'), false);
+  assert.equal(claude.readInstalledPlugins({ CLAUDE_CONFIG_DIR: dir }), null);
+  assert.equal(claude.readInstalledPlugins({ CLAUDE_CONFIG_DIR: configDir(t) }).size, 0);
+  const status = companionStatus({ companions: { ponytail: 'require' } }, rt, {});
+  assert.deepEqual([status.missing, status.unknown, status.required], [[], ['ponytail', 'superpowers'], ['ponytail']]);
+  assert.match(requiredCompanionsProblem({ companions: { ponytail: 'require' } }, rt, {}), /ponytail could not be detected in Claude Code, so it counts as missing/);
 });
