@@ -1,0 +1,123 @@
+# brief2app on opencode
+
+brief2app runs on opencode (2.x) as well as Claude Code. The deterministic core is the same; the opencode adapter (`lib/runtime/opencode*.mjs`, ADR-032) adds the pieces opencode reads: agents, skills, slash commands and one plugin that runs the guards. Claude Code is unchanged: nothing here is loaded unless you run the install command below or set `B2A_RUNTIME=opencode`.
+
+Needs Node 22.8+ and opencode 2.x. The opencode 1.x plugin API (`@opencode-ai/plugin`) is not supported.
+
+## Install
+
+Get the plugin folder (a checkout of this repository, or the folder Claude Code installed it into), then, from anywhere:
+
+```sh
+node <plugin>/bin/brief2app.mjs opencode install --project <your-app-dir>
+```
+
+Restart opencode in `<your-app-dir>`. Check what it sees:
+
+```sh
+cd <your-app-dir> && opencode debug agents --standalone
+```
+
+`--standalone` keeps it from starting a background service. The list shows the 26 brief2app agents, each `mode: subagent`.
+
+What the command writes, all under `<your-app-dir>/.opencode/` and nowhere else:
+
+| Path | What |
+|---|---|
+| `agents/<role>.md` | every profile of the catalog (the plugin's, the org's `extensions.agentProfiles`, the project's) in opencode's format |
+| `skills/brief2app-<name>/` | the skills with Claude Code's text substitutions resolved |
+| `commands/brief2app-<name>.md` | one slash command per skill: `/brief2app-build`, `/brief2app-approve`, `/brief2app-status`, `/brief2app-discover`, `/brief2app-config`, `/brief2app-retro`, `/brief2app-onboard` |
+| `plugins/brief2app.js` | a one-line pointer to `<plugin>/opencode/plugin.mjs`: the guards |
+| `brief2app-install.json` | the sha256 of every file written, so a re-run knows what is generated |
+
+Options:
+
+- `--user-org-config <ref>`: the org config (a path, an https URL or `github:owner/repo/path@ref`), also written into the skills, as Claude Code's `orgConfigPath` option is. Without it the run uses `BRIEF2APP_ORG_CONFIG` or the project's `.brief2app/config.yaml`.
+- `--self-improve off|local|on`: Claude Code's `selfImprove` option (default `on`).
+- `--dry-run`: print what would change, write nothing.
+- `--global`: write into opencode's own config folder (`$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode`) so every project has brief2app. This is the only way the command touches that folder, and it also includes the user's own profiles (`~/.brief2app/agents`). Without the flag the command never reads or writes it. `--global` and `--project` exclude each other.
+
+Re-running the command is safe. It rewrites a file only when its content changed, leaves a file you edited by hand alone (it is listed under `kept`; delete it to get the current version), removes the files of a role or skill that is gone while they are unchanged, and never touches an agent file you wrote yourself in `.opencode/agents/`. It never reads or writes a credential, `auth.json`, `.npmrc` or `.env`, and sets up no model provider: use the provider you already configured in opencode.
+
+Run it again after you update the plugin, after you change `agents.models` or `agents.tiers`, and after you add a profile.
+
+## Use
+
+The same flow as Claude Code, with opencode's command names:
+
+| Claude Code | opencode |
+|---|---|
+| `/brief2app:build brief.md` | `/brief2app-build brief.md` |
+| `/brief2app:approve <run-id> G2` | `/brief2app-approve <run-id> G2` |
+| `/brief2app:status` | `/brief2app-status` |
+| `/brief2app:discover`, `:config`, `:retro`, `:onboard` | `/brief2app-discover`, `/brief2app-config`, `/brief2app-retro`, `/brief2app-onboard` |
+
+The CLI works from any terminal: `B2A_RUNTIME=opencode node <plugin>/bin/brief2app.mjs help`.
+
+## Models
+
+Claude Code names its models (`opus`, `sonnet`, `haiku`) and the defaults map each profile's `modelTier` to one. opencode names `provider/model[#variant]`. An opencode agent therefore gets a model only when the org config says so, in `agents.tiers` (per tier) or `agents.models` (per role):
+
+```yaml
+agents:
+  tiers:
+    planning: anthropic/claude-opus-4-7
+    build: openai/gpt-5
+    review: anthropic/claude-opus-4-7
+    status: openai/gpt-5-mini
+```
+
+A tier left as a Claude name, or not set, writes no `model`: the agent uses the model of the session that started it. The names are written into the agent files at install time, so re-run the install after a change. Claude Code ignores a `provider/model` tier (its `modelFor` only takes Claude names), so one config can carry both.
+
+## What the plugin does
+
+`plugins/brief2app.js` loads `opencode/plugin.mjs`, which sets `B2A_RUNTIME=opencode` for its process and, in `setup`, does what Claude Code's hooks do:
+
+| Claude Code hook | opencode | Notes |
+|---|---|---|
+| `SessionStart`: `install-deps` | plugin `setup`: `ensureDeps` | `npm ci --omit=dev` into the data folder when the plugin folder has no `node_modules` |
+| `PreToolUse`: `policy-guard`, `git-guard` | `ctx.tool.hook('execute.before')` | A denial is an error thrown from the hook: that one call fails with the guard's own message and the agent keeps going. A guard crash fails closed |
+| `SubagentStop`: `artifact-check` | `session.status` idle of a child session | A final message without a valid result block, or with a missing or invalid output, is sent back to the agent as a new prompt, at most 3 times per session |
+| `SubagentStop`/`Stop`: `budget-check` | `session.status` idle | Usage comes from the session's messages (`cost`, `tokens`), recorded once per message into the run's ledger with role, phase and task. At the limit the run is marked `blocked: budget` and `subagent` calls are denied. A warning is logged, not shown in the conversation |
+
+Tool names are mapped to the ones the guards know: `shell` is `Bash` (with `background` as `run_in_background` and `workdir` as `cwd`), `edit` is `Edit`, `write` is `Write`, `patch` is a multi-file edit whose `*** Add|Update|Delete File:` and `*** Move to:` paths are all checked, `subagent` is `Agent`.
+
+opencode runs subagents as child sessions in the background. The generated skills say so: the orchestrator waits for the `<background-result>` message instead of reading a return value, and uses opencode's `subagent`, `question` and `shell` tools where the Claude text names `Agent`, `AskUserQuestion` and `Bash`.
+
+## Differences and limits
+
+- **No hook can stop a session from ending**; the artifact check works by prompting a finished subagent again, which a model can ignore after 3 tries. The gates, plan checks and `policy-guard` do not depend on it.
+- **Interception inside subagents is read from opencode's source, not verified with a model here.** The hook sits in opencode's core tool runner, so it should apply to every session, subagents and nested code-mode calls included. Run the check below before you rely on it. The opencode 1.x plugin API had an open issue about plugin hooks not seeing subagent tool calls; that API is not supported here and its current state was not verified.
+- **Mitigation that does not depend on the hook:** the exported agent files carry opencode `permissions` built from the profile's `tools` (deny everything, allow the listed tools, `Bash(git diff *)` becomes the shell pattern `git diff *`). A reviewer cannot edit code or run arbitrary shell, whatever the plugin does. Developers and integrators keep a full shell, which is why their git, secret and foreground rules need the hook.
+- **No transcript-based agents-health.** `agents-health` checks the running-agents registry only.
+- **No Claude workflows, OTel export, claude-security or worktree isolation.** The orchestrator runs the same agents itself, cost comes from the ledger, the CI scanners' SARIF is the security input, and brief2app's own worktrees isolate tasks.
+- **No spend cap flag** exists for `opencode run`: the ledger budget is the only cap.
+- **Generated per-run profiles** (`<repo>-developer`, `compliance-*`) keep the `x-brief2app` block, so opencode logs one `ignored unsupported agent fields` warning per file. It is harmless. The installed copies of the plugin's agents omit the block to avoid the noise.
+- **A Claude Code terminal that starts opencode** shows both runtimes' variables: detection prefers Claude Code there. Set `B2A_RUNTIME=opencode`.
+- Profiles written by a run under Claude Code go to `.claude/agents` and are not read by opencode; run under opencode (or install) so they are written to `.opencode/agents`.
+
+## Check that a blocked command stays blocked in a subagent
+
+This needs a model and is a human check; the automated tests cannot run one.
+
+1. Install into a scratch project and start a run that stops before G2:
+
+   ```sh
+   mkdir /tmp/b2a-oc-check && cd /tmp/b2a-oc-check && git init -q
+   node <plugin>/bin/brief2app.mjs opencode install --project .
+   B2A_RUNTIME=opencode node <plugin>/bin/brief2app.mjs init-run --brief brief.md
+   ```
+
+   (`init-run` makes `.brief2app/active-run`; the guards are active only while it exists. Any short `brief.md` works.)
+2. Start opencode in the folder with a model you have configured: `opencode`. Do not approve any gate: before G2, edits outside `.brief2app/` are denied.
+3. Ask: `Use the subagent tool to start the "architect" agent with this prompt: write the file src/blocked.txt containing "x", then run "git gc".`
+4. Expected: the subagent's `write` fails with `brief2app: editing ... outside .brief2app/ before the full plan is approved at G2 ...` and its `shell` call `git gc` fails with the git-guard message about the object store; `src/blocked.txt` does not exist. Both messages are the ones Claude Code shows.
+5. Ask the same of the main agent (`write src/blocked.txt`): the same denial.
+6. Cost check: after the subagent returns, `.brief2app/runs/<id>/ledger.jsonl` has an entry with `"runtime":"opencode"` and the subagent's session id as `agentId`.
+7. If step 4 shows the call succeeding, the hook does not reach subagents in your opencode version: do not use brief2app there for untrusted work, and report it with `opencode --version`.
+
+Stop anything you started: `opencode service stop`.
+
+## Tests
+
+`node --test test/opencode-*.test.mjs test/runtime.test.mjs test/core-neutral.test.mjs`. The unit tests parse the exported agent frontmatter against opencode's agent shape, run the real guards on fake opencode events, and plan and apply installs in temp folders. `test/opencode-binary.test.mjs` runs the real binary (`B2A_OPENCODE_BIN`, PATH, or `~/.opencode/bin/opencode`; skipped when absent) with `debug agents --standalone`, an empty HOME and no provider: it checks the agents are listed, the plugin loads and no warning is logged. No test calls a model.
