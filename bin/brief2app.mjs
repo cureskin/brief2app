@@ -24,6 +24,9 @@ import * as ports from '../lib/ports.mjs';
 import * as prWatch from '../lib/pr-watch.mjs';
 import * as prDigest from '../lib/pr-digest.mjs';
 import * as prThreads from '../lib/pr-threads.mjs';
+import * as proofPublish from '../lib/proof-publish.mjs';
+import { proofConfig } from '../lib/proof.mjs';
+import { PROOF_TYPES, reportTemplate } from '../lib/proof-report.mjs';
 import * as agentHealth from '../lib/agent-health.mjs';
 import { isUiFile } from '../lib/ui-files.mjs';
 import * as compliance from '../lib/compliance.mjs';
@@ -1512,10 +1515,10 @@ commands.agents = async ([action, runId, ...rest]) => {
 
 // ---- PR watcher and digest (continuous delivery flow): read-only GraphQL polling, no LLM
 
-/** The watcher's config from the run's effective config: `cicd.prWatch` and `merge.requireApprovalOnHead`. */
+/** The watcher's config from the run's effective config: `cicd.prWatch`, `merge.requireApprovalOnHead` and `proof`. */
 function prWatchConfigOf(dir) {
   const config = effectiveOf(dir)?.config || {};
-  return { prWatch: config.cicd?.prWatch, requireApprovalOnHead: config.merge?.requireApprovalOnHead === true };
+  return { prWatch: config.cicd?.prWatch, requireApprovalOnHead: config.merge?.requireApprovalOnHead === true, proof: config.proof };
 }
 
 commands['watch-prs'] = async ([runId, ...rest]) => {
@@ -1569,6 +1572,53 @@ commands['resolve-thread'] = async ([runId, key, target, ...rest]) => {
   if (!values.reason?.trim()) throw new UsageError(usage);
   const { dir } = runCtx(runId);
   out(await prThreads.resolveThread({ runDir: dir, key, target, reason: values.reason, selfLogin: runSelfLogin(dir) }));
+};
+
+// ---- proof of a change (ADR-033, docs/PROOF.md): a verification-report pull request artifact for the PR head
+
+const parseTypes = (v, usage) => {
+  const types = String(v ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+  if (!types.length || types.some((t) => !PROOF_TYPES.includes(t))) throw new UsageError(`--type takes ${PROOF_TYPES.join(', ')} (comma separated); ${usage}`);
+  return types;
+};
+
+commands.proof = async ([action, ...args]) => {
+  const usage = 'proof template --type ui,api,ci | proof install | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,ci [--attach <file>]... [<file>...] [--repo <worktree> [--base <ref>]] [--no-install] | proof check <runId> [<owner/repo#n>] [--head <sha>]';
+  if (action === 'template') {
+    const { values } = parseArgs({ args, options: { type: { type: 'string' } } });
+    process.stdout.write(`${reportTemplate(parseTypes(values.type, usage))}\n`);
+    return;
+  }
+  if (action === 'install') {
+    out(await proofPublish.installExtension());
+    return;
+  }
+  if (!['publish', 'check'].includes(action)) throw new UsageError(usage);
+  const [runId, ...rest] = args;
+  const { dir } = runCtx(runId);
+  const cfg = proofConfig(effectiveOf(dir)?.config?.proof);
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
+    report: { type: 'string' }, type: { type: 'string' }, attach: { type: 'string', multiple: true }, repo: { type: 'string' }, base: { type: 'string' },
+    head: { type: 'string' }, 'no-install': { type: 'boolean', default: false },
+  } });
+  const [key, ...more] = positionals;
+  if (key && !prThreads.parsePrKey(key)) throw new UsageError(usage);
+  if (action === 'check') {
+    if (more.length) throw new UsageError(usage);
+    if (values.head && !key) throw new UsageError(`--head needs a PR; ${usage}`);
+    const results = key ? [await proofPublish.checkProof({ key, cfg, head: values.head ?? null })] : await proofPublish.checkRun({ runDir: dir, cfg });
+    out(key ? results[0] : { required: cfg.required, legacy: cfg.legacy, prs: results });
+    if (results.some((r) => r.state === 'route')) process.exitCode = proofPublish.EXIT_PROOF_ROUTE;
+    else if (results.some((r) => r.state === 'wait')) process.exitCode = proofPublish.EXIT_PROOF_WAIT;
+    return;
+  }
+  if (!key || !values.report) throw new UsageError(usage);
+  const result = await proofPublish.publishProof({
+    runDir: dir, key, reportFile: values.report, attach: [...(values.attach || []), ...more], types: parseTypes(values.type, usage),
+    repoDir: values.repo ? path.resolve(values.repo) : null, base: values.base ?? null, cfg, install: !values['no-install'],
+  });
+  out(result);
+  if (result.blocked) process.exitCode = proofPublish.EXIT_PROOF_WAIT;
 };
 
 // ---- budget
@@ -2153,6 +2203,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   port <runId> <taskId> [--name api --name e2e] [--avoid 4200,4201] [--release]   (reserve dev/e2e server ports for a task, one per --name)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 when the digest gains a MERGE/ROUTE/RERUN/CLOSED/MERGED line or already has one at start (reason actionable-at-start), a new stall or idle, 8 on timeout)
   pr-digest <runId> [--json]           (one read-only poll of the open PRs (merged/closed tracker entries listed without a gh call): a verdict line per tracked PR, its items, NEXT_MERGE; writes artifacts/pr-digest.json)
+  proof template --type ui,api,ci | proof install | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,ci [--attach <file>]... [--repo <worktree>]   (a verification-report pull request artifact for the PR head: validated for the change type, scrubbed, published with gh pr-artifact, recorded in proof-records.json)   proof check <runId> [<owner/repo#n>] [--head <sha>]   (read-only: is there a report for the head? exit 4 missing or stale, 5 unavailable or unreadable)
   pr-threads <runId> <owner/repo#n>    (read-only GraphQL: every review thread of the PR, all pages; a thread is done only when resolved; prints {pr, checkedAt, complete, open, resolved, replyOrResolve, wait, unresolved: [{id, threadId, path, line, author, title, outdated, lastId, lastAuthor, lastText, action: reply_or_resolve|wait}], unanswered: <the reply_or_resolve ones>}, writes artifacts/pr-threads/<owner>__<repo>__<n>.json; exits 2 while any thread is unresolved or not every page was read)
   resolve-thread <runId> <owner/repo#n> <threadId|rootCommentId> --reason "<accepted: ...>"    (resolves one review thread of a tracked PR after the reviewer accepted the change: refused when the thread is resolved or its last comment is ours; logged to logs/orchestrator.jsonl)
   sarif fetch <runId> --pr <owner/repo#n> [--workflow security-scan.yml]   (read-only gh: the b2a-sarif-* artifacts of the PR head's scan run)

@@ -36,6 +36,19 @@
         "skipLabels": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "A PR with one of these labels is WAIT 'external fixer'." },
         "intervalSec": { "type": "integer", "minimum": 10, "description": "Seconds between polls." },
         "minRateRemaining": { "type": "integer", "minimum": 0, "description": "Below this many GraphQL rate-limit points left, wait for the reset." } } } } },
+    "proof": { "type": "object", "additionalProperties": false, "description": "Proof of each change (ADR-033, docs/PROOF.md): every task PR publishes a verification-report pull request artifact for its head commit. Every key is optional; a run whose effective config has no proof key (started before proof existed) is not held back.", "properties": {
+      "required": { "type": "boolean", "default": true, "description": "true (default): a PR without a verification-report for its current head is ROUTE to its developer and never MERGE. false: no proof is asked for or checked." },
+      "artifactName": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9 ._-]*[A-Za-z0-9])?$", "not": { "pattern": "^[0-9]+$" }, "maxLength": 80, "default": "verification-report", "description": "Name of the artifact (the extension reads an all-digit name as an artifact number)." },
+      "whenUnavailable": { "enum": ["comment", "block", "skip"], "default": "comment", "description": "When pull request artifacts cannot be used (the extension cannot be installed, or the feature preview is not enabled for the account): comment (default) posts the report as a PR comment marked for the head, block holds the PR at WAIT for the human to enable the preview, skip asks for no proof." },
+      "types": { "type": "object", "additionalProperties": false, "description": "Rules per change type: ui (screenshots), api (flow proof and tests), ci (workflow or docs only: output and a reason).", "properties": {
+        "ui": { "type": "object", "additionalProperties": false, "properties": {
+          "minAttachments": { "type": "integer", "minimum": 0, "default": 1, "description": "Images the Screenshots section must hold." },
+          "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 }, "description": "Level-2 headings the report must also hold, non-empty." } } },
+        "api": { "type": "object", "additionalProperties": false, "properties": {
+          "minRequests": { "type": "integer", "minimum": 0, "default": 1, "description": "Request lines (METHOD /path ... status) the Flow proof section must hold." },
+          "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } } } },
+        "ci": { "type": "object", "additionalProperties": false, "properties": {
+          "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } } } } } } } },
     "quality": { "type": "object", "properties": {
       "coverageMin": { "type": "number", "minimum": 0, "maximum": 100 } } },
     "merge": { "type": "object", "additionalProperties": false, "properties": {

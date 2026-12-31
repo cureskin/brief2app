@@ -377,3 +377,24 @@ test('merge.requireApprovalOnHead defaults to false; an org can require approval
   write(path.join(dir, 'extra.yaml'), 'schemaVersion: 1\nmerge: { method: squash }\n');
   await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'extra.yaml') }), /additional properties "method"/);
 });
+
+test('proof defaults on with a comment fallback; an org tunes it and a bad value is refused', async (t) => {
+  const dir = tmpProject(t);
+  const eff = await resolveConfig({ projectRoot: dir });
+  assert.deepEqual([eff.config.proof.required, eff.config.proof.artifactName, eff.config.proof.whenUnavailable], [true, 'verification-report', 'comment']);
+  assert.equal(eff.provenance['proof.required'], 'defaults');
+  write(path.join(dir, 'on.yaml'), 'schemaVersion: 1\nproof: { required: false, whenUnavailable: block, types: { ui: { minAttachments: 2 }, ci: { extraSections: [Rollback] } } }\n');
+  const tuned = (await resolveConfig({ projectRoot: dir, flag: path.join(dir, 'on.yaml') })).config.proof;
+  assert.deepEqual([tuned.required, tuned.whenUnavailable, tuned.types.ui.minAttachments, tuned.types.api.minRequests, tuned.types.ci.extraSections], [false, 'block', 2, 1, ['Rollback']]);
+  for (const [bad, re] of [
+    ['proof: { required: "yes" }', /required/],
+    ['proof: { whenUnavailable: ignore }', /allowed: comment, block, skip/],
+    ['proof: { artifactName: "123" }', /artifactName/],
+    ['proof: { types: { docs: {} } }', /additional properties "docs"/],
+    ['proof: { types: { ui: { minAttachments: -1 } } }', /minAttachments/],
+    ['proof: { extra: 1 }', /additional properties "extra"/],
+  ]) {
+    write(path.join(dir, 'bad.yaml'), `schemaVersion: 1\n${bad}\n`);
+    await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'bad.yaml') }), re, bad);
+  }
+});

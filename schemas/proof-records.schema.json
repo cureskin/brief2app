@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "proof-records.schema.json",
+  "title": "brief2app proof records (R/artifacts/proof-records.json, written by proof publish)",
+  "type": "object",
+  "required": ["prs"],
+  "additionalProperties": false,
+  "properties": {
+    "prs": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$" }, "additionalProperties": {
+      "type": "object",
+      "required": ["name", "headSha", "mode", "types", "publishedAt"],
+      "additionalProperties": false,
+      "description": "The last proof published for the PR: the audit trail. The digest does not read it: it asks GitHub for the artifact of the current head.",
+      "properties": {
+        "name": { "type": "string", "description": "Artifact name (proof.artifactName)." },
+        "headSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$", "description": "The PR head the report was published for." },
+        "mode": { "enum": ["artifact", "comment"], "description": "artifact: a pull request artifact; comment: the fallback PR comment (artifacts unavailable)." },
+        "types": { "type": "array", "items": { "enum": ["api", "ci", "ui"] }, "minItems": 1 },
+        "passed": { "type": ["integer", "null"], "minimum": 0 },
+        "failed": { "type": ["integer", "null"], "minimum": 0 },
+        "attachments": { "type": "integer", "minimum": 0 },
+        "artifactNumber": { "type": ["integer", "null"], "minimum": 1 },
+        "scrubbed": { "type": ["object", "null"], "additionalProperties": { "type": "integer", "minimum": 1 }, "description": "Scrub rule -> number of values masked before publishing." },
+        "degraded": { "type": "string", "description": "Why artifacts were unavailable (mode comment)." },
+        "publishedAt": { "type": "string", "format": "date-time" }
+      }
+    } }
+  }
+}
