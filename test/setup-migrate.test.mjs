@@ -477,3 +477,25 @@ test('a recheck migration is skipped while it is not needed without being record
   fs.rmSync(flag);
   assert.equal((await setup.migrate({ root, migrations, now: NOW + 2 })).status, 'up-to-date');
 });
+
+test('an explicit run with nothing left to migrate clears a failure that a recheck migration no longer needs; an automatic run and a dry run leave it', async (t) => {
+  const root = tmpProject(t);
+  const flag = path.join(root, 'flag');
+  fs.writeFileSync(flag, '');
+  const migrations = [{
+    id: 1, name: 'rechecked', recheck: true,
+    check: () => ({ needed: fs.existsSync(flag), reasons: ['the flag is there'] }),
+    plan: () => ({ steps: [] }),
+    apply() { throw new Error('rejected'); },
+  }];
+  assert.equal((await setup.migrate({ root, migrations, now: NOW })).status, 'failed');
+  assert.equal(setup.readSetup(root).failure.migration, 1);
+  assert.match(await setup.blocker({ root, migrations }), /failed: rejected/);
+  fs.rmSync(flag);
+  assert.equal((await setup.migrate({ root, migrations, now: NOW + 1, auto: true })).status, 'failed', 'a session start does not clear it');
+  await setup.migrate({ root, migrations, now: NOW + 1, dryRun: true });
+  assert.ok(setup.readSetup(root).failure, 'a dry run does not either');
+  assert.equal((await setup.migrate({ root, migrations, now: NOW + 2 })).status, 'up-to-date');
+  assert.equal(setup.readSetup(root).failure, undefined);
+  assert.equal(await setup.blocker({ root, migrations }), null);
+});

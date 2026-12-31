@@ -9,7 +9,7 @@ import path from 'node:path';
 import { ROOT, tmpProject, write, cli } from './helpers.mjs';
 import { parseFrontmatter } from '../lib/frontmatter.mjs';
 import { sha256 } from '../lib/fsutil.mjs';
-import { depsStamp, ensureDeps, resolvableFrom } from '../lib/deps-install.mjs';
+import { REQUIRED_IMPORTS, depsStamp, ensureDeps, resolvableFrom } from '../lib/deps-install.mjs';
 import * as inst from '../lib/runtime/opencode-install.mjs';
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort();
@@ -88,7 +88,7 @@ test('applyPlan: a changed source updates its file, a hand-edited file is kept, 
   assert.equal(fs.existsSync(path.join(base, 'agents', 'a.md')), false);
 });
 
-test('planInstall: profiles already in the folder or already in opencode format are not copied, and not removed later', (t) => {
+test('planInstall: profiles already in the folder are not copied and not removed later; one in opencode format elsewhere (an org extension) is copied as it is', (t) => {
   const dir = tmpProject(t);
   const base = path.join(dir, '.opencode');
   const own = write(path.join(base, 'agents', 'mine.md'), '---\nname: mine\ndescription: m\nmode: subagent\n---\nx\n');
@@ -96,7 +96,8 @@ test('planInstall: profiles already in the folder or already in opencode format 
   const profiles = { mine: { file: own }, native: { file: native }, other: { file: write(path.join(dir, 'src', 'other.md'), PROFILE('other')) } };
   const { plan, present } = inst.planInstall({ pluginRoot: ROOT, base, dataDir: '/d', profiles });
   assert.deepEqual(present, [own]);
-  assert.deepEqual(plan.filter((p) => p.file.includes(`${path.sep}agents${path.sep}`)).map((p) => path.basename(p.file)), ['other.md']);
+  assert.deepEqual(plan.filter((p) => p.file.includes(`${path.sep}agents${path.sep}`)).map((p) => path.basename(p.file)), ['native.md', 'other.md']);
+  assert.equal(plan.find((p) => p.file.endsWith('native.md')).text, '---\nname: native\ndescription: n\nmode: subagent\n---\nx\n', 'its text is unchanged');
   inst.applyPlan(plan, { base, present });
   const next = inst.applyPlan(inst.planInstall({ pluginRoot: ROOT, base, dataDir: '/d', profiles }).plan, { base, present });
   assert.deepEqual(next.removed, []);
@@ -182,12 +183,21 @@ test('resolvableFrom and ensureDeps: dependencies a package manager installed be
   const root = path.join(dir, 'node_modules', 'brief2app');
   write(path.join(root, 'package.json'), '{"name":"brief2app"}');
   write(path.join(root, 'package-lock.json'), '{"lock":1}');
+  const fake = (name, files = { 'index.js': 'module.exports = {};' }) => {
+    write(path.join(dir, 'node_modules', name, 'package.json'), JSON.stringify({ name, main: 'index.js' }));
+    for (const [f, text] of Object.entries(files)) write(path.join(dir, 'node_modules', name, f), text);
+  };
   assert.equal(resolvableFrom(root, 'ajv'), false);
-  write(path.join(dir, 'node_modules', 'ajv', 'package.json'), '{"name":"ajv","main":"index.js"}');
-  write(path.join(dir, 'node_modules', 'ajv', 'index.js'), 'module.exports = {};');
+  fake('ajv', { 'index.js': 'module.exports = {};', 'dist/2020.js': 'module.exports = {};' });
   assert.equal(resolvableFrom(root, 'ajv'), true, 'hoisted next to the plugin folder');
-  const run = () => assert.fail('no install: the dependency is already resolvable');
-  assert.equal(ensureDeps({ root, data: path.join(dir, 'data'), run }), 'present');
+  const installed = [];
+  const run = () => { installed.push(1); write(path.join(dir, 'data', 'node_modules', 'ajv', 'index.js'), ''); };
+  assert.equal(ensureDeps({ root, data: path.join(dir, 'data'), run }), 'installed', 'an ajv alone (a parent folder\'s, unrelated) is not what the plugin imports: yaml and ajv-formats are missing');
+  fake('yaml');
+  fake('ajv-formats');
+  assert.deepEqual([...REQUIRED_IMPORTS], ['yaml', 'ajv/dist/2020', 'ajv-formats']);
+  assert.equal(ensureDeps({ root, data: path.join(dir, 'data2'), run: () => assert.fail('no install: every import resolves') }), 'present');
+  assert.equal(installed.length, 1);
 });
 
 test('ensureDeps: a release changes nothing the install needs, and a plugin folder without a lock file gets npm install of its dependency list', (t) => {

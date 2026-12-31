@@ -17,6 +17,7 @@ import * as pkg from '../lib/runtime/opencode-package.mjs';
 import * as op from '../lib/runtime/opencode-plugin.mjs';
 import { exportProfile } from '../lib/runtime/opencode-profile.mjs';
 import * as prov from '../lib/agent-provenance.mjs';
+import { sha256 } from '../lib/fsutil.mjs';
 
 const guardsPromise = op.loadGuards();
 const NOW = Date.parse('2026-12-31T10:00:00Z');
@@ -140,7 +141,7 @@ test('planPackage: every catalog agent as the install exports it, one skill and 
   }
 });
 
-test('planPackage leaves a generated profile, a project file in .opencode/agents and a profile already in opencode format to their files', (t) => {
+test('planPackage leaves a generated profile and a project file in .opencode/agents to their files, and registers a profile in opencode format that is elsewhere, as it is', (t) => {
   const dir = tmpProject(t);
   const project = path.join(dir, 'app');
   const mine = write(path.join(project, '.opencode', 'agents', 'my-dev.md'), '---\nname: my-dev\ndescription: Mine.\ntools: Read\nx-brief2app:\n  role: my-dev\n---\nbody\n');
@@ -152,7 +153,8 @@ test('planPackage leaves a generated profile, a project file in .opencode/agents
     'shop-developer': { file: path.join(project, '.claude', 'agents', 'shop-developer.md') },
   };
   const plan = pkg.planPackage({ pluginRoot: ROOT, dataDir: path.join(dir, 'data'), directory: project, profiles });
-  assert.deepEqual(plan.agents.map((a) => a.id), ['shop-developer'], 'a Claude Code project profile is exported; the three others are files opencode reads itself or already has');
+  assert.deepEqual(plan.agents.map((a) => a.id), ['native', 'shop-developer'], 'a Claude Code project profile is exported and a native one outside .opencode/agents (an org extension) is registered; the two others are files opencode reads itself or already has');
+  assert.deepEqual(plan.agents.find((a) => a.id === 'native').system, 'body');
 });
 
 test('writeSkillCache writes only what changed and drops the folder of a skill that is gone', (t) => {
@@ -265,22 +267,91 @@ test('setup: a failure while registering is reported and the guards still run; a
   await assert.rejects(definition({ core: async () => { throw new Error('boom'); } }).setup(fakeCtx(project).ctx), /boom/);
 });
 
-test('loadOrgConfig: the cache first, one bounded network attempt only when it has none and an org config is configured', async () => {
+test('a command inserts its arguments as typed: dollar sequences in them are not replacement patterns', async (t) => {
+  keepEnv(t);
+  const project = path.join(tmpProject(t), 'app');
+  fs.mkdirSync(project, { recursive: true });
+  const fake = fakeCtx(project);
+  await definition().setup(fake.ctx);
+  const typed = 'pay $$5 and a $& b and $1 and $ARGUMENTS';
+  await fake.commands.get('brief2app-status').execute({ sessionID: 'ses_9', prompt: { text: typed, attachments: [] }, delivery: 'queue' });
+  assert.ok(fake.prompts[0].text.endsWith(`Arguments: ${typed}`), fake.prompts[0].text);
+});
+
+test('setup starts the guards before the catalog is loaded: a slow catalog never leaves a session unguarded', async (t) => {
+  keepEnv(t);
+  const project = path.join(tmpProject(t), 'app');
+  fs.mkdirSync(project, { recursive: true });
+  const fake = fakeCtx(project);
+  const seen = [];
+  const profiles = { ...(await import('../lib/profiles.mjs')), discover: (o) => { seen.push(fake.hooks.length); return discover(o); } };
+  await definition({ core: async () => realCore({ profiles }) }).setup(fake.ctx);
+  assert.deepEqual(seen, [1], 'the guard hook was installed when the catalog was read');
+  assert.ok(fake.agents.size > 0);
+});
+
+test('deadlineFetch: one deadline for every request of the profile refresh, which then fails so the cached snapshot is used', async () => {
+  const slow = (url, init) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve({ ok: true, url }), 30);
+    init.signal.addEventListener('abort', () => { clearTimeout(timer); reject(init.signal.reason); });
+  });
+  const f = pkg.deadlineFetch(slow, 70);
+  assert.equal((await f('a', {})).url, 'a');
+  assert.equal((await f('b', {})).url, 'b');
+  await assert.rejects(f('c', {}), /the profile refresh took longer than 70 ms/);
+  f.done();
+  const quick = pkg.deadlineFetch(slow, 1000);
+  const own = new AbortController();
+  const pending = quick('d', { signal: own.signal });
+  own.abort(new Error('caller gave up'));
+  await assert.rejects(pending, /caller gave up/);
+  quick.done();
+});
+
+test('loadCatalog gives the profile refresh one overall deadline and, when it passes, the plugin and project profiles still load', async (t) => {
+  const project = path.join(tmpProject(t), 'app');
+  fs.mkdirSync(project, { recursive: true });
+  const warned = [];
+  const profiles = await pkg.loadCatalog({
+    directory: project, config: { extensions: { agentProfiles: 'github:acme/profiles/agents' } }, env: process.env, discover, warn: (l) => warned.push(l), deadlineMs: 40,
+    fetchImpl: (url, init) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve({ ok: true, json: async () => [], text: async () => '', status: 200 }), 25);
+      init.signal.addEventListener('abort', () => { clearTimeout(timer); reject(init.signal.reason); });
+    }),
+    fetchProfileDir: async (ref, o) => { for (let i = 0; i < 4; i += 1) await o.fetchImpl(`https://x/${i}`, {}); return '/never'; },
+  });
+  assert.ok(profiles.developer);
+  assert.deepEqual(warned, ['the org profile extension github:acme/profiles/agents is not available: the profile refresh took longer than 40 ms']);
+});
+
+test('loadOrgConfig: the cache first, one bounded network attempt when an org config is configured but was not loaded, whatever the offline loader returned', async (t) => {
   const calls = [];
   const deps = (over = {}) => ({
     directory: '/p', env: {}, options: { orgConfig: 'github:a/b/c.yaml' },
-    loadConfig: async (o) => { calls.push(['load', o.userConfigPath, o.userSelfImprove]); return null; },
-    resolveConfig: async () => { calls.push(['resolve']); return { config: { agents: { tiers: { build: 'x/y' } } } }; },
-    findOrgSource: (o) => (o.userConfigPath ? { layer: 'userConfig' } : null), ...over,
+    loadConfigDetailed: async (o) => { calls.push(['load', o.userConfigPath, o.userSelfImprove]); return { config: null, orgUnavailable: true }; },
+    resolveConfig: async () => { calls.push(['resolve']); return { config: { agents: { tiers: { build: 'x/y' } } } }; }, ...over,
   });
   assert.deepEqual((await pkg.loadOrgConfig(deps())).agents.tiers, { build: 'x/y' });
   assert.deepEqual(calls, [['load', 'github:a/b/c.yaml', undefined], ['resolve']]);
   calls.length = 0;
-  assert.equal(await pkg.loadOrgConfig(deps({ options: {} })), null, 'no org config configured: no network');
-  assert.deepEqual(calls, [['load', undefined, undefined]]);
-  assert.deepEqual(await pkg.loadOrgConfig(deps({ loadConfig: async () => ({ cached: true }) })), { cached: true });
-  assert.equal(await pkg.loadOrgConfig(deps({ resolveConfig: async () => { throw new Error('offline'); } })), null);
-  assert.equal(await pkg.loadOrgConfig(deps({ resolveConfig: () => new Promise(() => {}), timeoutMs: 20 })), null, 'a hung fetch does not hold the plugin up');
+  assert.deepEqual(await pkg.loadOrgConfig(deps({ loadConfigDetailed: async () => ({ config: { cached: true }, orgUnavailable: false }) })), { cached: true });
+  assert.deepEqual(calls, []);
+  const warned = [];
+  assert.deepEqual(await pkg.loadOrgConfig(deps({ loadConfigDetailed: async () => ({ config: { defaults: true }, orgUnavailable: true }), resolveConfig: async () => { throw new Error('offline'); }, warn: (l) => warned.push(l) })), { defaults: true }, 'the defaults the offline loader fell back to stay');
+  assert.deepEqual(warned, ['the org config could not be loaded, so the plugin runs without it: offline']);
+  assert.equal(await pkg.loadOrgConfig(deps({ resolveConfig: () => new Promise(() => { setTimeout(() => {}, 1000).unref(); }), timeoutMs: 20 })), null, 'a hung fetch does not hold the plugin up');
+  const project = path.join(tmpProject(t), 'app');
+  fs.mkdirSync(project, { recursive: true });
+  const real = await import('../lib/agent-sync.mjs');
+  const attempts = [];
+  const config = await pkg.loadOrgConfig({
+    directory: project, env: process.env, options: { orgConfig: 'https://org.example.test/org-config.yaml' }, loadConfigDetailed: real.loadConfigDetailed,
+    resolveConfig: async (o) => { attempts.push(o.userConfigPath); return { config: { agents: { models: { architect: 'openai/gpt-5' } } } }; },
+  });
+  assert.deepEqual(attempts, ['https://org.example.test/org-config.yaml'], 'the real offline loader answers the built-in defaults for an uncached https org config: that is not loaded, so the network is tried');
+  assert.equal(config.agents.models.architect, 'openai/gpt-5');
+  const none = await real.loadConfigDetailed({ root: project, env: { ...process.env } });
+  assert.deepEqual([none.orgUnavailable, !!none.config], [false, true], 'no org config configured: the defaults are the answer');
 });
 
 test('loadCatalog: an org extension that cannot be fetched is a warning, the catalog still has the plugin\'s and the project\'s profiles', async (t) => {
@@ -354,6 +425,61 @@ test('migration 003: with the package plugin active it removes the unedited file
   assert.equal(again.status, 'up-to-date', 'the edited file alone is not a reason to migrate again');
   setup.rollback({ root: project, ts: backup.ts });
   assert.ok(fs.existsSync(path.join(base, 'plugins', 'brief2app.js')) && fs.existsSync(path.join(base, 'skills', 'brief2app-build', 'SKILL.md')), 'rollback restores the install');
+});
+
+test('migration 003 keeps a whole skill folder when one of its files was edited: the edited SKILL.md still reads its reference files', async (t) => {
+  const { project, base } = copiedInstall(t);
+  const skill = path.join(base, 'skills', 'brief2app-build');
+  const companions = fs.readdirSync(skill, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name !== 'SKILL.md').map((e) => path.relative(base, path.join(e.parentPath, e.name)).split(path.sep).join('/'));
+  assert.ok(companions.length > 0, 'the build skill has reference files');
+  fs.appendFileSync(path.join(skill, 'SKILL.md'), 'my own line\n');
+  const r = await setup.migrate({ root: project, env: { ...process.env, B2A_OPENCODE_PACKAGE: '1' }, now: NOW });
+  assert.equal(r.status, 'migrated');
+  for (const c of companions) {
+    assert.ok(fs.existsSync(path.join(base, ...c.split('/'))), `${c} stays with the edited SKILL.md`);
+    assert.ok(r.warnings.some((w) => w.includes(`.opencode/${c} stays with the edited file of its skill folder`)), c);
+  }
+  assert.ok(!fs.existsSync(path.join(base, 'skills', 'brief2app-status')), 'the other skills went');
+  assert.deepEqual(Object.keys(JSON.parse(read(path.join(base, inst.MANIFEST))).files).sort(), ['skills/brief2app-build/SKILL.md', ...companions].sort());
+  assert.equal((await setup.migrate({ root: project, env: { ...process.env, B2A_OPENCODE_PACKAGE: '1' }, now: NOW + 1 })).status, 'up-to-date');
+  const u = inst.uninstall(base, { dryRun: true });
+  assert.deepEqual([u.removed, u.kept, u.held.sort()], [[], ['skills/brief2app-build/SKILL.md'], [...companions].sort()]);
+});
+
+test('migration 003 drops a manifest entry only when its file is really gone: a file changed between the plan and the removal keeps its record', async (t) => {
+  const { project, base } = copiedInstall(t);
+  const { default: m003 } = await import('../migrations/003-opencode-package-plugin.mjs');
+  const racing = { ...m003, apply: (ctx, plan) => { fs.appendFileSync(path.join(base, 'plugins', 'brief2app.js'), '// edited meanwhile\n'); return m003.apply(ctx, plan); } };
+  const r = await setup.migrate({ root: project, env: { ...process.env, B2A_OPENCODE_PACKAGE: '1' }, migrations: [racing], now: NOW });
+  assert.equal(r.status, 'migrated');
+  assert.ok(fs.existsSync(path.join(base, 'plugins', 'brief2app.js')), 'the guard kept the changed pointer');
+  assert.deepEqual(Object.keys(JSON.parse(read(path.join(base, inst.MANIFEST))).files), ['plugins/brief2app.js'], 'so the manifest still owns it, and uninstall can find the install');
+  assert.equal(inst.uninstall(base, { dryRun: true }).found, true);
+});
+
+test('a manifest entry outside the install folders is never read, removed or pruned: ../foreign.txt with a matching hash survives uninstall and migration', async (t) => {
+  assert.deepEqual(['agents/a.md', 'skills/x/SKILL.md', 'skills/x/reference/y.md', 'plugins/brief2app.js'].map(inst.ownedKey), [true, true, true, true]);
+  assert.deepEqual(['../foreign.txt', 'agents/../../foreign.txt', '/etc/passwd', 'foreign.txt', 'other/a.md', 'agents//a.md', 'agents/./a.md', 'agents\\..\\x', ''].map(inst.ownedKey), [false, false, false, false, false, false, false, false, false]);
+  const { project, base } = copiedInstall(t);
+  const foreign = path.join(project, 'foreign.txt');
+  fs.writeFileSync(foreign, 'not yours\n');
+  const manifestFile = path.join(base, inst.MANIFEST);
+  const manifest = JSON.parse(read(manifestFile));
+  manifest.files['../foreign.txt'] = sha256('not yours\n');
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+  const u = inst.uninstall(base, { dryRun: true });
+  assert.ok(!u.removed.includes('../foreign.txt') && !u.kept.includes('../foreign.txt'));
+  inst.uninstall(base);
+  assert.equal(read(foreign), 'not yours\n');
+  const again = copiedInstall(t);
+  fs.writeFileSync(path.join(again.project, 'foreign.txt'), 'not yours\n');
+  const mf = path.join(again.base, inst.MANIFEST);
+  const m2 = JSON.parse(read(mf));
+  m2.files['../foreign.txt'] = sha256('not yours\n');
+  fs.writeFileSync(mf, JSON.stringify(m2));
+  const r = await setup.migrate({ root: again.project, env: { ...process.env, B2A_OPENCODE_PACKAGE: '1' }, now: NOW });
+  assert.equal(r.status, 'migrated');
+  assert.equal(read(path.join(again.project, 'foreign.txt')), 'not yours\n');
 });
 
 test('migration 003 with nothing edited removes the manifest too; without the package plugin it never touches the install, and a later start with it still migrates', async (t) => {

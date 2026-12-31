@@ -1983,7 +1983,7 @@ commands.opencode = async ([action, ...rest]) => {
   if (action === 'uninstall') {
     const r = opencodeInstall.uninstall(base, { dryRun: values['dry-run'] });
     out({ base, global: values.global, dryRun: values['dry-run'], ...r,
-      next: !r.found ? 'no file-copy install here' : r.kept.length ? 'kept files differ from what the install wrote (edited by hand): delete them yourself if you no longer want them' : 'restart opencode; the package plugin provides the agents, skills and commands (opencode plugin add github:flashsprintsolutions/brief2app#main)' });
+      next: !r.found ? 'no file-copy install here' : r.kept.length ? 'kept files differ from what the install wrote (edited by hand), and held ones belong to a skill folder with an edited file: delete them yourself if you no longer want them' : 'restart opencode; the package plugin provides the agents, skills and commands (opencode plugin add github:flashsprintsolutions/brief2app#main)' });
     return;
   }
   const rt = RUNTIMES.opencode(process.env);
