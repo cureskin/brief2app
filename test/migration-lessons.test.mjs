@@ -120,6 +120,24 @@ test('write-developer --kind migration writes <repo>-migration-developer with it
   assert.match(read(path.join(root, '.opencode', 'agents', 'shop-api-migration-developer.md')), /^mode: subagent$/m);
 });
 
+test('a migration lane keeps the repo goals of render, and a migration profile without provenance is never an older plugin\'s file (no update-required)', (t) => {
+  const goal = 'Keep every moved handler covered by tests in acme/shop only';
+  const text = lane.render({ role: 'api-migration-developer', description: 'd', preamble: '## Your repo (api)\n\n- Repo: acme/shop', lane: 'migration', goals: [goal] });
+  assert.ok(text.includes(`    - ${goal}`) && text.includes('zero leftovers of the old pattern'));
+  assert.deepEqual(lane.repoGoalsOf(text, '- Repo: acme/shop').kept, [goal]);
+  const { root, runId } = run(t);
+  const pre = write(path.join(root, 'preamble.md'), '## Your repo (api lane)\n\n- Repo: acme/shop\n');
+  cli(root, ['agents', 'write-developer', runId, '--repo', 'api', '--kind', 'migration', '--description', 'd', '--preamble-file', pre], CLAUDE);
+  const files = ['.claude', '.opencode'].map((d) => path.join(root, d, 'agents', 'api-migration-developer.md'));
+  for (const f of files) fs.writeFileSync(f, prov.strip(read(f)));
+  const status = sync.status({ root, env: CLAUDE });
+  assert.equal(status.counts['update-required'] ?? 0, 0);
+  assert.deepEqual(status.entries.filter((e) => e.role === 'api-migration-developer'), [], 'a file without provenance is not listed, so it is never touched');
+  const stripped = files.map(read);
+  assert.equal(cli(root, ['agents', 'refresh'], CLAUDE).code, 0);
+  assert.deepEqual(files.map(read), stripped);
+});
+
 test('write-developer: two repos that map to one agent name are refused in either creation order; a repo regenerates its own profile', (t) => {
   const { root, runId } = run(t);
   const pre = write(path.join(root, 'preamble.md'), '## Your repo\n\n- Repo: acme/shop\n');
