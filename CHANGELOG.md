@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.40.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.39.0...brief2app--v0.40.0) (2026-12-31)
+
+
+### Features
+
+* label every brief2app pull request brief2app ([#139](https://github.com/flashsprintsolutions/brief2app/issues/139)) ([89ab041](https://github.com/flashsprintsolutions/brief2app/commit/89ab041a3f835b6a032c245ba8e037102cc53e30))
+
+
+### Bug Fixes
+
+* opencode upgrade, required companions and remembered org config ([#138](https://github.com/flashsprintsolutions/brief2app/issues/138)) ([81d9f02](https://github.com/flashsprintsolutions/brief2app/commit/81d9f02aa046162e6c8251faa568ac19ca2be8c5))
+
 ## [0.39.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.38.0...brief2app--v0.39.0) (2026-12-31)
 
 
