@@ -20,6 +20,7 @@ const snap = (name, mutate) => {
 const cfg = prWatchConfig({ selfLogin: 'run-agent', reviewBots: [{ login: 'review-bot[bot]', summaryMarker: '<b>Code Review</b>' }] });
 const KEY = 'example-org/api#7';
 const digest = (s, ctx = {}, c = cfg) => digestPr(KEY, s, c, { sonarExpected: true, ...ctx });
+const labelled = (n) => { n.labels.nodes = [{ name: 'brief2app' }]; };
 const contexts = (n) => n.commits.nodes[0].commit.statusCheckRollup.contexts.nodes;
 
 test('the queries are read-only GraphQL queries: no mutation anywhere', () => {
@@ -317,7 +318,7 @@ test('buildDigest sorts by verdict and pick order and lists at most one MERGE pe
 });
 
 test('digestLines prints one line per PR and per item, then NEXT_MERGE; the digest matches its schema', () => {
-  const entries = [digest(snap('threads.json'), { order: { prs: { [KEY]: { agent: 'api-developer' } } } }), digestPr('example-org/api#8', snap('infra-flake.json'), cfg, { attempts: { 5001: 1 } })];
+  const entries = [digest(snap('threads.json', labelled), { order: { prs: { [KEY]: { agent: 'api-developer' } } } }), digestPr('example-org/api#8', snap('infra-flake.json'), cfg, { attempts: { 5001: 1 } })];
   const d = buildDigest(entries, { generatedAt: '2026-12-06T00:00:00.000Z' });
   const lines = digestLines(d);
   assert.deepEqual(lines, [
@@ -330,10 +331,11 @@ test('digestLines prints one line per PR and per item, then NEXT_MERGE; the dige
     'RERUN example-org/api#8 1111111 infra flake: ci / test failed in Setup Node, attempt 1',
     'check example-org/api#8 5001 - "infra flake: ci / test failed in Setup Node" rule=rerun run=9001 attempt=1',
     'check example-org/api#8 5001 - "root-cause fix: ci / test failed in setup step Setup Node" rule=infra-fix run=9001',
+    'LABEL example-org/api#8 missing brief2app',
     'NEXT_MERGE -',
   ]);
   assert.deepEqual(validate('pr-digest.schema.json', d), { valid: true, errors: [] });
-  const merge = buildDigest([digest(snap('open-green.json'))], { generatedAt: '2026-12-06T00:00:00.000Z' });
+  const merge = buildDigest([digest(snap('open-green.json', labelled))], { generatedAt: '2026-12-06T00:00:00.000Z' });
   assert.deepEqual(digestLines(merge), ['MERGE example-org/api#7 1111111 approved; checks: 2/2 green; sonar: quality gate passed, 0 new issues; deps merged: none', 'NEXT_MERGE example-org/api#7']);
   assert.deepEqual(validate('pr-digest.schema.json', merge).valid, true);
 });
@@ -377,4 +379,24 @@ test('fetchSnapshot stops after MAX_PAGES, marks the snapshot incomplete, and re
   const more = await fetchSnapshot({ repo: 'example-org/api', number: 7 }, checksPage);
   assert.deepEqual(more.snapshot.checks.map((c) => c.name), ['extra', 'SonarCloud Code Analysis', 'test']);
   assert.equal(more.rate.remaining, 4990, 'a page without rateLimit keeps the last one');
+});
+
+test('an open PR without the brief2app label is flagged, whatever its verdict; the label, a merged PR and an unknown label list are not', () => {
+  const without = digest(snap('open-green.json'));
+  assert.equal(without.missingLabel, true);
+  assert.match(without.verdict, /MERGE/, 'the flag never changes the verdict');
+  const other = digest(snap('open-green.json', (n) => { n.labels.nodes = [{ name: 'self-improvement' }]; }));
+  assert.equal(other.missingLabel, true);
+  assert.equal(digest(snap('open-green.json', labelled)).missingLabel, undefined);
+  assert.equal(digest(snap('test-failure.json')).missingLabel, true);
+  const skipped = digest(snap('open-green.json', (n) => { n.labels.nodes = [{ name: 'claude-pr-steward-watching' }]; }));
+  assert.deepEqual([skipped.verdict, skipped.missingLabel], ['WAIT', true]);
+  assert.equal(digest({ ...snap('open-green.json'), state: 'MERGED' }).missingLabel, undefined);
+  assert.equal(digest({ ...snap('open-green.json'), state: 'CLOSED' }).missingLabel, undefined);
+  const { labels, ...unknown } = snap('open-green.json');
+  assert.equal(labels.length, 0);
+  assert.equal(digest(unknown).missingLabel, undefined);
+  const d = buildDigest([without], { generatedAt: '2026-12-31T00:00:00.000Z' });
+  assert.deepEqual(validate('pr-digest.schema.json', d), { valid: true, errors: [] });
+  assert.ok(digestLines(d).includes('LABEL example-org/api#7 missing brief2app'));
 });

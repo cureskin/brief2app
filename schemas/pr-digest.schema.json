@@ -19,6 +19,7 @@
         "complete": { "type": "boolean", "description": "Every reporter (checks, ignored checks such as review bots, Sonar) has reported on this head." },
         "waitingFor": { "type": "array", "items": { "enum": ["checks", "sonar", "ignored checks"] } },
         "agent": { "type": ["string", "null"], "description": "Owner agent (merge-order.json agent or the tracker's developer)." },
+        "missingLabel": { "const": true, "description": "An open PR without the brief2app label (ADR-039): the orchestrator adds it with gh pr edit --add-label brief2app. Absent when the label is there." },
         "threads": { "type": "object", "description": "Unresolved review threads, every one of which keeps the PR from MERGE: unresolved = replyOrResolve (last comment not the run's; these are the thread items) + wait (last comment is the run's; the reviewer answers next).", "required": ["unresolved", "replyOrResolve", "wait"], "additionalProperties": false, "properties": {
           "unresolved": { "type": "integer", "minimum": 0 },
           "replyOrResolve": { "type": "integer", "minimum": 0 },
