@@ -1742,7 +1742,7 @@ commands.setup = async ([action, ...rest]) => {
   const root = projectRoot();
   const config = await agentSync.loadConfig({ root });
   if (action === 'status' && !positionals.length) {
-    out({ ...await setup.status({ root, config }), plugin: pluginVersion(), package: { ...packageInfo(), active: hosts().some((h) => h.packageActive()) }, autoMigrate: setup.autoMigrate(config), running: setup.runningAgents(root), backups: setup.backups(root) });
+    out({ ...await setup.status({ root, config }), plugin: pluginVersion(), package: { ...packageInfo(), active: hosts().some((h) => h.packageActive()) }, opencodeInstalls: hosts().map((h) => h.installStatus?.(root)).filter(Boolean), autoMigrate: setup.autoMigrate(config), running: setup.runningAgents(root), backups: setup.backups(root) });
   } else if (action === 'migrate' && !positionals.length) {
     const r = await setup.migrate({ root, config, dryRun: values['dry-run'] });
     out({ ...r, summary: setup.summary(r) });

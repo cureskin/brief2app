@@ -627,11 +627,58 @@ test('the package exports resolve to the server entry, whose default export is t
   for (const target of Object.values(pjson.exports)) assert.ok(fs.existsSync(path.join(ROOT, target)), target);
   for (const specifier of ['brief2app', 'brief2app/server']) {
     const mod = await import(specifier);
-    assert.equal(mod.default.id, 'brief2app', specifier);
+    assert.equal(mod.default.id, 'brief2app.package', specifier);
     assert.equal(typeof mod.default.setup, 'function', specifier);
   }
   assert.equal(pjson.bin.brief2app, 'bin/brief2app.mjs', 'the CLI entry is unchanged');
   assert.equal((await import('../opencode/plugin.mjs')).default.id, 'brief2app.install', 'the pointer plugin of the file-copy install keeps working under its own id');
+});
+
+test('the package plugin id differs from the id a 0.38 pointer plugin declares: opencode refuses two plugins with one id and loads local files first', () => {
+  assert.equal(inst.LEGACY_PLUGIN_ID, 'brief2app');
+  assert.notEqual(pkg.PACKAGE_PLUGIN_ID, inst.LEGACY_PLUGIN_ID);
+  assert.notEqual(pkg.PACKAGE_PLUGIN_ID, op.PLUGIN_ID);
+});
+
+/** A 0.38 install's frozen pointer target: a plugin folder whose opencode-plugin.mjs declares the old id `brief2app`. */
+function oldPointerTarget(t, id = 'brief2app') {
+  const old = tmpProject(t);
+  write(path.join(old, 'opencode', 'plugin.mjs'), 'export default {};\n');
+  write(path.join(old, 'lib', 'runtime', 'opencode-plugin.mjs'), `export const PLUGIN_ID = '${id}';\nexport const MAX_REPROMPTS = 3;\n`);
+  return old;
+}
+
+test('pointerPluginId reads the id the pointer target declares, and is null when there is no pointer, no target or no id', (t) => {
+  const project = tmpProject(t);
+  const base = path.join(project, '.opencode');
+  assert.equal(inst.pointerPluginId(base), null, 'no pointer');
+  const old = oldPointerTarget(t);
+  write(inst.pointerFile(base), `// generated\nexport { default } from "file://${old}/opencode/plugin.mjs";\n`);
+  assert.equal(inst.pointerPluginId(base), 'brief2app');
+  write(path.join(old, 'lib', 'runtime', 'opencode-plugin.mjs'), "export const PLUGIN_ID = 'brief2app.install';\n");
+  assert.equal(inst.pointerPluginId(base), 'brief2app.install');
+  write(path.join(old, 'lib', 'runtime', 'opencode-plugin.mjs'), 'export const OTHER = 1;\n');
+  assert.equal(inst.pointerPluginId(base), null, 'no id in the target');
+  fs.rmSync(path.join(old, 'lib'), { recursive: true });
+  assert.equal(inst.pointerPluginId(base), null, 'target gone');
+  write(inst.pointerFile(base), 'export default {};\n');
+  assert.equal(inst.pointerPluginId(base), null, 'not a re-export of a file URL');
+});
+
+test('setup status reports a 0.38 pointer plugin as an id clash with the exact fix, and not a current install', (t) => {
+  const project = tmpProject(t);
+  assert.deepEqual(cli(project, ['setup', 'status'], { B2A_RUNTIME: 'opencode' }).json.opencodeInstalls, [], 'no install, nothing reported');
+  const old = oldPointerTarget(t);
+  write(inst.pointerFile(path.join(project, '.opencode')), `export { default } from "file://${old}/opencode/plugin.mjs";\n`);
+  const [clash] = cli(project, ['setup', 'status'], { B2A_RUNTIME: 'opencode' }).json.opencodeInstalls;
+  assert.equal(clash.clash, true);
+  assert.equal(clash.pluginId, 'brief2app');
+  assert.equal(clash.fix, `brief2app opencode uninstall --project ${project}`);
+  assert.match(clash.note, /Duplicate plugin ID/);
+  write(path.join(old, 'lib', 'runtime', 'opencode-plugin.mjs'), "export const PLUGIN_ID = 'brief2app.install';\n");
+  const [fine] = cli(project, ['setup', 'status'], { B2A_RUNTIME: 'opencode' }).json.opencodeInstalls;
+  assert.deepEqual([fine.clash, fine.pluginId, fine.fix], [false, 'brief2app.install', undefined]);
+  assert.deepEqual(cli(project, ['setup', 'status'], { B2A_RUNTIME: 'claude-code' }).json.opencodeInstalls.length, 1, 'both hosts are asked, whichever CLI runs the command');
 });
 
 test('the package version is the plugin version, real (not 0.0.0-private), and release-please bumps every file that carries it', () => {
