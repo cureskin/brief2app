@@ -2177,8 +2177,12 @@ commands.opencode = async ([action, ...rest]) => {
   const base = opencodeInstall.installBase({ project: root, global: values.global });
   if (action === 'uninstall') {
     const r = opencodeInstall.uninstall(base, { dryRun: values['dry-run'] });
-    out({ base, global: values.global, dryRun: values['dry-run'], ...r,
-      next: !r.found ? 'no file-copy install here' : r.kept.length ? 'kept files differ from what the install wrote (edited by hand), and held ones belong to a skill folder with an edited file: delete them yourself if you no longer want them' : 'restart opencode; the package plugin provides the agents, skills and commands (opencode plugin add github:flashsprintsolutions/brief2app#main)' });
+    const pointer = path.join(base, ...opencodeInstall.POINTER_KEY.split('/'));
+    const next = !r.found ? 'no file-copy install here'
+      : !r.manifest ? `the install manifest (${opencodeInstall.MANIFEST}) is missing, so only the pointer plugin could be judged${r.kept.length ? `: it is not exactly what brief2app generates, so it stays; delete ${pointer} yourself if it is the install's, then restart opencode` : ' (it is exactly the generated one, which nobody can have edited)'}. The agents, skills and commands the install copied cannot be told from your own files without the manifest and stay: delete the ones you no longer want by hand (the files named brief2app-* and the agents it listed)${r.kept.length ? '' : '; restart opencode'}`
+      : r.kept.length ? 'kept files differ from what the install wrote (edited by hand), and held ones belong to a skill folder with an edited file: delete them yourself if you no longer want them'
+      : 'restart opencode; the package plugin provides the agents, skills and commands (opencode plugin add github:flashsprintsolutions/brief2app#main)';
+    out({ base, global: values.global, dryRun: values['dry-run'], ...r, next });
     return;
   }
   const rt = RUNTIMES.opencode(process.env);
