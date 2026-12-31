@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
 import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL, LOOP_WORDS, BRACE } from './shell-parse.mjs';
 import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
+import { PR_LABEL, hasPrLabel, labelCreateCommand } from '../../lib/pr-label.mjs';
 
 const SHARED_STORE = 'another developer\'s in-flight work lives in the shared .git';
 const OTHER_PUBLISH = 'it would publish commits or refs outside git push, which is the only checked way to publish';
@@ -444,7 +445,7 @@ export function checkBranchCreate(seg, projectRepos) {
 }
 
 /** gh commands the guard allows that only read; every other allowed gh command writes to GitHub. */
-const GH_READS = new Set(['auth status', 'repo view', 'pr view', 'pr list', 'pr checks', 'pr-artifact list', 'pr-artifact view', 'run view', 'run list']);
+const GH_READS = new Set(['auth status', 'repo view', 'pr view', 'pr list', 'pr checks', 'pr-artifact list', 'pr-artifact view', 'label list', 'run view', 'run list']);
 /** A word the shell expands: a variable, a command substitution (SUBST marker), a backquote or a brace expansion (BRACE marker). */
 const SHELL_EXPANSION = new RegExp(`[$\`${BRACE}]`);
 
@@ -555,17 +556,20 @@ const LABEL_VALUE_FLAGS = {
 };
 
 /**
- * `gh label create|edit` on one of the run's repos (human decision 2026-12-28: a run task created the labels of the
- * human's label guide). The repo is `--repo`/`-R`, else the cwd's: every GitHub remote of the cwd (and of each earlier
- * `cd` target) must be a run repo, and GH_REPO/GH_HOST must not be set; when it cannot be determined, it is refused.
+ * `gh label create|edit` (human decision 2026-12-28: a run task created the labels of the human's label guide).
+ * The repo is `--repo`/`-R`, else the cwd's: every GitHub remote of the cwd (and of each earlier `cd` target) must be
+ * allowed, and GH_REPO/GH_HOST must not be set; when it cannot be determined, it is refused.
+ * Run repos (`projectRepos`): create and edit any label. The other repos where brief2app opens pull requests
+ * (`prRepos`: the improvement target and the user's fork, human decision 2026-12-31): only `gh label create brief2app`,
+ * so the label every brief2app PR carries (ADR-039) can be created there once.
  * Allowed: one literal label name, --color <hex>, --description, --repo, and for edit --name; never `create --force`
  * (it overwrites an existing label's colour and description; `gh label edit` is the way to change one), and never
  * `gh label delete` or `clone` (refused as any other gh command). Literal arguments only: the caller refuses shell
  * expansions in gh writes before this runs.
- * opts: {projectRepos: Set<lowercase owner/repo>, cwdRepos: () => string[]|null, ghEnv: string|null (why GH_REPO/GH_HOST
- * cannot be trusted)}. Returns null when allowed, else the reason.
+ * opts: {projectRepos: Set<lowercase owner/repo>, prRepos: Set<lowercase owner/repo> (defaults to projectRepos),
+ * cwdRepos: () => string[]|null, ghEnv: string|null (why GH_REPO/GH_HOST cannot be trusted)}. Returns null when allowed, else the reason.
  */
-export function checkLabelWrite(seg, action, { projectRepos, cwdRepos, ghEnv }) {
+export function checkLabelWrite(seg, action, { projectRepos, prRepos = projectRepos, cwdRepos, ghEnv }) {
   const at = seg.indexOf(action, seg.indexOf('label') + 1);
   if (seg.slice(1, at).some((a) => a.startsWith('-'))) return `gh label ${action}: put options after the subcommand`;
   const flags = LABEL_VALUE_FLAGS[action];
@@ -590,18 +594,57 @@ export function checkLabelWrite(seg, action, { projectRepos, cwdRepos, ghEnv }) 
   }
   if (positional.length !== 1 || !positional[0]) return `gh label ${action} takes exactly one label name`;
   if (values.color !== undefined && !/^#?[0-9a-fA-F]{6}$/.test(values.color)) return `gh label ${action}: --color must be a 6-digit hex colour, not ${values.color}`;
-  const runRepos = [...projectRepos].join(', ') || 'none resolved';
+  const where = [...new Set([...projectRepos, ...prRepos])].join(', ') || 'none resolved';
+  const scope = (repos) => {
+    const only = repos.filter((r) => !projectRepos.has(r));
+    if (only.length && (action !== 'create' || positional[0] !== PR_LABEL)) return `gh label ${action} ${positional[0]} on ${only[0]} is not allowed: outside the run's repos only \`gh label create ${PR_LABEL}\` is`;
+    return null;
+  };
   if (values.repo !== undefined) {
     const repo = parseRepo(values.repo)?.toLowerCase();
-    if (!repo || !projectRepos.has(repo)) return `gh label ${action} against ${values.repo} is not allowed (the run's repos only: ${runRepos})`;
-    return null;
+    if (!repo || !prRepos.has(repo)) return `gh label ${action} against ${values.repo} is not allowed (the repos where pull requests may be opened: ${where})`;
+    return scope([repo]);
   }
-  if (ghEnv) return `gh label ${action} without --repo is not allowed when ${ghEnv}; pass --repo <owner/name> of one of the run's repos`;
+  if (ghEnv) return `gh label ${action} without --repo is not allowed when ${ghEnv}; pass --repo <owner/name> of a repo where pull requests may be opened`;
   const repos = cwdRepos();
-  if (!repos?.length) return `gh label ${action}: the target repo cannot be determined from the working directory; pass --repo <owner/name> of one of the run's repos`;
-  const other = repos.find((r) => !projectRepos.has(r));
-  if (other) return `gh label ${action} in a repo whose remotes include ${other} is not allowed (the run's repos only: ${runRepos}); pass --repo <owner/name>`;
+  if (!repos?.length) return `gh label ${action}: the target repo cannot be determined from the working directory; pass --repo <owner/name> of a repo where pull requests may be opened`;
+  const other = repos.find((r) => !prRepos.has(r));
+  if (other) return `gh label ${action} in a repo whose remotes include ${other} is not allowed (the repos where pull requests may be opened: ${where}); pass --repo <owner/name>`;
+  return scope(repos);
+}
+
+const LABEL_LIST_FLAGS = new Set(['--repo', '-R', '--json', '--jq', '-q', '--limit', '-L', '--search', '-S']);
+
+/**
+ * `gh label list --repo <owner/repo>`: read-only, so an agent can check whether the brief2app label exists before
+ * creating it (human decision 2026-12-31). Explicit --repo on a repo where pull requests may be opened; output
+ * flags only (--json, --jq, --limit, --search); no --web.
+ */
+export function checkLabelList(seg, prRepos) {
+  const at = seg.indexOf('list', seg.indexOf('label') + 1);
+  if (seg.slice(1, at).some((a) => a.startsWith('-'))) return 'gh label list: put options after the subcommand';
+  const rest = seg.slice(at + 1);
+  let repo;
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    const flag = a.startsWith('--') && a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
+    if (!a.startsWith('-')) return `gh label list takes no argument, not ${a}`;
+    if (!LABEL_LIST_FLAGS.has(flag)) return `gh label list option ${a} is not allowed (only ${[...LABEL_LIST_FLAGS].filter((f) => f.startsWith('--')).join(', ')})`;
+    const v = flag === a ? rest[++i] : a.slice(flag.length + 1);
+    if (v === undefined) return `gh label list ${flag} takes a value`;
+    if (flag === '--repo' || flag === '-R') repo = v;
+  }
+  if (repo === undefined) return 'gh label list needs an explicit --repo <owner/name> during a brief2app run';
+  const parsed = parseRepo(repo)?.toLowerCase();
+  if (!parsed || !prRepos.has(parsed)) return `gh label list against ${repo} is not allowed (the repos where pull requests may be opened: ${[...prRepos].join(', ') || 'none resolved'})`;
   return null;
+}
+
+/** `gh pr create` must carry the brief2app label (human decision 2026-12-31, ADR-039); the reason names the fix. */
+export function checkPrCreateLabel(seg, repoFlag) {
+  if (hasPrLabel(seg.slice(1))) return null;
+  const repo = parseRepo(repoFlag ?? '') || '<owner/repo>';
+  return `gh pr create must carry the ${PR_LABEL} label (human rule 2026-12-31: every brief2app pull request does): add --label ${PR_LABEL}. If the label does not exist on ${repo} yet, create it once with \`${labelCreateCommand(repo)}\` (\`gh label list --repo ${repo}\` shows what exists), then run gh pr create again with --label ${PR_LABEL}`;
 }
 
 /**
@@ -613,6 +656,8 @@ export function checkLabelWrite(seg, action, { projectRepos, cwdRepos, ghEnv }) 
 export function checkCommand(command, ctx) {
   const exec = ctx.exec || defaultExec;
   const projectSet = () => ctx.projectRepos ?? new Set(ctx.projectRepo ? [ctx.projectRepo.toLowerCase()] : []);
+  /** The repos where brief2app may open pull requests: the run's repos, the improvement target and the user's fork of it. */
+  const prRepos = () => new Set([...projectSet(), ...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase()));
   const forkParents = new Map();
   const forkParentOf = (repo) => { // GitHub parent of a fork, lowercase; '' when not a fork or unknown
     if (!forkParents.has(repo)) {
@@ -831,8 +876,12 @@ export function checkCommand(command, ctx) {
         continue;
       }
       if (group === 'pr' && (action === 'create' || action === 'view' || action === 'list' || action === 'checks')) {
-        const allowedRepos = new Set([...projectSet(), ...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase()));
+        const allowedRepos = prRepos();
         if (repoFlag && !allowedRepos.has(parseRepo(repoFlag)?.toLowerCase())) return `gh pr ${action} against ${repoFlag} is not allowed`;
+        if (action === 'create') {
+          const missing = checkPrCreateLabel(seg, repoFlag);
+          if (missing) return missing;
+        }
         continue;
       }
       if (group === 'run' && (action === 'view' || action === 'list')) {
@@ -866,13 +915,14 @@ export function checkCommand(command, ctx) {
       if (group === 'pr' && (action === 'comment' || action === 'edit')) {
         // A conversation comment (same as the allowed gh api issues/<n>/comments POST) or a corrected title/body on a
         // workspace repo PR, e.g. to fix a cross-reference or note a commit added to an open PR. Explicit --repo, one PR,
-        // allowlisted flags only: no labels, reviewers, base-branch or milestone changes, no --edit-last/--web.
+        // allowlisted flags only: no labels (but `edit --add-label brief2app`), reviewers, base-branch or milestone changes, no --edit-last/--web.
         if (!repoFlag) return `gh pr ${action} needs an explicit --repo <owner/name> during a brief2app run`;
         const prRepo = parseRepo(repoFlag)?.toLowerCase();
         const onImproveRepo = !projectSet().has(prRepo) && [...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase()).includes(prRepo);
         if (!projectSet().has(prRepo) && !onImproveRepo) return `gh pr ${action} against ${repoFlag} is not allowed`;
         if (seg.slice(1, seg.indexOf(action)).some((a) => a.startsWith('-'))) return `gh pr ${action}: put options after the PR, not before the subcommand`;
         const valueFlags = action === 'comment' ? ['--body', '-b', '--body-file', '-F'] : ['--body', '-b', '--body-file', '-F', '--title', '-t'];
+        const addLabel = action === 'edit' ? '--add-label' : null;
         const rest = seg.slice(seg.indexOf(action) + 1);
         const positional = [];
         let content = false;
@@ -881,11 +931,18 @@ export function checkCommand(command, ctx) {
           const flag = a.startsWith('--') && a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
           if (flag === '--repo' || flag === '-R') { if (flag === a) i++; continue; }
           if (valueFlags.includes(flag)) { content = true; if (flag === a) i++; continue; }
+          if (flag === addLabel) {
+            // the brief2app label only (human decision 2026-12-31, ADR-039): the backfill of a PR opened without it
+            const v = flag === a ? rest[++i] : a.slice(flag.length + 1);
+            if (v !== PR_LABEL) return `gh pr edit --add-label is allowed only for ${PR_LABEL}, not ${v ?? 'nothing'}`;
+            content = true;
+            continue;
+          }
           if (a.startsWith('-')) return `gh pr ${action} option ${a} is not allowed`;
           positional.push(a);
         }
         if (positional.length !== 1) return `gh pr ${action} takes exactly one PR number, URL or branch`;
-        if (!content) return `gh pr ${action} needs ${action === 'comment' ? '--body or --body-file' : '--body, --body-file or --title'} (no editor during a run)`;
+        if (!content) return `gh pr ${action} needs ${action === 'comment' ? '--body or --body-file' : `--body, --body-file, --title or --add-label ${PR_LABEL}`} (no editor during a run)`;
         if (onImproveRepo) {
           // On the improvement target or fork, only the run's own improvement PRs (head branch improve/*), never other PRs there.
           let head = '';
@@ -916,12 +973,17 @@ export function checkCommand(command, ctx) {
         continue;
       }
       if (group === 'pr-artifact') {
-        const reason = checkPrArtifact(seg, action, new Set([...projectSet(), ...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase())));
+        const reason = checkPrArtifact(seg, action, prRepos());
         if (reason) return reason;
         continue;
       }
       if (group === 'label' && (action === 'create' || action === 'edit')) {
-        const reason = checkLabelWrite(seg, action, { projectRepos: projectSet(), cwdRepos, ghEnv });
+        const reason = checkLabelWrite(seg, action, { projectRepos: projectSet(), prRepos: prRepos(), cwdRepos, ghEnv });
+        if (reason) return reason;
+        continue;
+      }
+      if (group === 'label' && action === 'list') {
+        const reason = checkLabelList(seg, prRepos());
         if (reason) return reason;
         continue;
       }
