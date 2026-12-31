@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
-import { PLUGIN_ROOT, pluginVersion } from '../lib/deps.mjs';
+import { PLUGIN_ROOT, packageInfo, pluginVersion } from '../lib/deps.mjs';
 import { validate, assertValid, schemaNames } from '../lib/validate.mjs';
 import { resolveConfig, parseYamlSafe, validateLayer, migrate, ConfigError, loadRefText, parseRef } from '../lib/resolve-config.mjs';
 import * as st from '../lib/state.mjs';
@@ -43,7 +43,7 @@ import * as engines from '../lib/engines/index.mjs';
 import * as engineInstall from '../lib/engines/install.mjs';
 import { ENGINE_ENV } from '../lib/tools.mjs';
 import * as adr from '../lib/adr.mjs';
-import { runtime, RUNTIMES } from '../lib/runtime/index.mjs';
+import { hosts, runtime, RUNTIMES } from '../lib/runtime/index.mjs';
 import { unsupported as unsupportedIn } from '../lib/runtime/neutral.mjs';
 import { writeRunBin } from '../lib/run-bin.mjs';
 import { ensureDeps } from '../lib/deps-install.mjs';
@@ -1611,7 +1611,7 @@ commands.setup = async ([action, ...rest]) => {
   const root = projectRoot();
   const config = await agentSync.loadConfig({ root });
   if (action === 'status' && !positionals.length) {
-    out({ ...await setup.status({ root, config }), autoMigrate: setup.autoMigrate(config), running: setup.runningAgents(root), backups: setup.backups(root) });
+    out({ ...await setup.status({ root, config }), plugin: pluginVersion(), package: { ...packageInfo(), active: hosts().some((h) => h.packageActive()) }, autoMigrate: setup.autoMigrate(config), running: setup.runningAgents(root), backups: setup.backups(root) });
   } else if (action === 'migrate' && !positionals.length) {
     const r = await setup.migrate({ root, config, dryRun: values['dry-run'] });
     out({ ...r, summary: setup.summary(r) });
@@ -1970,15 +1970,22 @@ commands.profiles = async ([action]) => {
 // ---- opencode
 
 commands.opencode = async ([action, ...rest]) => {
-  const usage = 'opencode install [--project <dir> | --global] [--user-org-config <ref>] [--self-improve off|local|on] [--dry-run]';
-  if (action !== 'install') throw new UsageError(usage);
+  const usage = 'opencode install [--project <dir> | --global] [--user-org-config <ref>] [--self-improve off|local|on] [--dry-run] | opencode uninstall [--project <dir> | --global] [--dry-run]';
+  if (!['install', 'uninstall'].includes(action)) throw new UsageError(usage);
   const { values } = parseArgs({ args: rest, options: {
     project: { type: 'string' }, global: { type: 'boolean', default: false }, 'user-org-config': { type: 'string' }, 'self-improve': { type: 'string' }, 'dry-run': { type: 'boolean', default: false },
   } });
   if (values.global && values.project) throw new UsageError(`--global and --project exclude each other; ${usage}`);
+  if (action === 'uninstall' && (values['user-org-config'] || values['self-improve'])) throw new UsageError(`uninstall takes no install options; ${usage}`);
   if (values['self-improve'] && !['off', 'local', 'on'].includes(values['self-improve'])) throw new UsageError(`--self-improve must be off, local or on; ${usage}`);
   const root = path.resolve(values.project ?? projectRoot());
   const base = opencodeInstall.installBase({ project: root, global: values.global });
+  if (action === 'uninstall') {
+    const r = opencodeInstall.uninstall(base, { dryRun: values['dry-run'] });
+    out({ base, global: values.global, dryRun: values['dry-run'], ...r,
+      next: !r.found ? 'no file-copy install here' : r.kept.length ? 'kept files differ from what the install wrote (edited by hand), and held ones belong to a skill folder with an edited file: delete them yourself if you no longer want them' : 'restart opencode; the package plugin provides the agents, skills and commands (opencode plugin add github:flashsprintsolutions/brief2app#main)' });
+    return;
+  }
   const rt = RUNTIMES.opencode(process.env);
   const eff = await resolveConfig({ projectRoot: root, userConfigPath: values['user-org-config'] });
   const extensionDir = eff?.config?.extensions?.agentProfiles ? await fetchProfileDir(eff.config.extensions.agentProfiles, { projectRoot: root }) : undefined;
@@ -2363,7 +2370,8 @@ Usage: node bin/brief2app.mjs <command> [...]
   runtimes sync [--dry-run]|status   (mirror agents, commands and skills added by hand to one CLI's folder (Claude Code or opencode) to the other's, converted; reports what it will not mirror and why)
   config show|validate [file]|init|migrate <file>
   profiles list|validate
-  opencode install [--project <dir> | --global] [--user-org-config <ref>] [--self-improve off|local|on] [--dry-run]   (writes the opencode agents, skills, commands and plugin pointer; see the opencode guide in docs/)
+  opencode install [--project <dir> | --global] [--user-org-config <ref>] [--self-improve off|local|on] [--dry-run]   (fallback to opencode's plugin manager: writes the opencode agents, skills, commands and plugin pointer as files; see the opencode guide in docs/)
+  opencode uninstall [--project <dir> | --global] [--dry-run]   (removes what the install wrote that nobody edited; the package plugin replaces it)
   improve target|precheck|save-local|prepare|open-pr
   gh preflight <owner/repo>
   ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check|pr-text --pr <json>

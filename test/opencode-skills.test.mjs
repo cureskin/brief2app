@@ -100,3 +100,10 @@ test('planSkills renders every file of every skill folder, with no Claude Code s
   const phases = plan.find((p) => p.file.endsWith('brief2app-build/reference/phases.md')).text;
   assert.ok(phases.includes('| `<role>` |'), 'the subagent_type table now names the roles');
 });
+
+test('renderText inserts paths and option values as they are: $-sequences in them are not replacement patterns', () => {
+  const out = sk.renderText('root ${CLAUDE_PLUGIN_ROOT} data ${CLAUDE_PLUGIN_DATA} org ${user_config.orgConfigPath} mode ${user_config.selfImprove}', {
+    pluginRoot: '/p/$&/root', dataDir: '/d/$1/$$data', skillsDir: '/s', orgConfigPath: 'https://o.example/$&.yaml', selfImprove: 'on',
+  });
+  assert.equal(out, "root /p/$&/root data /d/$1/$$data org https://o.example/$&.yaml mode on");
+});
