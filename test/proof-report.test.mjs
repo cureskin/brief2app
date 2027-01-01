@@ -266,3 +266,10 @@ test('scrub never masks a secret format silently: it is left for the caller to r
   assert.deepEqual(r.left, ['github-token']);
   assert.ok(r.text.includes(token));
 });
+
+test('validateReport reads counts with thousands separators', () => {
+  for (const [p, f, want] of [['13,877', '0', [13877, 0]], ['13_877', '1', [13877, 1]], ['13 877', '2,001', [13877, 2001]], ['8', '0', [8, 0]]]) {
+    const r = ok(API.replace('Passed: 8', `Passed: ${p}`).replace('Failed: 0', `Failed: ${f}`), ['api']);
+    assert.deepEqual([r.counts.passed, r.counts.failed], want, p);
+  }
+});
