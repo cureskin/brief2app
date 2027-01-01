@@ -1,0 +1,211 @@
+{
+  "config": {
+    "quality": {
+      "coverageMin": 80
+    },
+    "security": {
+      "secretsScan": "gitleaks",
+      "threatModel": "stride",
+      "scanners": {
+        "enabled": [
+          "gitleaks",
+          "trivy",
+          "semgrep"
+        ],
+        "rulesRef": ".semgrep",
+        "failOn": [
+          "error"
+        ],
+        "workflow": "security-scan.yml"
+      },
+      "claudeSecurity": "auto"
+    },
+    "licensing": {
+      "allow": [
+        "MIT",
+        "Apache-2.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "ISC",
+        "0BSD",
+        "MPL-2.0"
+      ],
+      "denylist": [
+        "AGPL-3.0",
+        "AGPL-3.0-only",
+        "AGPL-3.0-or-later",
+        "SSPL-1.0",
+        "BUSL-1.1"
+      ]
+    },
+    "accessibility": {
+      "standard": "WCAG 2.2 AA"
+    },
+    "observability": {
+      "tracing": "opentelemetry",
+      "metrics": "opentelemetry",
+      "logs": "structured-json",
+      "logger": {
+        "node": "logger4node"
+      }
+    },
+    "agents": {
+      "autoRefresh": true,
+      "models": {},
+      "tiers": {
+        "planning": "opus",
+        "build": "sonnet",
+        "review": "opus",
+        "status": "haiku"
+      }
+    },
+    "setup": {
+      "autoMigrate": true
+    },
+    "discovery": {},
+    "budgets": {
+      "maxParallelDevelopers": 4,
+      "parallelism": {
+        "mode": "adaptive"
+      }
+    },
+    "telemetry": {
+      "source": "auto",
+      "logToolDetails": false,
+      "exporters": {
+        "metrics": true,
+        "logs": true,
+        "traces": false
+      }
+    },
+    "cache": {
+      "ttlMinutes": 60
+    },
+    "compliance": {
+      "frameworks": [],
+      "blockOn": [
+        "blocking"
+      ],
+      "scf": {
+        "release": "2026.4"
+      }
+    },
+    "cicd": {
+      "prWatch": {
+        "ignoredChecks": [
+          "claude-review"
+        ],
+        "sonar": {
+          "checkName": "SonarCloud Code Analysis",
+          "botLogins": [
+            "sonarqubecloud[bot]",
+            "sonarcloud[bot]"
+          ]
+        },
+        "reviewBots": [],
+        "skipLabels": [
+          "claude-pr-steward-watching"
+        ],
+        "intervalSec": 120,
+        "minRateRemaining": 100
+      }
+    },
+    "engines": {
+      "systemMap": "auto",
+      "impact": "auto"
+    },
+    "companions": {
+      "ponytail": "recommend",
+      "superpowers": "recommend"
+    },
+    "merge": {
+      "requireApprovalOnHead": false
+    },
+    "proof": {
+      "required": true,
+      "artifactName": "verification-report",
+      "whenUnavailable": "comment",
+      "demoMarkers": [
+        "Demo data",
+        "Sample data",
+        "Demo mode"
+      ],
+      "types": {
+        "ui": {
+          "minAttachments": 1
+        },
+        "api": {},
+        "script": {},
+        "ci": {}
+      }
+    },
+    "selfImprove": {
+      "mode": "on",
+      "target": "auto"
+    },
+    "locked": [],
+    "schemaVersion": 1
+  },
+  "provenance": {
+    "quality.coverageMin": "defaults",
+    "security.secretsScan": "defaults",
+    "security.threatModel": "defaults",
+    "security.scanners.enabled": "defaults",
+    "security.scanners.rulesRef": "defaults",
+    "security.scanners.failOn": "defaults",
+    "security.scanners.workflow": "defaults",
+    "security.claudeSecurity": "defaults",
+    "licensing.allow": "defaults",
+    "licensing.denylist": "defaults",
+    "accessibility.standard": "defaults",
+    "observability.tracing": "defaults",
+    "observability.metrics": "defaults",
+    "observability.logs": "defaults",
+    "observability.logger.node": "defaults",
+    "agents.autoRefresh": "defaults",
+    "agents.tiers.planning": "defaults",
+    "agents.tiers.build": "defaults",
+    "agents.tiers.review": "defaults",
+    "agents.tiers.status": "defaults",
+    "setup.autoMigrate": "defaults",
+    "budgets.maxParallelDevelopers": "defaults",
+    "budgets.parallelism.mode": "defaults",
+    "telemetry.source": "defaults",
+    "telemetry.logToolDetails": "defaults",
+    "telemetry.exporters.metrics": "defaults",
+    "telemetry.exporters.logs": "defaults",
+    "telemetry.exporters.traces": "defaults",
+    "cache.ttlMinutes": "defaults",
+    "compliance.frameworks": "defaults",
+    "compliance.blockOn": "defaults",
+    "compliance.scf.release": "defaults",
+    "cicd.prWatch.ignoredChecks": "defaults",
+    "cicd.prWatch.sonar.checkName": "defaults",
+    "cicd.prWatch.sonar.botLogins": "defaults",
+    "cicd.prWatch.reviewBots": "defaults",
+    "cicd.prWatch.skipLabels": "defaults",
+    "cicd.prWatch.intervalSec": "defaults",
+    "cicd.prWatch.minRateRemaining": "defaults",
+    "engines.systemMap": "defaults",
+    "engines.impact": "defaults",
+    "companions.ponytail": "defaults",
+    "companions.superpowers": "defaults",
+    "merge.requireApprovalOnHead": "defaults",
+    "proof.required": "defaults",
+    "proof.artifactName": "defaults",
+    "proof.whenUnavailable": "defaults",
+    "proof.demoMarkers": "defaults",
+    "proof.types.ui.minAttachments": "defaults",
+    "selfImprove.mode": "defaults",
+    "selfImprove.target": "defaults"
+  },
+  "sources": [
+    {
+      "layer": "defaults",
+      "ref": "defaults/org-config.default.yaml"
+    }
+  ],
+  "conflicts": [],
+  "warnings": [],
+  "resolvedAt": "2027-01-01T20:02:11.042Z"
+}

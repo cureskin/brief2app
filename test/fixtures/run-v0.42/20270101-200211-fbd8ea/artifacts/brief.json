@@ -1,0 +1,6 @@
+{
+  "title": "Fixture run",
+  "text": "# Team Tasks\n\nA small CRUD SaaS for teams to track tasks. Users sign up, create a team, invite members,\nand manage tasks with due dates and assignees. Teams pay a monthly subscription.\nThe app must have a web UI and an email notification when a task is assigned.\n",
+  "source": "../../../home/ubuntu/projects/brief2app-wt/restructure/test/fixtures/brief.md",
+  "version": 1
+}

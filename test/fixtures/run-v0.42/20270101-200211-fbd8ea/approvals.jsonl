@@ -1,0 +1,2 @@
+{"gate":"G1","artifact":"artifacts/requirements.json","sha256":"009d6771ab0b5cc2cff65ce9f72b6263632000571f53de10c59cf251d3c1ba33","decision":"approve","approver":"ubuntu","timestamp":"2027-01-01T20:02:12.608Z","pluginVersion":"0.42.0"}
+{"gate":"G2","artifact":"artifacts/plan.json","sha256":"0878e89ccffb12e00161bad18702efd1faacb40f97309de56f794d8bde0e07f7","decision":"approve","approver":"ubuntu","timestamp":"2027-01-01T20:02:13.968Z","pluginVersion":"0.42.0","upstream":{"artifacts/requirements.json":"009d6771ab0b5cc2cff65ce9f72b6263632000571f53de10c59cf251d3c1ba33"}}

@@ -1,0 +1,425 @@
+{
+  "status": {
+    "code": 0,
+    "out": {
+      "runId": "20270101-200211-fbd8ea",
+      "stage": "plan",
+      "status": "running",
+      "pendingGate": null,
+      "next": "build:P1",
+      "failedSteps": [],
+      "cost": {
+        "level": "ok",
+        "messages": [],
+        "totals": {
+          "usd": 0.73,
+          "inputTokens": 2000,
+          "outputTokens": 460,
+          "byPhase": {
+            "P1": 0.73
+          },
+          "byRole": {
+            "developer": 0.42,
+            "code-reviewer": 0.31
+          }
+        }
+      },
+      "stopFile": false
+    },
+    "err": ""
+  },
+  "next": {
+    "code": 0,
+    "out": {
+      "runId": "20270101-200211-fbd8ea",
+      "status": "running",
+      "step": "build:P1",
+      "g2Approved": true,
+      "steps": [
+        {
+          "step": "intake",
+          "status": "done"
+        },
+        {
+          "step": "discovery",
+          "status": "done"
+        },
+        {
+          "step": "requirements",
+          "status": "done"
+        },
+        {
+          "step": "gate:G1",
+          "status": "done"
+        },
+        {
+          "step": "architecture",
+          "status": "done"
+        },
+        {
+          "step": "plan",
+          "status": "done"
+        },
+        {
+          "step": "gate:G2",
+          "status": "done"
+        },
+        {
+          "step": "build:P1",
+          "status": "pending"
+        },
+        {
+          "step": "demo:P1",
+          "status": "pending"
+        },
+        {
+          "step": "gate:G3:P1",
+          "status": "pending"
+        },
+        {
+          "step": "build:P2",
+          "status": "pending"
+        },
+        {
+          "step": "demo:P2",
+          "status": "pending"
+        },
+        {
+          "step": "gate:G3:P2",
+          "status": "pending"
+        },
+        {
+          "step": "release",
+          "status": "pending"
+        },
+        {
+          "step": "gate:G4",
+          "status": "pending"
+        },
+        {
+          "step": "retro",
+          "status": "pending"
+        },
+        {
+          "step": "gate:G5",
+          "status": "pending"
+        }
+      ]
+    },
+    "err": ""
+  },
+  "gate G1": {
+    "code": 0,
+    "out": {
+      "ready": true,
+      "gate": "G1",
+      "artifact": "<root>/.brief2app/runs/20270101-200211-fbd8ea/artifacts/requirements.json",
+      "sha256": "009d6771ab0b5cc2cff65ce9f72b6263632000571f53de10c59cf251d3c1ba33",
+      "alreadyApproved": true
+    },
+    "err": ""
+  },
+  "gate G2": {
+    "code": 0,
+    "out": {
+      "ready": true,
+      "gate": "G2",
+      "artifact": "<root>/.brief2app/runs/20270101-200211-fbd8ea/artifacts/plan.json",
+      "sha256": "0878e89ccffb12e00161bad18702efd1faacb40f97309de56f794d8bde0e07f7",
+      "alreadyApproved": true
+    },
+    "err": ""
+  },
+  "budget status": {
+    "code": 0,
+    "out": {
+      "level": "ok",
+      "messages": [],
+      "totals": {
+        "usd": 0.73,
+        "inputTokens": 2000,
+        "outputTokens": 460,
+        "byPhase": {
+          "P1": 0.73
+        },
+        "byRole": {
+          "developer": 0.42,
+          "code-reviewer": 0.31
+        }
+      }
+    },
+    "err": ""
+  },
+  "plan check": {
+    "code": 0,
+    "out": {
+      "valid": true,
+      "errors": []
+    },
+    "err": ""
+  },
+  "plan batches P1": {
+    "code": 0,
+    "out": {
+      "phase": "P1",
+      "batches": [
+        [
+          "T1",
+          "T4"
+        ],
+        [
+          "T2",
+          "T3"
+        ]
+      ],
+      "roles": {
+        "T1": "developer",
+        "T2": "developer",
+        "T3": "developer",
+        "T4": "devops-release"
+      }
+    },
+    "err": ""
+  },
+  "gaps list": {
+    "code": 0,
+    "out": [
+      {
+        "id": "GAP-003",
+        "title": "Export tasks to CSV",
+        "source": "competitor",
+        "confidence": "high",
+        "skepticVerdict": "confirmed",
+        "verification": "verified",
+        "recommendedPriority": "could",
+        "humanDecision": "rejected"
+      },
+      {
+        "id": "GAP-001",
+        "title": "Role-based access control for team admins",
+        "source": "checklist",
+        "confidence": "high",
+        "skepticVerdict": "confirmed",
+        "verification": "verified",
+        "recommendedPriority": "should",
+        "humanDecision": "accepted"
+      },
+      {
+        "id": "GAP-002",
+        "title": "Audit log of member and task changes",
+        "source": "persona:enterprise",
+        "confidence": "medium",
+        "skepticVerdict": "weak",
+        "verification": "assumption",
+        "recommendedPriority": "should",
+        "humanDecision": "accepted"
+      }
+    ],
+    "err": ""
+  },
+  "models": {
+    "code": 0,
+    "out": {
+      "runtime": "claude-code",
+      "tiers": {
+        "planning": "opus",
+        "build": "sonnet",
+        "review": "opus",
+        "status": "haiku"
+      },
+      "models": [
+        {
+          "role": "architect",
+          "modelTier": "planning",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "client-enterprise",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "client-midmarket",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "client-smb",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "code-reviewer",
+          "modelTier": "review",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "compliance-officer",
+          "modelTier": "planning",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "compliance-reviewer",
+          "modelTier": "review",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "delivery-manager",
+          "modelTier": "status",
+          "model": "haiku",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "designer-ux",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "developer",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "devops-release",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "impact-analyst",
+          "modelTier": "planning",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "integrator",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "migration-developer",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "observability",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "pr-steward",
+          "modelTier": "status",
+          "model": "haiku",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "product-manager",
+          "modelTier": "planning",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "qa",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "repo-reader",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "researcher",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "retro",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "security-reviewer",
+          "modelTier": "review",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "skeptic",
+          "modelTier": "build",
+          "model": "sonnet",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "system-mapper",
+          "modelTier": "planning",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "tech-lead",
+          "modelTier": "planning",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "technical-program-manager",
+          "modelTier": "planning",
+          "model": "opus",
+          "source": "agents.tiers"
+        },
+        {
+          "role": "ux-reviewer",
+          "modelTier": "review",
+          "model": "opus",
+          "source": "agents.tiers"
+        }
+      ]
+    },
+    "err": ""
+  },
+  "pr-digest --json": {
+    "code": 0,
+    "out": {
+      "generatedAt": "<time>",
+      "prs": [
+        {
+          "key": "example-org/api#1",
+          "head": "1111111",
+          "complete": true,
+          "waitingFor": [],
+          "items": [],
+          "agent": null,
+          "missingLabel": true,
+          "verdict": "WAIT",
+          "reasons": [
+            "proof: could not be read (gh pr-artifact list did not return a list)"
+          ],
+          "threads": {
+            "unresolved": 0,
+            "replyOrResolve": 0,
+            "wait": 0
+          }
+        }
+      ],
+      "nextMerge": []
+    },
+    "err": ""
+  }
+}
