@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './helpers.mjs';
-import { parseFrontmatter } from '../lib/frontmatter.mjs';
+import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
 import { SKILL_VARS, SKILL_VAR_PATTERN } from '../lib/runtime/claude.mjs';
 import * as sk from '../lib/runtime/opencode-skills.mjs';
 

@@ -9,8 +9,8 @@ import { deriveLinks, workflowLinks, applyCorrections, repoLinks, linksDiff, lin
 import { proposeText, prepareProposal, applyProposal, PROPOSAL_FILE } from '../lib/org-proposal.mjs';
 import { loadDep } from '../lib/deps.mjs';
 import { validateLayer, parseYamlSafe } from '../lib/resolve-config.mjs';
-import { validate } from '../lib/validate.mjs';
-import { sha256 } from '../lib/fsutil.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { sha256 } from '../lib/util/fsutil.mjs';
 
 const map = (over = {}) => ({
   version: 1, project: 'shop', repos: ['api', 'web', 'worker', 'client', 'infra'].map((name) => ({ name, role: 'x' })),

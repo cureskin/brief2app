@@ -8,7 +8,7 @@ import {
   prWatchConfig, digestPr, buildDigest, digestLines, classifyFailure, isIgnored, attemptLookups, sonarSeen, sonarComment,
   summaryFindings, findingTitle, isAnswered, codeTokens, PR_WATCH_DEFAULTS, MAX_INFRA_ATTEMPT,
 } from '../lib/pr-digest.mjs';
-import { validate } from '../lib/validate.mjs';
+import { validate } from '../lib/util/validate.mjs';
 
 const gql = (name) => JSON.parse(fs.readFileSync(path.join(FIX, 'graphql', name), 'utf8'));
 const prNode = (name) => gql(name).data.repository.pullRequest;

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cli, tmpProject, write, FIX } from './helpers.mjs';
-import { readJsonIfExists, sha256, writeJson } from '../lib/fsutil.mjs';
+import { readJsonIfExists, sha256, writeJson } from '../lib/util/fsutil.mjs';
 import { proofConfig, commentMarker } from '../lib/proof.mjs';
 import {
   publishProof, checkProof, checkRun, installExtension, recordProof, ProofError, EXIT_PROOF_ROUTE,

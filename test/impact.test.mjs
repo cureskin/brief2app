@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFix } from './helpers.mjs';
-import { globToRegExp, matchPath, specificity } from '../lib/glob.mjs';
+import { globToRegExp, matchPath, specificity } from '../lib/util/glob.mjs';
 import * as impact from '../lib/impact.mjs';
 
 const report = () => readFix('impact-report.json');

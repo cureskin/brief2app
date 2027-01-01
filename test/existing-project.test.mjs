@@ -10,8 +10,8 @@ import * as st from '../lib/state.mjs';
 import * as ap from '../lib/approvals.mjs';
 import { checkPlan as checkCompliancePlan } from '../lib/compliance.mjs';
 import { renderPlan } from '../lib/plan.mjs';
-import { validate } from '../lib/validate.mjs';
-import { readJsonl } from '../lib/fsutil.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { readJsonl } from '../lib/util/fsutil.mjs';
 
 test('onboarding: seven steps, G0 on the whole profile, then a request runs in existing-project mode', (t) => {
   const ws = workspace(t);

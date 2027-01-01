@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT, tmpProject, write, cli } from './helpers.mjs';
-import { parseFrontmatter } from '../lib/frontmatter.mjs';
+import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
 import { discover } from '../lib/profiles.mjs';
 import * as setup from '../lib/setup-migrate.mjs';
 import * as st from '../lib/state.mjs';
@@ -18,7 +18,7 @@ import * as pkg from '../lib/runtime/opencode-package.mjs';
 import * as op from '../lib/runtime/opencode-plugin.mjs';
 import { exportProfile } from '../lib/runtime/opencode-profile.mjs';
 import * as prov from '../lib/agent-provenance.mjs';
-import { sha256 } from '../lib/fsutil.mjs';
+import { sha256 } from '../lib/util/fsutil.mjs';
 
 const guardsPromise = op.loadGuards();
 const NOW = Date.parse('2026-12-31T10:00:00Z');

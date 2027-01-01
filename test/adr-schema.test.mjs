@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { validate } from '../lib/validate.mjs';
+import { validate } from '../lib/util/validate.mjs';
 import { FIX } from './helpers.mjs';
 
 const adr = () => JSON.parse(fs.readFileSync(path.join(FIX, 'valid', 'adr.json'), 'utf8'));

@@ -8,7 +8,7 @@ import { normalizeSnapshot } from '../lib/pr-query.mjs';
 import { prWatchConfig, digestPr, digestLines } from '../lib/pr-digest.mjs';
 import { proofConfig, commentMarker } from '../lib/proof.mjs';
 import { pollOnce } from '../lib/pr-watch.mjs';
-import { validate } from '../lib/validate.mjs';
+import { validate } from '../lib/util/validate.mjs';
 
 const HEAD = '1111111111111111111111111111111111111111';
 const KEY = 'example-org/api#7';

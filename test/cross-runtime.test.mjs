@@ -15,7 +15,7 @@ import { ensureDeps } from '../lib/deps-install.mjs';
 import { adopt, ensureEngine, installed, MARKER } from '../lib/engines/install.mjs';
 import { PINNED } from '../lib/tools.mjs';
 import * as scf from '../lib/scf.mjs';
-import { sha256 } from '../lib/fsutil.mjs';
+import { sha256 } from '../lib/util/fsutil.mjs';
 
 const CLAUDE = { B2A_RUNTIME: 'claude' };
 const OPENCODE = { B2A_RUNTIME: 'opencode' };

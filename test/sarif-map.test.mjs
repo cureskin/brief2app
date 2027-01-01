@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import YAML from 'yaml';
 import { ROOT, FIX, tmpProject, cli, write, readFix } from './helpers.mjs';
-import { validate } from '../lib/validate.mjs';
+import { validate } from '../lib/util/validate.mjs';
 import * as sarif from '../lib/sarif-map.mjs';
 import * as compliance from '../lib/compliance.mjs';
 import * as claude from '../lib/runtime/claude.mjs';

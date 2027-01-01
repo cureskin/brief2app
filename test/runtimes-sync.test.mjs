@@ -8,7 +8,7 @@ import path from 'node:path';
 import { tmpProject, write, cli } from './helpers.mjs';
 import * as prov from '../lib/agent-provenance.mjs';
 import * as mirror from '../lib/runtimes-sync.mjs';
-import { parseFrontmatter } from '../lib/frontmatter.mjs';
+import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
 
 const read = (f) => fs.readFileSync(f, 'utf8');
 const OC_AGENT = '---\ndescription: Reviews.\nmode: subagent\npermissions:\n  - { action: edit, resource: "*", effect: deny }\n  - { action: shell, resource: "*", effect: deny }\n---\nReview it.\n';

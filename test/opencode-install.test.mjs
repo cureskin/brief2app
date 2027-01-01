@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ROOT, tmpProject, write, cli } from './helpers.mjs';
-import { parseFrontmatter } from '../lib/frontmatter.mjs';
-import { sha256 } from '../lib/fsutil.mjs';
+import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
+import { sha256 } from '../lib/util/fsutil.mjs';
 import { depsStamp, ensureDeps, resolvedVersion, satisfies } from '../lib/deps-install.mjs';
 import * as inst from '../lib/runtime/opencode-install.mjs';
 

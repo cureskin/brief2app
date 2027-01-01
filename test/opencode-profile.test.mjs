@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, tmpProject, write } from './helpers.mjs';
 import { onboarded, repoMap } from './onboard-helpers.mjs';
-import { parseFrontmatter } from '../lib/frontmatter.mjs';
+import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
 import { checkProfile, discover } from '../lib/profiles.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
 import * as op from '../lib/runtime/opencode-profile.mjs';

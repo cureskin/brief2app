@@ -6,8 +6,8 @@ import { tmpProject, write, fakeFetch } from './helpers.mjs';
 import {
   resolveConfig, parseRef, findOrgSource, mergeLayers, migrate, ConfigError, loadRefText, MAX_BYTES, managedDir, relativeToRemote,
 } from '../lib/resolve-config.mjs';
-import { sha256, atomicWrite, appendJsonl, isInside } from '../lib/fsutil.mjs';
-import { validate } from '../lib/validate.mjs';
+import { sha256, atomicWrite, appendJsonl, isInside } from '../lib/util/fsutil.mjs';
+import { validate } from '../lib/util/validate.mjs';
 
 const ORG = 'schemaVersion: 1\norg: acme\nlocked: [auth.provider]\nauth: { provider: auth0 }\nbudgets: { perRunUsdMax: 99 }\n';
 const noCreds = () => ({ source: 'none', canCreatePr: false });

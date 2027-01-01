@@ -9,7 +9,7 @@ import { git, mkRepo, commit, pkg, repoMap, systemMap, onboarded, writeAdr } fro
 import * as pp from '../lib/project-profile.mjs';
 import * as ap from '../lib/approvals.mjs';
 import { checkProfile } from '../lib/profiles.mjs';
-import { writeJson, readJson } from '../lib/fsutil.mjs';
+import { writeJson, readJson } from '../lib/util/fsutil.mjs';
 
 test('names, step numbers and the profile folder', (t) => {
   assert.throws(() => pp.assertProjectName('Bad Name'), /kebab-case/);

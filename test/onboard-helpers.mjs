@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpProject, readFix, write, cli } from './helpers.mjs';
 import * as pp from '../lib/project-profile.mjs';
-import { writeJson } from '../lib/fsutil.mjs';
+import { writeJson } from '../lib/util/fsutil.mjs';
 import { writeIndex } from '../lib/adr.mjs';
 
 /** The repo-reader's path-scoped rules for a repo map from the fixture: a summary and one file per folder. */

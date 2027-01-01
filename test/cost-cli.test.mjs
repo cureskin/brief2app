@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, write, FIX } from './helpers.mjs';
-import { validate } from '../lib/validate.mjs';
-import { writeJson } from '../lib/fsutil.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { writeJson } from '../lib/util/fsutil.mjs';
 
 const SENTINEL = 'sentinel-header-value';
 const ORG = [

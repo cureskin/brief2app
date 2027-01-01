@@ -8,7 +8,7 @@ import { tmpProject, readFix } from './helpers.mjs';
 import * as st from '../lib/state.mjs';
 import * as ap from '../lib/approvals.mjs';
 import * as budget from '../lib/budget.mjs';
-import { writeJson, appendJsonl, readJsonl } from '../lib/fsutil.mjs';
+import { writeJson, appendJsonl, readJsonl } from '../lib/util/fsutil.mjs';
 
 function run(t) {
   const root = tmpProject(t);

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { readFix, tmpProject } from './helpers.mjs';
 import * as st from '../lib/state.mjs';
 import * as ap from '../lib/approvals.mjs';
-import { writeJson } from '../lib/fsutil.mjs';
+import { writeJson } from '../lib/util/fsutil.mjs';
 import { decide } from '../hooks/scripts/policy-guard.mjs';
 import { bashReason, editReason } from '../hooks/scripts/lessons-guard.mjs';
 

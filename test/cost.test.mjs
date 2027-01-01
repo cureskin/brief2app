@@ -14,8 +14,8 @@ import { buildReport, cacheReadShare, reportFile } from '../lib/cost/report.mjs'
 import { DEFAULT_TIERS, MODEL_TIERS, resolveModel, modelTable } from '../lib/models.mjs';
 import { registryFile, startAgent, stopAgent, agentRuns, agentTask, historyFile } from '../lib/agents-registry.mjs';
 import { recordExit, watch } from '../lib/pr-watch.mjs';
-import { validate } from '../lib/validate.mjs';
-import { writeJson, readJsonl } from '../lib/fsutil.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { writeJson, readJsonl } from '../lib/util/fsutil.mjs';
 import { parseYamlSafe } from '../lib/resolve-config.mjs';
 import { discover } from '../lib/profiles.mjs';
 import * as budget from '../lib/budget.mjs';

@@ -12,7 +12,7 @@ import { scriptWorkspace, SPEC } from './script-fixtures.mjs';
 import { repoFacts } from '../lib/repo-facts.mjs';
 import { buildSystemIndex } from '../lib/system-index.mjs';
 import { analyzeImpact } from '../lib/impact-analyze.mjs';
-import { validate } from '../lib/validate.mjs';
+import { validate } from '../lib/util/validate.mjs';
 import * as engines from '../lib/engines/index.mjs';
 import * as cbm from '../lib/engines/codebase-memory.mjs';
 import * as cg from '../lib/engines/codegraph.mjs';

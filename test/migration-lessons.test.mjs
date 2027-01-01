@@ -11,11 +11,11 @@ import * as prov from '../lib/agent-provenance.mjs';
 import * as lane from '../lib/agent-lane.mjs';
 import * as sync from '../lib/agent-sync.mjs';
 import * as lessons from '../lib/lessons.mjs';
-import { MAX_AGENT_NAME } from '../lib/frontmatter.mjs';
+import { MAX_AGENT_NAME } from '../lib/util/frontmatter.mjs';
 import * as impact from '../lib/impact.mjs';
 import * as retroMetrics from '../lib/retro-metrics.mjs';
 import { checkProfile, discover } from '../lib/profiles.mjs';
-import { validate } from '../lib/validate.mjs';
+import { validate } from '../lib/util/validate.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
 
 const CLAUDE = { B2A_RUNTIME: 'claude-code' };

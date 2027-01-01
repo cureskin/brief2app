@@ -11,7 +11,7 @@ import * as prov from '../lib/agent-provenance.mjs';
 import * as pp from '../lib/project-profile.mjs';
 import * as setup from '../lib/setup-migrate.mjs';
 import { startAgent, stopAgent, registryFile } from '../lib/agents-registry.mjs';
-import { sha256 } from '../lib/fsutil.mjs';
+import { sha256 } from '../lib/util/fsutil.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
 import { exportProfile, INSTALL_MARKER } from '../lib/runtime/opencode-profile.mjs';
 import * as st from '../lib/state.mjs';
@@ -418,7 +418,7 @@ test('adoption keeps what ties the profile to its repo: the description and the 
   const r = await setup.migrate({ root, now: NOW });
   assert.deepEqual(r.warnings, [], 'the repo is named in the "Your repo" section, so the goal is derived without a warning');
   const now = read(file);
-  const fm = (await import('../lib/frontmatter.mjs')).parseFrontmatter(now).frontmatter;
+  const fm = (await import('../lib/util/frontmatter.mjs')).parseFrontmatter(now).frontmatter;
   assert.equal(fm.description, 'shop-developer of shop.');
   assert.deepEqual(fm['x-brief2app'].goals, ['Implement the task\'s acceptance criteria with tests in acme/shop only', 'Touch only files matching the task\'s filesOwned', fm['x-brief2app'].goals[2]]);
   assert.match(fm['x-brief2app'].goals[2], /^The affected checks \(lint, type-check, related tests\)/, 'the plugin\'s other goals are the current ones');

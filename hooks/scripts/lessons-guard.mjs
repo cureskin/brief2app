@@ -6,8 +6,8 @@
 // folder listings), never writes; returns a denial reason or null.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SUBST, segments, splitRedirs, stripPrefix } from './shell-parse.mjs';
-import { reaches } from '../../lib/fsutil.mjs';
+import { SUBST, segments, splitRedirs, stripPrefix } from '../../lib/policy/shell/parse.mjs';
+import { reaches } from '../../lib/util/fsutil.mjs';
 import { isLessonRole, lessonsDir } from '../../lib/lessons.mjs';
 import { agentProfileDirs } from '../../lib/runtime/index.mjs';
 

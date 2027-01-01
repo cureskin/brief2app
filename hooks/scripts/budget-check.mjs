@@ -9,7 +9,7 @@ import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, hookLog } from
 import { record, check, ledgerPhase } from '../../lib/budget.mjs';
 import { selectSources, uses, SOURCES } from '../../lib/cost/index.mjs';
 import { runtime } from '../../lib/runtime/index.mjs';
-import { writeJson } from '../../lib/fsutil.mjs';
+import { writeJson } from '../../lib/util/fsutil.mjs';
 
 /** ledger-seen.json: {messageId: usage counted}. Legacy format (array of ids) migrates on read. */
 function seenUsage(runDir) {

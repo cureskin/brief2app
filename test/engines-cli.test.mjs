@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { onPath, ENGINE_ENV } from '../lib/tools.mjs';
 import { platformKey, MARKER } from '../lib/engines/install.mjs';
-import { validate } from '../lib/validate.mjs';
+import { validate } from '../lib/util/validate.mjs';
 
 const FAKE_CBM = `#!/usr/bin/env node
 const fs = require('fs'); const path = require('path');

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpProject, cli, FIX, ROOT, write, readFix } from './helpers.mjs';
-import { validate } from '../lib/validate.mjs';
+import { validate } from '../lib/util/validate.mjs';
 import { checkProfile } from '../lib/profiles.mjs';
 import { resolveConfig, ConfigError } from '../lib/resolve-config.mjs';
 import { stepOrder, stageOfStep } from '../lib/state.mjs';

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpProject, cli, ROOT } from './helpers.mjs';
-import { sha256 } from '../lib/fsutil.mjs';
+import { sha256 } from '../lib/util/fsutil.mjs';
 
 function findBinary() {
   const candidates = [process.env.B2A_OPENCODE_BIN, ...(process.env.PATH ?? '').split(path.delimiter).map((d) => path.join(d, 'opencode')), path.join(os.homedir(), '.opencode', 'bin', 'opencode')];

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, write, FIX } from './helpers.mjs';
 import * as st from '../lib/state.mjs';
-import { writeJson } from '../lib/fsutil.mjs';
+import { writeJson } from '../lib/util/fsutil.mjs';
 import {
   parsePrKey, threadStatus, checkThreads, resolveThread, RESOLVE_MUTATION, threadsFile, fixRoundThreadErrors, EXIT_UNANSWERED,
 } from '../lib/pr-threads.mjs';

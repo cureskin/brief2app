@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
-import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL, LOOP_WORDS, BRACE } from './shell-parse.mjs';
+import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL, LOOP_WORDS, BRACE } from '../../lib/policy/shell/parse.mjs';
 import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
 import { PR_LABEL, hasPrLabel, labelCreateCommand, ensurePrLabel } from '../../lib/pr-label.mjs';
 

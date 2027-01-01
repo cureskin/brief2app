@@ -13,7 +13,7 @@ import { analyzeImpact, specDiff, unitsOverlap, staticRelatedTests, relatedTests
 import { importGraph, loadTypeScript, resolveStatic, astGrepFacts, astGrepRules, redisPrefix } from '../lib/code-scan.mjs';
 import YAML from 'yaml';
 import * as tools from '../lib/tools.mjs';
-import { validate } from '../lib/validate.mjs';
+import { validate } from '../lib/util/validate.mjs';
 import { checkReport, analysisErrors } from '../lib/impact.mjs';
 
 /** A runner that answers by command name, recording calls. */

@@ -18,7 +18,7 @@ import { checkProfile } from '../lib/profiles.mjs';
 import * as st from '../lib/state.mjs';
 import { startAgent, registryFile } from '../lib/agents-registry.mjs';
 import { buildDigest, digestLines } from '../lib/pr-digest.mjs';
-import { writeJson } from '../lib/fsutil.mjs';
+import { writeJson } from '../lib/util/fsutil.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
 
 const CLAUDE = { B2A_RUNTIME: 'claude-code' };
@@ -722,7 +722,7 @@ test('PR digest: warnings go into the digest, its text lines and the saved state
   assert.deepEqual(digestLines(d), ['NEXT_MERGE -', 'WARN agents: 1 generated agent file is stale']);
   assert.equal('warnings' in buildDigest([], { generatedAt: 'x' }), false);
   assert.deepEqual(digestLines(buildDigest([], { generatedAt: 'x' })), ['NEXT_MERGE -']);
-  const { validate } = await import('../lib/validate.mjs');
+  const { validate } = await import('../lib/util/validate.mjs');
   assert.equal(validate('pr-digest.schema.json', d).valid, true);
   assert.equal(validate('pr-digest.schema.json', { ...d, warnings: [1] }).valid, false);
   const { pollOnce } = await import('../lib/pr-watch.mjs');

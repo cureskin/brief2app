@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, write, readFix, FIX } from './helpers.mjs';
-import { writeJson } from '../lib/fsutil.mjs';
-import { validate } from '../lib/validate.mjs';
+import { writeJson } from '../lib/util/fsutil.mjs';
+import { validate } from '../lib/util/validate.mjs';
 import * as rm from '../lib/retro-metrics.mjs';
 
 const ORG = 'schemaVersion: 1\norg: acme\n';

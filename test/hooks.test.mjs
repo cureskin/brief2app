@@ -5,12 +5,12 @@ import path from 'node:path';
 import { tmpProject, readFix, hook, write } from './helpers.mjs';
 import * as st from '../lib/state.mjs';
 import * as ap from '../lib/approvals.mjs';
-import { writeJson, readJsonl } from '../lib/fsutil.mjs';
+import { writeJson, readJsonl } from '../lib/util/fsutil.mjs';
 import { decide as policy, installedPackages, isSecretPath } from '../hooks/scripts/policy-guard.mjs';
 import { checkCommand, pushDestinations, decide as gitDecide } from '../hooks/scripts/git-guard.mjs';
 import { extractResult, decide as artifactDecide } from '../hooks/scripts/artifact-check.mjs';
 import { decide as budgetDecide } from '../hooks/scripts/budget-check.mjs';
-import { segments, redirections } from '../hooks/scripts/shell-parse.mjs';
+import { segments, redirections } from '../lib/policy/shell/parse.mjs';
 
 function setup(t, { g2 = false, config = {} } = {}) {
   const root = tmpProject(t);

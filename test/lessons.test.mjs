@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cli, tmpProject } from './helpers.mjs';
 import * as lessons from '../lib/lessons.mjs';
-import { MAX_AGENT_NAME } from '../lib/frontmatter.mjs';
+import { MAX_AGENT_NAME } from '../lib/util/frontmatter.mjs';
 
 const PR = 'https://github.com/acme/shop/pull/12#discussion_r345';
 const GOOD = 'Run tsc on test files too before pushing, since CI type-checks them.';

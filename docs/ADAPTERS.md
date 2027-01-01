@@ -49,7 +49,7 @@ A command whose feature needs a capability the runtime lacks answers `{ supporte
 
 | Claude Code piece | Where | Neutral fallback |
 |---|---|---|
-| `hooks/hooks.json` and the hook input shape (`tool_name`, `tool_input`, `agent_transcript_path`, `hook_event_name`) | `hooks/` | Not available. The hook scripts are only the Claude entry point: their predicates stay in `lib/` (`lib/agent-health.mjs`, `lib/budget.mjs`, `hooks/scripts/shell-parse.mjs`) so another runtime's plugin can call them. Without hooks, no guard blocks tool calls; the CLI's own checks (gates, plan checks, budgets) still apply. |
+| `hooks/hooks.json` and the hook input shape (`tool_name`, `tool_input`, `agent_transcript_path`, `hook_event_name`) | `hooks/` | Not available. The hook scripts are only the Claude entry point: their predicates stay in `lib/` (`lib/agent-health.mjs`, `lib/budget.mjs`, `lib/policy/shell/parse.mjs`) so another runtime's plugin can call them. Without hooks, no guard blocks tool calls; the CLI's own checks (gates, plan checks, budgets) still apply. |
 | `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_DATA`, `CLAUDECODE` | `lib/runtime/claude.mjs` | `B2A_PROJECT_DIR`, `B2A_DATA_DIR`, `B2A_RUNTIME` |
 | `${CLAUDE_SESSION_ID}` in skill text | `skills/*/SKILL.md` | `--session <id>` or `B2A_SESSION` |
 | `${CLAUDE_PLUGIN_ROOT}` and `${user_config.*}` in skills and hooks; `CLAUDE_PLUGIN_OPTION_*` env | `skills/`, `hooks/hooks.json`, `lib/resolve-config.mjs` (allowlisted) | Call `bin/brief2app.mjs` by path; pass `--user-org-config` and `--user-self-improve`, or use `BRIEF2APP_ORG_CONFIG` |

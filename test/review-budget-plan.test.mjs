@@ -5,7 +5,7 @@ import path from 'node:path';
 import { tmpProject, write } from './helpers.mjs';
 import * as st from '../lib/state.mjs';
 import * as budget from '../lib/budget.mjs';
-import { readJsonl } from '../lib/fsutil.mjs';
+import { readJsonl } from '../lib/util/fsutil.mjs';
 import { decide } from '../hooks/scripts/budget-check.mjs';
 import { checkPlan, globsOverlap } from '../lib/plan.mjs';
 import { normalize } from '../lib/gaps.mjs';
