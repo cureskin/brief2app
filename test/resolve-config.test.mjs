@@ -7,6 +7,7 @@ import {
   resolveConfig, parseRef, findOrgSource, mergeLayers, migrate, ConfigError, loadRefText, MAX_BYTES, managedDir, relativeToRemote,
 } from '../lib/resolve-config.mjs';
 import { sha256, atomicWrite, appendJsonl, isInside } from '../lib/fsutil.mjs';
+import { validate } from '../lib/validate.mjs';
 
 const ORG = 'schemaVersion: 1\norg: acme\nlocked: [auth.provider]\nauth: { provider: auth0 }\nbudgets: { perRunUsdMax: 99 }\n';
 const noCreds = () => ({ source: 'none', canCreatePr: false });
@@ -427,4 +428,14 @@ test('proof.humanApproval: off by default, an org turns it on with its own label
     write(path.join(dir, 'bad.yaml'), `schemaVersion: 1\n${bad}\n`);
     await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'bad.yaml') }), re, bad);
   }
+});
+
+test('org-config schema: observability.alerting is an optional non-empty string; other observability keys stay open', () => {
+  const org = (observability) => ({ schemaVersion: 1, observability });
+  assert.equal(validate('org-config.schema.json', org({ tracing: 'opentelemetry' })).valid, true);
+  for (const alerting of ['oodle', 'grafana', 'repo']) {
+    assert.equal(validate('org-config.schema.json', org({ alerting, metrics: 'opentelemetry' })).valid, true, alerting);
+  }
+  assert.equal(validate('org-config.schema.json', org({ alerting: '' })).valid, false);
+  assert.equal(validate('org-config.schema.json', org({ alerting: 3 })).valid, false);
 });

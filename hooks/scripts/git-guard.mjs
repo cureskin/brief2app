@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
 import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL, LOOP_WORDS, BRACE } from './shell-parse.mjs';
 import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
-import { PR_LABEL, hasPrLabel, labelCreateCommand } from '../../lib/pr-label.mjs';
+import { PR_LABEL, hasPrLabel, labelCreateCommand, ensurePrLabel } from '../../lib/pr-label.mjs';
 import { APPROVAL_LABEL } from '../../lib/proof.mjs';
 
 const SHARED_STORE = 'another developer\'s in-flight work lives in the shared .git';
@@ -882,6 +882,8 @@ export function checkCommand(command, ctx) {
         if (action === 'create') {
           const missing = checkPrCreateLabel(seg, repoFlag);
           if (missing) return missing;
+          // The label is created here when the repo lacks it, so the PR never fails on a missing label (human decision 2027-01-01).
+          ensurePrLabel(parseRepo(repoFlag ?? ''), exec);
         }
         continue;
       }

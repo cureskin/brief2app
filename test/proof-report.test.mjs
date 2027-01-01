@@ -128,23 +128,70 @@ After (head):
 eslint: 0 problems
 \`\`\`
 `;
+const SCRIPT = `# Verification report
+
+Head SHA: ${HEAD}
+Change type: script
+Data: test
+
+## Commands run
+
+- \`npx jest scripts/db\`: the index maintenance script
+
+## Results
+
+Passed: 6
+Failed: 0
+
+## Run transcript
+
+\`\`\`
+$ npx jest scripts/db
+PASS scripts/db/db-indexes.test.ts
+Tests: 6 passed, 6 total
+\`\`\`
+
+## Before and after
+
+### \`npm run db:indexes -- --dry-run\`
+
+Before (base):
+
+\`\`\`
+unknown option --dry-run
+\`\`\`
+
+After (head):
+
+\`\`\`
+would create 2 indexes, drop 0
+\`\`\`
+`;
 const ok = (text, types, extra = {}) => validateReport(text, { types, head: HEAD, cfg, reportDir: '/r', attachments: ['/r/login-after.png', '/r/login-before.png'], ...extra });
 
-test('a ui, api and ci report that follows the template passes', () => {
+test('a ui, api, ci and script report that follows the template passes', () => {
   assert.deepEqual(ok(UI, ['ui']).errors, []);
   assert.deepEqual(ok(API, ['api']).errors, []);
   assert.deepEqual(ok(CI, ['ci']).errors, []);
+  assert.deepEqual(ok(SCRIPT, ['script']).errors, []);
   const r = ok(UI, ['ui']);
   assert.deepEqual([r.counts, r.images], [{ passed: 12, failed: 0 }, 3]);
 });
 
 test('every type of the template, filled in, passes; unfilled it fails on placeholders', () => {
-  const t = reportTemplate(['ui', 'api', 'ci']);
+  const t = reportTemplate(['ui', 'api', 'ci', 'script']);
   assert.match(t, /Head SHA: \{\{HEAD_SHA\}\}/);
-  const unfilled = validateReport(t.split(HEAD_PLACEHOLDER).join(HEAD), { types: ['api', 'ci', 'ui'], head: HEAD, cfg, reportDir: '/r', attachments: [] });
+  const unfilled = validateReport(t.split(HEAD_PLACEHOLDER).join(HEAD), { types: ['api', 'ci', 'script', 'ui'], head: HEAD, cfg, reportDir: '/r', attachments: [] });
   assert.ok(unfilled.errors.some((e) => /template placeholders/.test(e)));
   assert.match(reportTemplate(['ui']), /## Screenshots/);
   assert.doesNotMatch(reportTemplate(['ui']), /## Flow proof/);
+  const script = reportTemplate(['script']);
+  assert.match(script, /Change type: script\n[\s\S]*## Commands run[\s\S]*## Results[\s\S]*## Run transcript\n\n[\s\S]*```\n\$ <command>\n<command output>\n```/);
+  assert.doesNotMatch(script, /## Flow proof|## Screenshots|## Output/);
+  const filled = script.split(HEAD_PLACEHOLDER).join(HEAD).replace('`<command>`: <what it checked>', '`node scripts/x.mjs`: the run')
+    .replace('Passed: <n>', 'Passed: 1').replace('Failed: <n>', 'Failed: 0').replace('$ <command>\n<command output>', '$ node scripts/x.mjs\ndone: 3 rows')
+    .replace('### `<command>`', '### `node scripts/x.mjs`').replaceAll('<command output>', 'rows: 3');
+  assert.deepEqual(ok(filled, ['script']).errors, []);
 });
 
 test('the head, change type and data lines are checked', () => {
@@ -191,6 +238,15 @@ test('ci: output in a code block and a reason are required', () => {
   assert.ok(ok(CI.replace(/Only the workflow[^\n]*/, 'n/a'), ['ci']).errors.some((e) => /one-line reason/.test(e)));
 });
 
+test('script: a run transcript in a code block is required, request lines are not, data is not none', () => {
+  assert.doesNotMatch(SCRIPT, /GET|POST/);
+  assert.ok(ok(SCRIPT.replace(/## Run transcript[\s\S]*/, ''), ['script']).errors.some((e) => /missing section "## Run transcript"/.test(e)));
+  assert.ok(ok(SCRIPT.replace(/```[\s\S]*```/, 'it passed'), ['script']).errors.some((e) => /Run transcript" needs the real output/.test(e)));
+  assert.ok(ok(SCRIPT.replace('Data: test', 'Data: none'), ['script']).errors.some((e) => /only for a ci change/.test(e)));
+  const c = proofConfig({ types: { script: { extraSections: ['Rollback'] } } });
+  assert.ok(ok(SCRIPT, ['script'], { cfg: c }).errors.some((e) => /"## Rollback"/.test(e)));
+});
+
 test('extra sections of the org config are required per type', () => {
   const c = proofConfig({ types: { ci: { extraSections: ['Rollback'] } } });
   assert.ok(ok(CI, ['ci'], { cfg: c }).errors.some((e) => /"## Rollback"/.test(e)));
@@ -205,6 +261,18 @@ test('changed files decide the types the report must declare', () => {
   assert.deepEqual(missingTypes(['ci'], ['api', 'ui']), ['ui', 'api']);
   assert.deepEqual(missingTypes(['ui'], ['api']), ['api']);
   assert.deepEqual(missingTypes(['api'], ['ci']), []);
+  assert.deepEqual(classifyFiles(['scripts/db/db-indexes.ts', 'scripts/db/db-indexes.spec.ts']), ['script']);
+  assert.deepEqual(classifyFiles(['bin/cli.mjs', 'packages/x/bin/run.js', 'db/migrations/001_init.sql', 'src/migration/002.ts']), ['script']);
+  assert.deepEqual(classifyFiles(['scripts/README.md', 'docs/scripts/x.sh']), ['ci']);
+  assert.deepEqual(classifyFiles(['scripts/views/report.html', 'scripts/run.ts']), ['script', 'ui']);
+  assert.deepEqual(classifyFiles(['src/orders.ts', 'scripts/seed.ts']), ['api', 'script']);
+  assert.deepEqual(classifyFiles(['src/subscripts/x.ts', 'src/binary.ts']), ['api']);
+  assert.deepEqual(missingTypes(['script'], ['script']), []);
+  assert.deepEqual(missingTypes(['api'], ['script']), []);
+  assert.deepEqual(missingTypes(['ci'], ['script']), ['script']);
+  assert.deepEqual(missingTypes(['ui'], ['script', 'ui']), ['script']);
+  assert.deepEqual(missingTypes(['api'], ['api', 'script']), []);
+  assert.deepEqual(missingTypes(['script'], ['api', 'script']), ['api']);
 });
 
 test('attachments: type, size, existence and svg content are checked', (t) => {
@@ -280,7 +348,7 @@ test('before and after, ui: a Before and After screenshot pair per changed scree
   assert.ok(ok(codeOnly, ['ui']).errors.some((e) => /Before and an After screenshot/.test(e)), 'a ui change shows screenshots');
 });
 
-test('before and after, api and ci: the output on the base and on the head in code blocks, or an operation that did not exist', () => {
+test('before and after, api, script and ci: the output on the base and on the head in code blocks, or an operation that did not exist', () => {
   const emptyBefore = API.replace(/Before:\n\n```\nPOST \/orders -> 400[^\n]*\n```/, 'Before:\n\n```\n```');
   assert.ok(ok(emptyBefore, ['api']).errors.some((e) => /"### POST \/orders" .* needs a Before/.test(e)));
   const noAfter = API.replace(/After:\n\n```\nPOST \/orders -> 201[^\n]*\n```\n/, '');
@@ -290,4 +358,20 @@ test('before and after, api and ci: the output on the base and on the head in co
   const screenshotOnly = API.replace(/### POST \/orders[\s\S]*$/, '### Orders\n\n![Before: orders](./login-before.png)\n![After: orders](./login-after.png)\n');
   assert.ok(ok(screenshotOnly, ['api']).errors.some((e) => /the api output on the base and on the head/.test(e)));
   assert.deepEqual(ok(CI, ['ci']).errors, []);
+  assert.deepEqual(ok(SCRIPT, ['script']).errors, []);
+  const scriptNoBefore = SCRIPT.replace(/Before \(base\):\n\n```\nunknown option[^\n]*\n```\n/, '');
+  assert.ok(ok(scriptNoBefore, ['script']).errors.some((e) => /"### `npm run db:indexes -- --dry-run`" .* needs a Before/.test(e)));
+  assert.ok(ok(SCRIPT.replace(/\n## Before and after[\s\S]*$/, '\n'), ['script']).errors.some((e) => /missing section "## Before and after"/.test(e)));
+  const newCommand = SCRIPT.replace(/Before \(base\):\n\n```\nunknown option[^\n]*\n```/, 'Before: command did not exist');
+  assert.deepEqual(ok(newCommand, ['script']).errors, []);
+  const scriptShots = SCRIPT.replace(/### `npm run[\s\S]*$/, '### Run\n\n![Before: run](./login-before.png)\n![After: run](./login-after.png)\n');
+  assert.ok(ok(scriptShots, ['script']).errors.some((e) => /the script output on the base and on the head/.test(e)));
+  assert.match(reportTemplate(['script']), /## Before and after[\s\S]*### `<command>`[\s\S]*Before:\n\n```[\s\S]*After:\n\n```/);
+});
+
+test('validateReport reads counts with thousands separators', () => {
+  for (const [p, f, want] of [['13,877', '0', [13877, 0]], ['13_877', '1', [13877, 1]], ['13 877', '2,001', [13877, 2001]], ['8', '0', [8, 0]]]) {
+    const r = ok(API.replace('Passed: 8', `Passed: ${p}`).replace('Failed: 0', `Failed: ${f}`), ['api']);
+    assert.deepEqual([r.counts.passed, r.counts.failed], want, p);
+  }
 });

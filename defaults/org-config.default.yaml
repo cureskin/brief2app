@@ -45,7 +45,7 @@ proof:   # every task PR publishes a verification-report pull request artifact f
   humanApproval: { required: false, label: proof-approved, comment: true }   # true: a human signs off the report of each head with the label (separate from the PR review); WAIT until then
   artifactName: verification-report
   whenUnavailable: comment   # artifacts unusable (preview not enabled, extension missing): comment = post the report as a PR comment; block = WAIT for the human; skip = no proof
-  types: { ui: { minAttachments: 1 }, api: { minRequests: 1 }, ci: {} }
+  types: { ui: { minAttachments: 1 }, api: { minRequests: 1 }, script: {}, ci: {} }
 selfImprove:
   mode: on
   target: auto

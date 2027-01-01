@@ -337,6 +337,7 @@ proof:
   types:
     ui: { minAttachments: 1 }                # images the Screenshots section holds
     api: { minRequests: 1 }                  # request lines in the Flow proof section
+    script: {}                               # scripts, CLIs, jobs, migrations: a Run transcript section
     ci: { extraSections: [Rollback] }        # extraSections work for every type
 ```
 

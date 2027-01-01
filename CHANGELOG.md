@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.41.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.40.1...brief2app--v0.41.0) (2027-01-01)
+
+
+### Features
+
+* **guard:** create a missing brief2app label before gh pr create ([#145](https://github.com/flashsprintsolutions/brief2app/issues/145)) ([17014c7](https://github.com/flashsprintsolutions/brief2app/commit/17014c75fa0481419633fd653984f1a55667c418))
+* **proof:** add a script proof type for code with no HTTP surface ([#146](https://github.com/flashsprintsolutions/brief2app/issues/146)) ([d28ae35](https://github.com/flashsprintsolutions/brief2app/commit/d28ae356123cbe3f54955c1e3af206a953d886f1))
+
+
+### Bug Fixes
+
+* **proof:** read test counts with thousands separators ([#144](https://github.com/flashsprintsolutions/brief2app/issues/144)) ([13b6d67](https://github.com/flashsprintsolutions/brief2app/commit/13b6d67727cf5445b99637be2fe2e98e27a4097f))
+
 ## [0.40.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.40.0...brief2app--v0.40.1) (2026-12-31)
 
 

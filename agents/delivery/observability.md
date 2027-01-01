@@ -102,6 +102,11 @@ Rules for logs:
 - Add alerts for job `last_success` staleness, dead-letter growth, and `fatal` log count above 0.
 - Name the dashboard panels for each one.
 
+**Who owns alert rules.** Org config `observability.alerting` names the tool that owns them, for example `oodle`, `grafana`, or `repo` for alerts-as-code.
+
+- When it names an external tool, specify and emit the data the alerts need: the metrics, and their labels with a cardinality budget. Give example queries only in the run artifact, for the human to set up in that tool. Never write alert rules, PromQL runbook pages or alert definitions into app repos.
+- When it is `repo` or unset, follow the repo's existing pattern for alerts. If the repo has none, ask: return `blocked` with the question.
+
 ## Task mode (inside a build phase)
 
 Follow the developer contract: work only within `filesOwned`, on your task branch.

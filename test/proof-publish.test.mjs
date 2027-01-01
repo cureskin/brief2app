@@ -73,8 +73,8 @@ function setup(t, world = {}) {
       w.bodies.push(fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8'));
       return '';
     }
+    if (a === 'label' && b === 'list') return w.labelExists ? `${args[args.indexOf('--search') + 1]}\n` : '';
     if (a === 'label' && b === 'create') {
-      if (w.labelExists) throw Object.assign(new Error('x'), { stderr: `label with name "${args[2]}" already exists; use \`--force\` to update its color and description` });
       w.labelExists = true;
       return '';
     }
@@ -170,6 +170,47 @@ test('publish: the checkout must be at the PR head and the declared type must co
     assert.ok(e.errors.some((x) => /need api proof but --type is ui/.test(x)));
     return true;
   });
+});
+
+test('publish: a script-only diff publishes with --type script and no request lines; --type ci is refused', async (t) => {
+  const s = setup(t, { changed: 'scripts/db/db-indexes.ts\nscripts/db/db-indexes.test.ts\n' });
+  fs.writeFileSync(s.report, `# Verification report
+
+Head SHA: {{HEAD_SHA}}
+Change type: script
+Data: test
+
+## Commands run
+
+- \`npx jest scripts/db\`: the index script
+
+## Results
+
+Passed: 4
+Failed: 0
+
+## Run transcript
+
+\`\`\`
+$ npx jest scripts/db
+Tests: 4 passed, 4 total
+\`\`\`
+
+## Before and after
+
+### \`node scripts/db/db-indexes.ts --dry-run\`
+
+Before: command did not exist
+
+After:
+
+\`\`\`
+would create 2 indexes
+\`\`\`
+`);
+  const r = await publishProof({ ...s.base, attach: [], types: ['script'], repoDir: '/wt' });
+  assert.deepEqual([r.mode, r.passed, r.types], ['artifact', 4, ['script']]);
+  await assert.rejects(publishProof({ ...s.base, attach: [], types: ['ci'], repoDir: '/wt' }), (e) => e.errors.some((x) => /need script proof but --type is ci/.test(x)));
 });
 
 test('publish: a closed PR, a bad type and a bad key are refused', async (t) => {
@@ -295,6 +336,7 @@ test('CLI: proof template prints the skeleton and usage errors exit 64', (t) => 
   const r = cli(root, ['proof', 'template', '--type', 'ui,api']);
   assert.equal(r.code, 0);
   assert.match(r.stdout, /## Screenshots[\s\S]*## Flow proof/);
+  assert.match(cli(root, ['proof', 'template', '--type', 'script']).stdout, /Change type: script[\s\S]*## Run transcript/);
   for (const bad of [['template'], ['template', '--type', 'ux'], ['nope'], []]) assert.equal(cli(root, ['proof', ...bad]).code, 64, bad.join(' '));
 });
 
