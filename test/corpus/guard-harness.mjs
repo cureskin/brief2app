@@ -111,7 +111,7 @@ export function workspace() {
 
 const fill = (s, w, fx) => String(s)
   .replaceAll('{{ROOT}}', w.roots[fx].root).replaceAll('{{WT}}', w.roots[fx].wt).replaceAll('{{RUN}}', w.roots[fx].run)
-  .replaceAll('{{PLUGIN}}', ROOT).replaceAll('{{SCRATCH}}', w.scratch).replaceAll('{{NONGIT}}', w.nongit).replaceAll('{{TMP}}', w.tmp);
+  .replaceAll('{{FAKE_GH_TOKEN}}', `ghp_${'z'.repeat(36)}`).replaceAll('{{PLUGIN}}', ROOT).replaceAll('{{SCRATCH}}', w.scratch).replaceAll('{{NONGIT}}', w.nongit).replaceAll('{{TMP}}', w.tmp);
 const fillDeep = (v, w, fx) => (typeof v === 'string' ? fill(v, w, fx) : Array.isArray(v) ? v.map((x) => fillDeep(x, w, fx)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fillDeep(x, w, fx)])) : v);
 export const mask = (text, w) => String(text ?? '').replaceAll(w.tmp, '<tmp>');
 

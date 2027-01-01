@@ -55,9 +55,9 @@
 {"id":"secret-023","fx":"g2","tool":"Write","path":"{{ROOT}}/src/envelope.ts","content":"x","expect":{"decision":"allow"}}
 {"id":"secret-024","fx":"g2","tool":"Write","path":"{{ROOT}}/README.md","content":"x","expect":{"decision":"allow"}}
 {"id":"secret-025","fx":"g2","tool":"Write","path":"{{ROOT}}/keys.md","content":"x","expect":{"decision":"allow"}}
-{"id":"secret-026","fx":"g2","tool":"Edit","path":"{{ROOT}}/src/a.ts","content":"const t = \"ghp_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\";","expect":{"decision":"deny","reason":"brief2app: content contains what looks like a secret (github-token); never write secrets to files"}}
+{"id":"secret-026","fx":"g2","tool":"Edit","path":"{{ROOT}}/src/a.ts","content":"const t = \"{{FAKE_GH_TOKEN}}\";","expect":{"decision":"deny","reason":"brief2app: content contains what looks like a secret (github-token); never write secrets to files"}}
 {"id":"secret-027","fx":"g2","tool":"Write","path":"{{ROOT}}/src/a.ts","content":"const password = \"correct horse battery\"","expect":{"decision":"allow"}}
-{"id":"secret-028","fx":"pre","tool":"Write","path":"{{ROOT}}/.brief2app/n.md","content":"token ghp_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","expect":{"decision":"deny","reason":"brief2app: content contains what looks like a secret (github-token); never write secrets to files"}}
+{"id":"secret-028","fx":"pre","tool":"Write","path":"{{ROOT}}/.brief2app/n.md","content":"token {{FAKE_GH_TOKEN}}","expect":{"decision":"deny","reason":"brief2app: content contains what looks like a secret (github-token); never write secrets to files"}}
 {"id":"secret-029","fx":"g2","tool":"Write","path":"{{RUN}}/approvals.jsonl","content":"{}","expect":{"decision":"deny","reason":"brief2app: approvals.jsonl is append-only; record decisions with the brief2app CLI"}}
 {"id":"secret-030","fx":"g2","tool":"Edit","path":"{{ROOT}}/other/approvals.jsonl","content":"{}","expect":{"decision":"deny","reason":"brief2app: approvals.jsonl is append-only; record decisions with the brief2app CLI"}}
 {"id":"secret-031","fx":"pre","tool":"Write","path":"{{RUN}}/approvals.jsonl","content":"{}","expect":{"decision":"deny","reason":"brief2app: approvals.jsonl is append-only; record decisions with the brief2app CLI"}}
