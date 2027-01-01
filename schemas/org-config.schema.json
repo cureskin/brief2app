@@ -64,7 +64,8 @@
       "allow": { "type": "array", "items": { "type": "string" } },
       "denylist": { "type": "array", "items": { "type": "string" } } } },
     "accessibility": { "type": "object" },
-    "observability": { "type": "object" },
+    "observability": { "type": "object", "properties": {
+      "alerting": { "type": "string", "minLength": 1, "maxLength": 100, "description": "The tool that owns alert rules, for example oodle or grafana, or repo for alerts-as-code. An external tool: the observability agent emits the metrics and labels its alerts need and gives example queries only in the run artifact, never alert rules in app repos. repo or unset: follow the repo's existing pattern." } } },
     "agents": { "type": "object", "additionalProperties": false, "properties": {
       "autoRefresh": { "type": "boolean", "description": "At each session start (and init-run, resume) regenerate the generated agents, skills and commands that a plugin update left stale and nobody edited (brief2app agents refresh); false only reports them. Default true" },
       "models": { "type": "object", "additionalProperties": { "type": "string" } },
