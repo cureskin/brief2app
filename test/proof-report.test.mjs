@@ -281,6 +281,9 @@ test('changed files decide the types the report must declare', () => {
   assert.deepEqual(classifyFiles(['pyproject.toml', 'poetry.lock']), ['ci']);
   assert.deepEqual(classifyFiles(['composer.json', 'composer.lock', 'uv.lock']), ['ci']);
   assert.deepEqual(classifyFiles(['test/e2e/smoke.sh']), ['script']);
+  assert.deepEqual(classifyFiles(['src/prompt/change-summary/change-summary.eval.json', 'src/prompt/change-summary/CLAUDE.md']), ['script']);
+  assert.deepEqual(classifyFiles(['src/orders/orders.fixture.yaml']), ['script']);
+  assert.deepEqual(classifyFiles(['src/prompt/change-summary/change-summary.prompt.json']), ['api']);
   assert.deepEqual(classifyFiles(['tests/test_orders.py', 'app/orders_test.py', 'pkg/orders_test.go', 'spec/orders_spec.rb']), ['script']);
   assert.deepEqual(classifyFiles(['package.json', 'src/orders.ts']), ['api']);
   assert.deepEqual(classifyFiles(['src/package.ts']), ['api']);
