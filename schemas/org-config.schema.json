@@ -50,6 +50,8 @@
           "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } } } },
         "ci": { "type": "object", "additionalProperties": false, "properties": {
           "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } } } },
+        "eval": { "type": "object", "additionalProperties": false, "description": "Prompt and eval-suite changes (the repo profile's evalPaths): the proof is repeated eval runs on the real gateway, before and after, not one failing test.", "properties": {
+          "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } } } },
         "script": { "type": "object", "additionalProperties": false, "properties": {
           "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } } } } } } } },
     "quality": { "type": "object", "properties": {

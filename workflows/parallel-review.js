@@ -1,11 +1,11 @@
 export const meta = {
   name: 'parallel-review',
   description: 'brief2app phase review: QA first (it may commit tests), then code, security, observability, (for UI changes) UX and compliance review of that revision in parallel',
-  whenToUse: 'Called by /brief2app:build after integration. Args: {runDir, phase, base, branch, changedFiles?, stage?: qa|review, complianceAgents?: string[]}',
+  whenToUse: 'Called by /brief2app:build after integration. Args: {runDir, phase, base, branch, uiChanged?: boolean, changedFiles?, stage?: qa|review, complianceAgents?: string[]}',
   phases: [{ title: 'QA', detail: 'tests, coverage, scans; commits added tests' }, { title: 'Review', detail: 'code, security, observability, UX and compliance reviewers' }],
 }
 
-const { runDir, phase: ph, base, branch, changedFiles, stage, complianceAgents = [] } = args || {}
+const { runDir, phase: ph, base, branch, changedFiles, uiChanged: uiChangedArg, stage, complianceAgents = [] } = args || {}
 if (!runDir || !ph || !branch) throw new Error('parallel-review needs args.runDir, args.phase, args.branch')
 if (stage !== undefined && stage !== 'qa' && stage !== 'review') throw new Error('parallel-review args.stage is qa or review')
 // The routed compliance-<domain> agents of this round (`B2A review-scope` lists them as complianceAgents; domains without a matching change are skipped).
@@ -20,10 +20,11 @@ const RESULT = {
     questions: { type: 'array', items: { type: 'object' } },
   },
 }
-// Screens, components, styles, routes and templates (same pattern as lib/core/proof/ui-files.mjs). Without a file list the
-// reviewer checks the diff itself. A skipped round still has an empty findings file: `review-scope` writes it.
+// `B2A review-scope` decides whether the round changed UI code (the repo's role in the project profile first, path rules only
+// for an api, mixed or unprofiled repo) and the caller passes it as uiChanged. Only a caller that omits uiChanged falls back to
+// the path pattern below (same as lib/core/proof/ui-files.mjs); without a file list either the reviewer checks the diff itself. A skipped round still has an empty findings file: `review-scope` writes it.
 const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss|sass|less|ejs|hbs|handlebars|mustache|njk|nunjucks|pug|jade|liquid|twig|erb|haml|slim|jinja2?|j2|cshtml|razor)$|^(?:(?!(?:server|backend)\/)[^/]*\/)*(ui|components|pages|views|screens|layouts|partials|templates|routes|prototype)\//i
-const uiChanged = !Array.isArray(changedFiles) || changedFiles.some((f) => UI_FILE.test(f))
+const uiChanged = typeof uiChangedArg === 'boolean' ? uiChangedArg : !Array.isArray(changedFiles) || changedFiles.some((f) => UI_FILE.test(f))
 const ctx = `Run directory: ${runDir}\nPhase: ${ph}\nPhase branch: ${branch}\nBase: ${base || 'main'}\n` +
   `Plan: ${runDir}/artifacts/plan.json\nArchitecture: ${runDir}/artifacts/architecture.json\n` +
   `Requirements: ${runDir}/artifacts/requirements.json\nEffective config: ${runDir}/effective-config.json\n`

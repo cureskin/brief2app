@@ -1,156 +1,263 @@
 {
-  "note": "classifyFiles(files) as of v0.42.0 (path rules only). \"role\" is the repo role of the project profile; the restructure flips the ui-role cases that path rules get wrong (releasebook-ui#343).",
-  "cases": [
-    {
-      "name": "releasebook-ui#343: a UI-only task (queries, mocks, integration e2e, a page)",
-      "role": "ui",
-      "files": [
-        "src/queries/useProofRecords.ts",
-        "src/queries/keys.ts",
-        "src/mocks/handlers/proof.ts",
-        "src/mocks/fixtures/proof-records.json",
-        "e2e/integration/proof-panel.spec.ts",
-        "src/pages/ProofPanel.tsx",
-        "src/components/ProofTable.tsx"
-      ],
-      "today": [
-        "api",
-        "script",
-        "ui"
-      ]
-    },
-    {
-      "name": "releasebook-ui#343: queries and mocks only",
-      "role": "ui",
-      "files": [
-        "src/queries/useProofRecords.ts",
-        "src/mocks/handlers/proof.ts"
-      ],
-      "today": [
-        "api"
-      ]
-    },
-    {
-      "name": "a UI repo: hooks, utils and a build script",
-      "role": "ui",
-      "files": [
-        "src/hooks/useThing.ts",
-        "src/utils/format.ts",
-        "scripts/gen-icons.mjs"
-      ],
-      "today": [
-        "api",
-        "script"
-      ]
-    },
-    {
-      "name": "a UI repo: docs only",
-      "role": "ui",
-      "files": [
-        "README.md",
-        "docs/guide.md"
-      ],
-      "today": [
-        "ci"
-      ]
-    },
-    {
-      "name": "an api repo: service, route, migration",
-      "role": "api",
-      "files": [
-        "src/orders/service.ts",
-        "src/orders/routes.ts",
-        "db/migrations/001_init.sql"
-      ],
-      "today": [
-        "api",
-        "script"
-      ]
-    },
-    {
-      "name": "an api repo: a page-like folder on the server (152)",
-      "role": "api",
-      "files": [
-        "server/src/components/aws/s3.ts",
-        "backend/pages/list.js"
-      ],
-      "today": [
-        "api"
-      ]
-    },
-    {
-      "name": "an api repo: a test file counts as script (152)",
-      "role": "api",
-      "files": [
-        "src/route/recent-auth-coverage.unit.test.ts"
-      ],
-      "today": [
-        "script"
-      ]
-    },
-    {
-      "name": "a mixed repo: page and service",
-      "role": "mixed",
-      "files": [
-        "src/pages/Login.tsx",
-        "src/orders.ts"
-      ],
-      "today": [
-        "api",
-        "ui"
-      ]
-    },
-    {
-      "name": "an unprofiled repo: page and service",
-      "role": null,
-      "files": [
-        "src/pages/Login.tsx",
-        "src/orders.ts"
-      ],
-      "today": [
-        "api",
-        "ui"
-      ]
-    },
-    {
-      "name": "a library repo: source and tests",
-      "role": "library",
-      "files": [
-        "src/index.ts",
-        "src/index.test.ts"
-      ],
-      "today": [
-        "api",
-        "script"
-      ]
-    },
-    {
-      "name": "an infra repo: workflow and docs",
-      "role": "infra",
-      "files": [
-        ".github/workflows/ci.yml",
-        "docs/runbook.md"
-      ],
-      "today": [
-        "ci"
-      ]
-    },
-    {
-      "name": "dependency files only",
-      "role": "ui",
-      "files": [
-        "package.json",
-        "package-lock.json"
-      ],
-      "today": [
-        "ci"
-      ]
-    },
-    {
-      "name": "no files",
-      "role": "ui",
-      "files": [],
-      "today": []
-    }
-  ]
+ "note": "classifyFiles(files) as of v0.42.0 (path rules only). \"role\" is the repo role of the project profile; the restructure flips the ui-role cases that path rules get wrong (releasebook-ui#343). `before` is what v0.42.0 answered from path rules alone; `expected` is what the repo role (and evalPaths) decide since the restructure. Only the three ui-role cases differ.",
+ "cases": [
+  {
+   "name": "releasebook-ui#343: a UI-only task (queries, mocks, integration e2e, a page)",
+   "role": "ui",
+   "files": [
+    "src/queries/useProofRecords.ts",
+    "src/queries/keys.ts",
+    "src/mocks/handlers/proof.ts",
+    "src/mocks/fixtures/proof-records.json",
+    "e2e/integration/proof-panel.spec.ts",
+    "src/pages/ProofPanel.tsx",
+    "src/components/ProofTable.tsx"
+   ],
+   "before": [
+    "api",
+    "script",
+    "ui"
+   ],
+   "expected": [
+    "script",
+    "ui"
+   ]
+  },
+  {
+   "name": "releasebook-ui#343: queries and mocks only",
+   "role": "ui",
+   "files": [
+    "src/queries/useProofRecords.ts",
+    "src/mocks/handlers/proof.ts"
+   ],
+   "before": [
+    "api"
+   ],
+   "expected": [
+    "ui"
+   ]
+  },
+  {
+   "name": "a UI repo: hooks, utils and a build script",
+   "role": "ui",
+   "files": [
+    "src/hooks/useThing.ts",
+    "src/utils/format.ts",
+    "scripts/gen-icons.mjs"
+   ],
+   "before": [
+    "api",
+    "script"
+   ],
+   "expected": [
+    "script",
+    "ui"
+   ]
+  },
+  {
+   "name": "a UI repo: docs only",
+   "role": "ui",
+   "files": [
+    "README.md",
+    "docs/guide.md"
+   ],
+   "before": [
+    "ci"
+   ],
+   "expected": [
+    "ci"
+   ]
+  },
+  {
+   "name": "an api repo: service, route, migration",
+   "role": "api",
+   "files": [
+    "src/orders/service.ts",
+    "src/orders/routes.ts",
+    "db/migrations/001_init.sql"
+   ],
+   "before": [
+    "api",
+    "script"
+   ],
+   "expected": [
+    "api",
+    "script"
+   ]
+  },
+  {
+   "name": "an api repo: a page-like folder on the server (152)",
+   "role": "api",
+   "files": [
+    "server/src/components/aws/s3.ts",
+    "backend/pages/list.js"
+   ],
+   "before": [
+    "api"
+   ],
+   "expected": [
+    "api"
+   ]
+  },
+  {
+   "name": "an api repo: a test file counts as script (152)",
+   "role": "api",
+   "files": [
+    "src/route/recent-auth-coverage.unit.test.ts"
+   ],
+   "before": [
+    "script"
+   ],
+   "expected": [
+    "script"
+   ]
+  },
+  {
+   "name": "a mixed repo: page and service",
+   "role": "mixed",
+   "files": [
+    "src/pages/Login.tsx",
+    "src/orders.ts"
+   ],
+   "before": [
+    "api",
+    "ui"
+   ],
+   "expected": [
+    "api",
+    "ui"
+   ]
+  },
+  {
+   "name": "an unprofiled repo: page and service",
+   "role": null,
+   "files": [
+    "src/pages/Login.tsx",
+    "src/orders.ts"
+   ],
+   "before": [
+    "api",
+    "ui"
+   ],
+   "expected": [
+    "api",
+    "ui"
+   ]
+  },
+  {
+   "name": "a library repo: source and tests",
+   "role": "library",
+   "files": [
+    "src/index.ts",
+    "src/index.test.ts"
+   ],
+   "before": [
+    "api",
+    "script"
+   ],
+   "expected": [
+    "api",
+    "script"
+   ]
+  },
+  {
+   "name": "an infra repo: workflow and docs",
+   "role": "infra",
+   "files": [
+    ".github/workflows/ci.yml",
+    "docs/runbook.md"
+   ],
+   "before": [
+    "ci"
+   ],
+   "expected": [
+    "ci"
+   ]
+  },
+  {
+   "name": "dependency files only",
+   "role": "ui",
+   "files": [
+    "package.json",
+    "package-lock.json"
+   ],
+   "before": [
+    "ci"
+   ],
+   "expected": [
+    "ci"
+   ]
+  },
+  {
+   "name": "no files",
+   "role": "ui",
+   "files": [],
+   "before": [],
+   "expected": []
+  },
+  {
+   "name": "releasebook#546: a prompt-only change under evalPaths",
+   "role": "api",
+   "evalPaths": [
+    "src/prompt/**",
+    "evals/**"
+   ],
+   "files": [
+    "src/prompt/classify.md",
+    "src/prompt/system.ts"
+   ],
+   "before": [
+    "api"
+   ],
+   "expected": [
+    "eval"
+   ]
+  },
+  {
+   "name": "an eval suite and its prompt together with a service change",
+   "role": "api",
+   "evalPaths": [
+    "src/prompt/**",
+    "evals/**"
+   ],
+   "files": [
+    "src/prompt/classify.md",
+    "evals/scenarios.yaml",
+    "src/services/answer.ts"
+   ],
+   "before": [
+    "api"
+   ],
+   "expected": [
+    "api",
+    "eval"
+   ]
+  },
+  {
+   "name": "a prompt file in a repo whose profile marks no evalPaths",
+   "role": "api",
+   "files": [
+    "src/prompt/classify.md"
+   ],
+   "before": [
+    "ci"
+   ],
+   "expected": [
+    "ci"
+   ]
+  },
+  {
+   "name": "a prompt folder in an unprofiled repo",
+   "role": null,
+   "files": [
+    "src/prompt/system.ts"
+   ],
+   "before": [
+    "api"
+   ],
+   "expected": [
+    "api"
+   ]
+  }
+ ]
 }
