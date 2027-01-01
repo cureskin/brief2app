@@ -8,8 +8,8 @@ Every task PR has a `verification-report` artifact for its **current head commit
 
 | Change | The report holds |
 |---|---|
-| **UI** | Header lines, the commands run, pass and fail counts, and a **Screenshots** section: one image per changed screen and state (empty, loading, error, offline, success), taken with Playwright against mock or api-mode data; the base-branch screenshots go in **Before and after**. A short video (`.mp4`, `.mov`, `.webm`) or trace may be attached too. |
-| **API** | The same header, commands and counts, a **Flow proof** section (the changed flow as a Markdown transcript from a local run or the e2e test: each request, its response status and key fields, e.g. `POST /orders -> 201 { "id": "ord_1" }`), and a **Tests** section with the names and results of the tests that cover it. |
+| **UI** | Header lines, the commands run, pass and fail counts, and in **Before and after** the screenshots the e2e test takes of each changed screen and state on the base and on the head. A short video (`.mp4`, `.mov`, `.webm`) or trace may be attached too. |
+| **API** | The same header, commands and counts, a **Tests** section with the names and results of the tests that cover it, and in **Before and after** the test's output on the base and on the head. No request lines. |
 | **Script** | Code with no HTTP surface: scripts, CLIs, jobs and migrations (files under a `scripts/`, `bin/` or `migrations/` folder). The header, commands and counts, and a **Run transcript** section: the real output of the script or its tests in a code block. No request lines. |
 | **CI, workflow or docs only** | The header, commands and counts, an **Output** section (command output in a code block) and **Why no screenshot or flow applies** (one line). |
 
@@ -17,24 +17,57 @@ A change that touches several kinds declares several types (`--type ui,api`). Ev
 
 ## Before and after
 
-Human decision, 2027-01-01: "in the uploaded artifact it should have comparison what was before the change and what is now after the changes." Every report has a `## Before and after` section with one `###` heading per changed screen and state (UI), operation (API) or command (script, CI), each with a **Before** from the base branch and an **After** from the head:
+Human rules, 2027-01-01: "in the uploaded artifact it should have comparison what was before the change and what is now after the changes"; "ideally proof should be uploaded by logs of a test case which was failing and now passing for backend codes, and for ui it can be test screen shot of the scenario being replicated"; "no proof uploaded should be based on dummy html file or logs which are just created to confirm how it is expected to be".
 
-| Change | Before | After |
-|---|---|---|
-| **UI** | A screenshot whose alt text starts with `Before` (`![Before: orders, empty](./orders-empty-before.png)`), or `Before: did not exist` for a new screen. | A screenshot whose alt text starts with `After`, attached like every image. |
-| **API** | The same request and its response on the base, in a code block under a `Before:` line, or `Before: operation did not exist`. | The response on the head, in a code block under `After:`. |
-| **Script** | The command output of the script, CLI, job or migration on the old code, in a code block under `Before:`, or `Before: command did not exist`. | The output on the new code, in a code block under `After:`. |
-| **CI, workflow or docs** | The command output on the old code, in a code block under `Before:`. | The output on the new code, under `After:`. |
+Every report has a `## Before and after` section with one `###` part per changed behaviour. **`proof publish` writes the section from `proof capture` records**; the developer never types a log or draws a screenshot there (the template holds only a comment that shows the shape). Each part is a `Test:` line and one side-by-side table (human review, 2027-01-01):
 
-`proof publish` refuses a report without the section, a `###` part without both sides (an empty code block counts as missing), a UI report with no screenshot pair and an API, script or CI report with no code-block pair. `types.ui.minAttachments` still counts the images of **Screenshots** only; an After image may be the same file as a Screenshots image (reference it twice, attach it once).
+```
+### POST /orders keeps the note
 
-**Taking the Before.** Never stash or switch the developer's worktree. Add a second worktree at the base ref and run the app or the request there, on its own port, with the same mock or fixture data: `git -C <worktree> fetch origin <base>`, `git -C <worktree> worktree add --detach <run-dir>/artifacts/proof/<task-id>/base origin/<base>`, install and start it, take the screenshots or requests, stop it, then `git -C <worktree> worktree remove <that dir>`. A screen, operation or command that the base does not have is `Before: did not exist`.
+Test: `npx jest test/orders.e2e.test.ts -t "keeps the note"` at 1a2b3c4 (base 9f8e7d6)
+
+| Before (main 9f8e7d6) | After (head 1a2b3c4) |
+| --- | --- |
+| <pre>FAIL ... expected 201, received 400</pre> | <pre>PASS ... keeps the note</pre> |
+| exit 1, 2.0 s | exit 0, 1.8 s |
+```
+
+For a UI part the first row holds the two screenshots and the second row the results with each side's output.
+
+| Change | Each part holds |
+|---|---|
+| **API, script, CI** | A `Test:` line (the test command, the head commit and the base commit), then the same test's output on the base (`Before`, normally failing) and on the head (`After`, passing), each in a code block with its commit, exit code and duration. A change with no behaviour change (a refactor, a migration) captures a test that passes on both sides, marked "no behaviour change". |
+| **UI** | The `Test:` line, then the screenshots the e2e test took of the scenario on the base (alt text `Before: ...`) and on the head (`After: ...`), with each side's output. A screen that the base does not have shows as the failing test's screenshot and its failure lines. |
+
+`proof capture <run-id> <owner/repo#n> --test "<command>" --worktree <head worktree> [--base <ref>] [--screenshots <dir>] [--title "<part title>"] [--evidence-test <file> --into <path>] [--no-behaviour-change] [--timeout-sec <n>] [--lines <n>]`:
+
+1. Refuses a head worktree with uncommitted changes (the evidence is of a commit). `--base` defaults to the PR's base branch tip (`gh pr view --json baseRefName`, then `git fetch origin <base>`, `origin/<base>`).
+2. Adds a temporary worktree at the base (`git worktree add --detach`), never touching the developer's worktree, and gets its dependencies: a link to the head's `node_modules` when the lockfiles are the same, else `npm ci` (or `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile`).
+3. Runs the command in the base worktree, then in the head worktree, each with a timeout (default 600 s), and records the commit, exit code, duration and the last lines of output (default 80). It never edits the output.
+4. With `--screenshots <dir>` (relative to each worktree), copies only the images created after that side's run started, and the page text files (`<name>.txt`) the e2e test saved next to them.
+5. Appends one part to `R/artifacts/proof/<owner>__<repo>__<n>/capture.json` (`schemas/proof-capture.schema.json`) with a sha256 of each output and image, and removes the temporary worktree.
+
+Run it once per changed behaviour. `proof publish` then takes the parts for the PR's current head and refuses:
+
+- a part whose test does not pass on the head, or passes on the base without `--no-behaviour-change` (or fails on the base with it);
+- no capture for the head (capture again after every new commit);
+- a `## Before and after` the developer wrote by hand: a code block or an image in it that does not hash-match a capture record of the head;
+- an image attachment that is not a screenshot captured for the head (videos and traces pass through);
+- an `.html` attachment: an HTML file is never evidence;
+- a UI capture whose page text or test output holds one of `proof.demoMarkers` (default `Demo data`, `Sample data`, `Demo mode`, case-insensitive). A UI capture with no page text gets a warning.
+
+**No demo mode.** UI evidence comes from the app running on its real data source, never a demo or sample data mode (human review, 2027-01-01: proof screenshots showed a "Demo data: this page shows sample data" banner). Build and start the app with every feature on and the real data source (the backend service running locally on its local stores and seeded records), have the e2e test save the page text next to each screenshot (for Playwright: `fs.writeFileSync('<name>.txt', await page.locator('body').innerText())` beside `page.screenshot({ path: '<name>.png' })`) or assert that no demo banner is shown, and look at every image before publishing.
+
+**Evidence-only tests.** Committed e2e tests stay happy flows only; edge cases stay in unit and integration tests. When the change is proven by a scenario that is not a happy flow, write an **evidence-only** test outside the repo (`R/artifacts/proof/<task-id>/evidence-tests/<name>`) and pass `--evidence-test <file> --into <path in the repo>`: capture copies it into both worktrees at that path, runs the command, and removes it from both (with any folder it created). It refuses a path that is tracked in the repo or already exists. The part records the test's source, its sha256 and `evidenceOnly: true`, and the report shows "Evidence-only test (not committed)" with the source in a collapsed `<details>` block. The test is never committed.
+
+**Approval.** The PR approval is the proof approval (human decision, 2027-01-01: "lets consider then pr approved as proof approved, no need of separate process of proof approval"). The reviewer reads the report for the head before approving, and the report must exist for the current head before merge.
 
 ## The commands (`R/bin/b2a`, or `brief2app`)
 
 ```
 proof template --type ui,api,script,ci
-proof enable <run-id> [--human-approval]
+proof enable <run-id>
+proof capture <run-id> <owner/repo#n> --test "<command>" --worktree <worktree> [--base <ref>] [--screenshots <dir>] [--title "<part>"] [--evidence-test <file> --into <path>] [--no-behaviour-change]
 proof publish <run-id> <owner/repo#n> --report <report.md> --type <types> --attach <file> --attach <file> --repo <worktree>
 proof check <run-id> [<owner/repo#n>] [--head <sha>]
 proof install
@@ -43,11 +76,10 @@ proof install
 `proof publish` does, in order:
 
 1. Reads the PR from GitHub (`gh pr view`): it must be open; the head sha is GitHub's. With `--repo <worktree>` the checkout must be at that head, and the changed files (`git diff <base>...HEAD`) must be covered by `--type`: a UI file needs `ui`, a file under a `scripts/`, `bin/` or `migrations/` folder needs `script` or `api`, other code needs `api`; only docs and CI files accept `ci`.
-2. Fills `{{HEAD_SHA}}` and validates the report for its types and the attachments (exist, image or video, at most 10 MB and 100 MB, at most 50, every referenced image is attached and has alt text, no linked images, no placeholders left).
-3. Scrubs: authorization headers, cookies, token-like URL parameters and JSON fields, emails (except example and noreply addresses), international phone numbers, internal hosts and private IPs are masked, and the counts are in the result. Secret formats (GitHub, AWS, OpenAI and similar tokens, private keys, JWTs) are never masked silently: the publish is refused. An SVG attachment is text and gets the same check. Screenshots are pixels and cannot be scrubbed: take them from mock data.
+2. Fills `{{HEAD_SHA}}`, renders **Before and after** from the head's capture records (above), adds the captured screenshots to the attachments, and validates the report for its types and the attachments (exist, image or video, never HTML, at most 10 MB and 100 MB, at most 50, every referenced image is attached and has alt text, no linked images, no placeholders left, every `###` part has a `Test:` line with a commit and both sides).
+3. Scrubs: authorization headers, cookies, token-like URL parameters and JSON fields, emails (except example and noreply addresses), international phone numbers, internal hosts and private IPs are masked, and the counts are in the result. Secret formats (GitHub, AWS, OpenAI and similar tokens, private keys, JWTs) are never masked silently: the publish is refused. An SVG attachment is text and gets the same check. Screenshots are pixels and cannot be scrubbed: the e2e test runs on test or fixture data.
 4. Publishes with `gh pr-artifact publish <PR URL> --name verification-report --body-file <scrubbed copy> --commit <head sha> --attach ...` (installing the extension with `gh extension install github/gh-pr-artifact` once if it is missing), reads the artifact list back, and refuses a result that does not show the head.
 5. Records the result in `R/artifacts/proof-records.json` and mirrors `proof` into the PR's `pr-tracker.json` entry.
-6. With `proof.humanApproval.required`: resets the human sign-off for the new report (see **Human sign-off**).
 
 `proof check` is read-only and for watchers: it prints `{ pr, head, status, state, reason }` (`state`: `ok`, `route`, `wait`, `off`) and exits 0, 4 (missing or stale, the developer publishes) or 5 (the list could not be read, or artifacts are unavailable and `whenUnavailable` is `block`). Without a PR it checks every open PR of the run.
 
@@ -56,21 +88,11 @@ proof install
 - `watch-prs` and `pr-digest` read `gh pr-artifact list <n> --commit all --json number,name,commitOid,updatedAt` for each open PR (one call per poll until the head has a report) and give the PR an item of kind `proof`: `proof-missing` (no report), `proof-stale` (the report is for an older head) or `proof-comment` (artifacts unavailable, see below). A `proof` item is `ROUTE` to the developer once the checks have reported, and a PR with one is never `MERGE`. The `MERGE` evidence lists `proof: verification-report for <head>`.
 - A list that cannot be read (network, rate limit) is `WAIT` ("proof: could not be read"), never `ROUTE` and never `MERGE`.
 - The merge rules in `skills/build/reference/phases.md` and the delivery manager's **Mergeable now** list require the proof line.
-- Runs that started before proof existed have no `proof` key in their frozen effective config: `proof.required` is off for them. `proof enable <run-id>` records `proof: { required: true }` in that run's effective config, with its provenance, when the human wants proof there too (`--human-approval` also turns the sign-off on). It never turns anything off, and a run that already has a `proof` key is left as it is, apart from `--human-approval`.
-
-## Human sign-off
-
-Human decision, 2027-01-01: "is there some option where someone can verify the artifact or tell issues, so that a human can confirm the changes or suggest changes. This approval I would prefer to have alongside PR approval." With `proof.humanApproval.required: true` (off by default) a human signs off the report of each head, separately from the PR review:
-
-- **Sign off:** read the verification report and add the label (`proof.humanApproval.label`, default `proof-approved`) to the PR. **Ask for changes:** leave review comments on the PR as usual; they become a fix round, the fix publishes a new report, and the sign-off is asked again.
-- **Bound to the head.** The digest reads the label's newest `labeled` event (time and actor) from the PR snapshot (`timelineItems(itemTypes: [LABELED_EVENT])` in the same GraphQL query) and counts it only when it was added after both the head's proof was published (the artifact version's `updatedAt` from `gh pr-artifact list`, or the time of the marked fallback comment) and the head commit (`committedDate`), by an account that is not a bot or the run's `selfLogin`. A label from an earlier head, or from before a report was published again for the same head, does not count.
-- **Verdict.** A PR whose proof is in order but has no counted sign-off is `WAIT` with "for the human: review the proof for <head> and add the <label> label", never `MERGE`, and the digest prints a `HUMAN <owner/repo#n> ...` line whatever the verdict, so the human can sign off while CI or the review is still running. With a counted sign-off, the `MERGE` evidence adds `proof approved: <label> by <login> for <head>`.
-- **On every publish** `proof publish` creates the label on the repo when missing, removes it from the PR when it is there (it signed off an earlier report), and, with `proof.humanApproval.comment` (default true), posts or updates one sticky PR comment: "Proof updated for <short sha>: please review the verification report and add the <label> label". A failure in these steps is a warning in the result, never an undone publish; the digest does not count the old label anyway.
-- **Guard.** An agent may remove the label (`gh pr edit <n> --repo <repo> --remove-label <label>`) but never add it: `gh pr edit --add-label <label>` is refused, because the sign-off is the human's. The guard reads the label from the run's effective config.
+- Runs that started before proof existed have no `proof` key in their frozen effective config: `proof.required` is off for them. `proof enable <run-id>` records `proof: { required: true }` in that run's effective config, with its provenance, when the human wants proof there too. It never turns anything off, and a run that already has a `proof` key is left as it is.
 
 ## Config
 
-`proof` in the org config ([ORG-SETUP.md section 12](ORG-SETUP.md#12-proof-of-each-change-pull-request-artifacts)): `required` (default true), `humanApproval` (`required`, default false; `label`, default `proof-approved`; `comment`, default true), `artifactName`, `whenUnavailable` (`comment`, `block`, `skip`), and per change type `types.ui.minAttachments`, `types.api.minRequests` and `extraSections` for every type (`ui`, `api`, `script`, `ci`).
+`proof` in the org config ([ORG-SETUP.md section 12](ORG-SETUP.md#12-proof-of-each-change-pull-request-artifacts)): `required` (default true), `artifactName`, `whenUnavailable` (`comment`, `block`, `skip`), `demoMarkers` (text that shows a demo or sample data mode; `[]` turns the check off), and per change type `types.ui.minAttachments` (Before and after parts with screenshots, at least 1) and `extraSections` for every type (`ui`, `api`, `script`, `ci`). `types.api.minRequests` is still accepted and ignored: test logs replace request lines.
 
 ## The feature preview
 
@@ -80,6 +102,7 @@ When artifacts cannot be used (the preview is off for the account, or the extens
 
 ## Limits
 
-- The digest checks that a report exists for the head, not what is in it; `proof publish` checks the content before it publishes, and the reviewer reads it (with `proof.humanApproval`, a human signs it off). Anyone with write access can publish an artifact with that name by hand, and anyone with triage access can add the sign-off label; a run that shares the human's GitHub account cannot tell the human's label from its own except through the guard, which refuses the agent's `--add-label`.
+- The digest checks that a report exists for the head, not what is in it; `proof publish` checks the content before it publishes, and the reviewer reads it before approving the PR. Anyone with write access can publish an artifact with that name by hand, and `capture.json` is a local file: the hashes stop a hand-typed or edited log in a `proof publish` run, not a person who edits the record itself.
 - A report is bound to one head: after merging the default branch into the PR, publish again (the screenshots upload again).
-- Personal data in a screenshot is not detected. Proof uses mock or fixture data only.
+- Personal data in a screenshot is not detected. The e2e test runs on test or fixture data only.
+- Only the last lines of each side's output are kept (`--lines`); a long log shows its tail.

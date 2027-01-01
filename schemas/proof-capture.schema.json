@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "proof-capture.schema.json",
+  "title": "brief2app proof capture (R/artifacts/proof/<owner>__<repo>__<n>/capture.json, written by proof capture, read by proof publish)",
+  "type": "object",
+  "required": ["pr", "parts"],
+  "additionalProperties": false,
+  "$defs": {
+    "side": {
+      "type": "object",
+      "required": ["sha", "exit", "timedOut", "durationMs", "output", "outputSha256", "images"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": { "type": "string", "description": "The base ref given to proof capture (base side only)." },
+        "sha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+        "exit": { "type": ["integer", "null"], "description": "Exit code of the test command; null when it timed out." },
+        "timedOut": { "type": "boolean" },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "output": { "type": "string", "description": "The last lines of the command's output (stdout and stderr), unedited." },
+        "outputSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "images": { "type": "array", "items": { "type": "object", "required": ["file", "sha256"], "additionalProperties": false, "properties": {
+          "file": { "type": "string", "description": "Copied screenshot, relative to the capture folder." },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } } },
+        "pages": { "type": "array", "description": "Page text the e2e test saved next to its screenshots (<name>.txt), for the demo marker check.", "items": { "type": "object", "required": ["file", "sha256", "text"], "additionalProperties": false, "properties": {
+          "file": { "type": "string" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "text": { "type": "string" } } } }
+      }
+    }
+  },
+  "properties": {
+    "pr": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$" },
+    "parts": { "type": "array", "items": {
+      "type": "object",
+      "required": ["id", "title", "test", "createdAt", "noBehaviourChange", "base", "head"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "test": { "type": "string", "minLength": 1, "description": "The test command, run with sh -c on both sides." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "deps": { "type": "string", "description": "How the base worktree got its dependencies (none, linked, or the install command)." },
+        "noBehaviourChange": { "type": "boolean", "description": "A refactor or migration: the test passes on both sides." },
+        "evidenceOnly": { "const": true, "description": "The test was an evidence-only file copied in for the run and removed after: never committed." },
+        "evidenceTest": { "type": "object", "required": ["path", "source", "sha256"], "additionalProperties": false, "properties": {
+          "path": { "type": "string" }, "source": { "type": "string" }, "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } },
+        "base": { "$ref": "#/$defs/side" },
+        "head": { "$ref": "#/$defs/side" }
+      }
+    } }
+  }
+}

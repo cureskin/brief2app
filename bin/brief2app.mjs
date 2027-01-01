@@ -26,6 +26,7 @@ import * as prWatch from '../lib/pr-watch.mjs';
 import * as prDigest from '../lib/pr-digest.mjs';
 import * as prThreads from '../lib/pr-threads.mjs';
 import * as proofPublish from '../lib/proof-publish.mjs';
+import * as proofCapture from '../lib/proof-capture.mjs';
 import { enableProof, proofConfig } from '../lib/proof.mjs';
 import { PROOF_TYPES, reportTemplate } from '../lib/proof-report.mjs';
 import * as agentHealth from '../lib/agent-health.mjs';
@@ -1924,7 +1925,7 @@ const parseTypes = (v, usage) => {
 };
 
 commands.proof = async ([action, ...args]) => {
-  const usage = 'proof template --type ui,api,script,ci | proof install | proof enable <runId> [--human-approval] | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,script,ci [--attach <file>]... [<file>...] [--repo <worktree> [--base <ref>]] [--no-install] | proof check <runId> [<owner/repo#n>] [--head <sha>]';
+  const usage = 'proof template --type ui,api,script,ci | proof install | proof enable <runId> | proof capture <runId> <owner/repo#n> --test "<command>" --worktree <head worktree> [--base <ref>] [--screenshots <dir>] [--title "<part title>"] [--evidence-test <file> --into <path>] [--no-behaviour-change] [--timeout-sec <n>] [--lines <n>] | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,script,ci [--attach <file>]... [<file>...] [--repo <worktree> [--base <ref>]] [--no-install] | proof check <runId> [<owner/repo#n>] [--head <sha>]';
   if (action === 'template') {
     const { values } = parseArgs({ args, options: { type: { type: 'string' } } });
     process.stdout.write(`${reportTemplate(parseTypes(values.type, usage))}\n`);
@@ -1936,16 +1937,43 @@ commands.proof = async ([action, ...args]) => {
   }
   if (action === 'enable') {
     // a run frozen before proof existed (no proof key): record proof in its effective config (DECISIONS, ADR-033)
-    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { 'human-approval': { type: 'boolean', default: false } } });
+    const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
     if (positionals.length !== 1) throw new UsageError(usage);
     const { dir } = runCtx(positionals[0]);
     const file = path.join(dir, 'effective-config.json');
     const current = effectiveOf(dir);
     if (!current) throw new Error(`no effective-config.json in run ${positionals[0]}`);
-    const { effective, changed } = enableProof(current, { humanApproval: values['human-approval'] });
+    const { effective, changed } = enableProof(current);
     if (changed) writeJson(file, assertValid('effective-config.schema.json', effective, 'effective-config'));
     const cfg = proofConfig(effective.config.proof);
-    out({ changed, required: cfg.required, humanApproval: cfg.humanApproval.required, provenance: effective.provenance?.proof ?? null });
+    out({ changed, required: cfg.required, provenance: effective.provenance?.proof ?? null });
+    return;
+  }
+  if (action === 'capture') {
+    // the Before and after evidence, captured by the CLI, never typed or drawn (ADR-033, human rules 2027-01-01)
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+      test: { type: 'string' }, worktree: { type: 'string' }, base: { type: 'string' }, screenshots: { type: 'string' }, title: { type: 'string' },
+      'evidence-test': { type: 'string' }, into: { type: 'string' }, 'no-behaviour-change': { type: 'boolean', default: false },
+      'timeout-sec': { type: 'string' }, lines: { type: 'string' },
+    } });
+    const [runId, key, ...more] = positionals;
+    if (!runId || !key || more.length || !prThreads.parsePrKey(key) || !values.test || !values.worktree) throw new UsageError(usage);
+    const { dir } = runCtx(runId);
+    const worktree = path.resolve(values.worktree);
+    let base = values.base;
+    if (!base) {
+      // the PR's base branch tip
+      const p = prThreads.parsePrKey(key);
+      const { baseRefName } = JSON.parse(execFileSync('gh', ['pr', 'view', String(p.number), '--repo', p.repo, '--json', 'baseRefName'], { encoding: 'utf8' }));
+      execFileSync('git', ['-C', worktree, 'fetch', '-q', 'origin', baseRefName], { stdio: ['ignore', 'pipe', 'pipe'] });
+      base = `origin/${baseRefName}`;
+    }
+    const num = (v, d) => (v === undefined ? d : Number(v));
+    out(await proofCapture.captureProof({
+      runDir: dir, key, test: values.test, worktree, base, title: values.title ?? null, screenshots: values.screenshots ?? null,
+      evidenceTest: values['evidence-test'] ?? null, into: values.into ?? null, noBehaviourChange: values['no-behaviour-change'],
+      timeoutSec: num(values['timeout-sec'], proofCapture.CAPTURE_DEFAULTS.timeoutSec), lines: num(values.lines, proofCapture.CAPTURE_DEFAULTS.lines),
+    }));
     return;
   }
   if (!['publish', 'check'].includes(action)) throw new UsageError(usage);
@@ -2571,7 +2599,7 @@ Usage: node bin/brief2app.mjs <command> [...]
   port <runId> <taskId> [--name api --name e2e] [--avoid 4200,4201] [--release]   (reserve dev/e2e server ports for a task, one per --name)
   watch-prs <runId> [--interval-sec 120] [--max-minutes 360]   (read-only PR poller: exits 0 when the digest gains a MERGE/ROUTE/RERUN/CLOSED/MERGED line or already has one at start (reason actionable-at-start), a new stall or idle, 8 on timeout)
   pr-digest <runId> [--json]           (one read-only poll of the open PRs (merged/closed tracker entries listed without a gh call): a verdict line per tracked PR, its items, NEXT_MERGE; writes artifacts/pr-digest.json)
-  proof enable <runId> [--human-approval]   (a run frozen before proof existed: record proof.required, and with the flag proof.humanApproval.required, in its effective config; never turns anything off)   proof template --type ui,api,script,ci | proof install | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,script,ci [--attach <file>]... [--repo <worktree>]   (a verification-report pull request artifact for the PR head: validated for the change type, scrubbed, published with gh pr-artifact, recorded in proof-records.json)   proof check <runId> [<owner/repo#n>] [--head <sha>]   (read-only: is there a report for the head? exit 4 missing or stale, 5 unavailable or unreadable)
+  proof enable <runId>   (a run frozen before proof existed: record proof.required in its effective config, with its provenance; never turns anything off)   proof capture <runId> <owner/repo#n> --test "<command>" --worktree <head worktree> [--base <ref>] [--screenshots <dir>] [--title "<part>"] [--evidence-test <file> --into <path>] [--no-behaviour-change]   (runs the test on a temporary base worktree and on the head, records commit, exit, duration, output tail and new screenshots with sha256 in artifacts/proof/<owner>__<repo>__<n>/capture.json; proof publish renders the Before and after from it)   proof template --type ui,api,script,ci | proof install | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,script,ci [--attach <file>]... [--repo <worktree>]   (a verification-report pull request artifact for the PR head: validated for the change type, scrubbed, published with gh pr-artifact, recorded in proof-records.json)   proof check <runId> [<owner/repo#n>] [--head <sha>]   (read-only: is there a report for the head? exit 4 missing or stale, 5 unavailable or unreadable)
   pr-threads <runId> <owner/repo#n>    (read-only GraphQL: every review thread of the PR, all pages; a thread is done only when resolved; prints {pr, checkedAt, complete, open, resolved, replyOrResolve, wait, unresolved: [{id, threadId, path, line, author, title, outdated, lastId, lastAuthor, lastText, action: reply_or_resolve|wait}], unanswered: <the reply_or_resolve ones>}, writes artifacts/pr-threads/<owner>__<repo>__<n>.json; exits 2 while any thread is unresolved or not every page was read)
   resolve-thread <runId> <owner/repo#n> <threadId|rootCommentId> --reason "<accepted: ...>"    (resolves one review thread of a tracked PR, or of an improve/* PR on the improvement target, after the reviewer accepted the change: refused when the thread is resolved or its last comment is ours; logged to logs/orchestrator.jsonl)
   sarif fetch <runId> --pr <owner/repo#n> [--workflow security-scan.yml]   (read-only gh: the b2a-sarif-* artifacts of the PR head's scan run)

@@ -328,19 +328,16 @@ Every task PR publishes a `verification-report` pull request artifact for its he
 ```yaml
 proof:
   required: true               # false: no proof is asked for or checked
-  humanApproval:               # a human signs off each head's report, separate from the PR review (off by default)
-    required: false            # true: WAIT until the label is added after the head's proof was published
-    label: proof-approved      # only the human adds it; proof publish creates it and removes it on a new report
-    comment: true              # proof publish posts or updates one sticky comment asking for the sign-off
   artifactName: verification-report
   whenUnavailable: comment     # comment | block | skip, when artifacts cannot be used
+  demoMarkers: [Demo data, Sample data, Demo mode]   # a UI capture showing one is refused; [] turns it off
   types:
-    ui: { minAttachments: 1 }                # images the Screenshots section holds
-    api: { minRequests: 1 }                  # request lines in the Flow proof section
+    ui: { minAttachments: 1 }                # Before and after parts with the e2e test's screenshots
+    api: {}                                  # a Tests section (minRequests is accepted and ignored)
     script: {}                               # scripts, CLIs, jobs, migrations: a Run transcript section
     ci: { extraSections: [Rollback] }        # extraSections work for every type
 ```
 
-One human step per GitHub account the runs use: **Settings > Feature preview > Pull Request Artifacts > Enable** (public preview, per user). Without it, `whenUnavailable` decides: `comment` (default) has the developer post the report as a PR comment marked for the head; `block` holds the PR at `WAIT` for you to enable the preview; `skip` asks for no proof. A run whose effective config was written before this key existed is not held back; `brief2app proof enable <run-id>` turns proof on for it (add `--human-approval` for the sign-off).
+One human step per GitHub account the runs use: **Settings > Feature preview > Pull Request Artifacts > Enable** (public preview, per user). Without it, `whenUnavailable` decides: `comment` (default) has the developer post the report as a PR comment marked for the head; `block` holds the PR at `WAIT` for you to enable the preview; `skip` asks for no proof. A run whose effective config was written before this key existed is not held back; `brief2app proof enable <run-id>` turns proof on for it.
 
-Every report also holds a **Before and after** section: base-branch screenshots, responses or command output next to the head's ([PROOF.md](PROOF.md#before-and-after)). With `humanApproval.required: true` you read each report and add the `proof-approved` label to sign it off; review comments ask for changes instead ([PROOF.md](PROOF.md#human-sign-off)). The label counts only for the report it was added after, so a new push asks again.
+Every report also holds a **Before and after** section that `proof publish` renders from `proof capture`: the same test's output on the base (failing) and on the head (passing), or the e2e test's screenshots on both sides for a UI change ([PROOF.md](PROOF.md#before-and-after)). Your PR approval is the proof approval: read the report for the head before you approve.

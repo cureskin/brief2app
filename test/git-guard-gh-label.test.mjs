@@ -218,7 +218,7 @@ test('gh pr edit --add-label: only brief2app, on a PR the run may edit', () => {
   assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook --add-label bug', ctx), /allowed only for brief2app, not bug/);
   assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook --add-label brief2app,bug', ctx), /allowed only for brief2app/);
   assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook --add-label', ctx), /allowed only for brief2app, not nothing/);
-  assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook --remove-label brief2app', ctx), /--remove-label is allowed only for proof-approved, not brief2app/);
+  assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook --remove-label brief2app', ctx), /--remove-label is not allowed/);
   assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook', ctx), /--add-label brief2app/);
   assert.match(checkCommand('gh pr comment 7 --repo cureskin/releasebook --add-label brief2app', ctx), /--add-label is not allowed/);
 });

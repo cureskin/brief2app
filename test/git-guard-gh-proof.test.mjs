@@ -1,9 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { checkCommand, checkExtension, checkPrArtifact, proofLabelOf } from '../hooks/scripts/git-guard.mjs';
+import { checkCommand, checkExtension, checkPrArtifact } from '../hooks/scripts/git-guard.mjs';
 
 const ctx = {
   cwd: '/ws/api',
@@ -105,27 +102,4 @@ test('the other gh commands stay as they were', () => {
   assert.match(checkCommand('gh --version', ctx) || '', /is not allowed/);
   assert.match(checkCommand('gh alias set x y', ctx) || '', /is not allowed/);
   assert.match(checkCommand('gh skill install github/gh-pr-artifact', ctx) || '', /is not allowed/);
-});
-
-test('gh pr edit --remove-label: only the proof sign-off label; --add-label of it is the human\'s alone', () => {
-  assert.equal(checkCommand('gh pr edit 12 --repo cureskin/releasebook --remove-label proof-approved', ctx), null);
-  assert.equal(checkCommand('gh pr edit 12 --repo cureskin/releasebook --remove-label=proof-approved', ctx), null);
-  assert.match(checkCommand('gh pr edit 12 --repo cureskin/releasebook --remove-label brief2app', ctx), /--remove-label is allowed only for proof-approved, not brief2app/);
-  assert.match(checkCommand('gh pr edit 12 --repo cureskin/releasebook --remove-label', ctx), /allowed only for proof-approved, not nothing/);
-  assert.match(checkCommand('gh pr edit 12 --repo cureskin/releasebook --add-label proof-approved', ctx), /--add-label proof-approved is for the human only/);
-  assert.match(checkCommand('gh pr edit 12 --repo evil/repo --remove-label proof-approved', ctx), /not allowed/);
-  assert.match(checkCommand('gh pr comment 12 --repo cureskin/releasebook --remove-label proof-approved', ctx), /--remove-label is not allowed/);
-  // the run's configured label (proof.humanApproval.label) replaces the default
-  const custom = { ...ctx, proofLabel: 'qa-ok' };
-  assert.equal(checkCommand('gh pr edit 12 --repo cureskin/releasebook --remove-label qa-ok', custom), null);
-  assert.match(checkCommand('gh pr edit 12 --repo cureskin/releasebook --remove-label proof-approved', custom), /allowed only for qa-ok/);
-  assert.match(checkCommand('gh pr edit 12 --repo cureskin/releasebook --add-label qa-ok', custom), /for the human only/);
-});
-
-test('proofLabelOf reads proof.humanApproval.label from the run\'s effective config, else proof-approved', (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b2a-prooflabel-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  assert.equal(proofLabelOf(dir), 'proof-approved');
-  fs.writeFileSync(path.join(dir, 'effective-config.json'), JSON.stringify({ config: { proof: { humanApproval: { required: true, label: 'qa-ok' } } } }));
-  assert.equal(proofLabelOf(dir), 'qa-ok');
 });
