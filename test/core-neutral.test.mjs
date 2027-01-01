@@ -21,7 +21,7 @@ const ALLOWLIST = [
   { file: 'lib/core/setup/deps.mjs', line: /'\.claude-plugin', 'plugin\.json'/, reason: 'the plugin manifest (.claude-plugin/plugin.json) is the package format; reading its version is runtime-independent' },
   { file: 'lib/core/setup/deps.mjs', line: /npm ci --omit=dev --prefix "\$CLAUDE_PLUGIN_DATA"/, reason: 'install hint for the Claude-only SessionStart install hook; elsewhere npm ci in the plugin root provides the dependencies' },
   { file: 'lib/core/improve/improve-target.mjs', line: /\.claude-plugin/, reason: 'self-improvement targets the plugin repo, whose manifest lives in .claude-plugin/' },
-  { file: 'lib/cli/commands/ci.mjs', line: /'\.claude-plugin', 'marketplace\.json'/, reason: 'ci release-check reads the plugin marketplace manifest of this repo' },
+  { file: 'lib/cli/commands/internal/ci.mjs', line: /'\.claude-plugin', 'marketplace\.json'/, reason: 'ci release-check reads the plugin marketplace manifest of this repo' },
   { file: 'lib/core/project/workspace.mjs', line: /\.claude-plugin/, reason: 'a checkout of the plugin repo is recognised by its manifest (.claude-plugin/plugin.json), the package format under any runtime' },
   { file: 'lib/core/project/repo-facts.mjs', line: /\\\.claude\\\/rules/, reason: 'a fact about an onboarded repo (its existing .claude/rules files), recorded the same under any runtime' },
   { file: 'lib/core/project/project-profile.mjs', line: /^ \* \.claude\/rules, plain Markdown for any agent\)/, reason: 'doc comment: generated rules use the paths: frontmatter of .claude/rules, as plain Markdown for any agent' },

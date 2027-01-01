@@ -58,5 +58,6 @@ test('the help text lists every command and is unchanged', (t) => {
   const help = cli(dir, ['help'], env).stdout.replace(/^brief2app \S+/, 'brief2app <version>');
   if (update) fs.writeFileSync(HELP, help);
   assert.equal(help, fs.readFileSync(HELP, 'utf8'));
-  for (const c of COMMANDS.filter((x) => x !== 'help')) assert.match(help, new RegExp(`(^|\\s|\\|)${c}( |\\||$)`, 'm'), c);
+  const HIDDEN = ['ci']; // maintainer tooling: callable, not listed (lib/cli/commands/internal)
+  for (const c of COMMANDS.filter((x) => x !== 'help' && !HIDDEN.includes(x))) assert.match(help, new RegExp(`(^|\\s|\\|)${c}( |\\||$)`, 'm'), c);
 });
