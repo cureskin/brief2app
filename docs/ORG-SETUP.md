@@ -235,8 +235,8 @@ engines:
 
 **Updates are pin bumps.** brief2app never follows the engines' latest release. `node bin/brief2app.mjs engines outdated` reports newer upstream releases (read-only: `gh api repos/<repo>/releases/latest`, `npm view <package> version`; `unknown` when offline). To move to a newer release, open one plugin PR that changes, together:
 
-1. `PINNED` in `lib/tools.mjs` (the version).
-2. `PINNED_INSTALL` in `lib/tools.mjs`: for codebase-memory-mcp the release `tag` and each platform's `file` and `sha256`, copied from the release's `checksums.txt` and cross-checked with `gh api repos/DeusData/codebase-memory-mcp/releases/tags/<tag> --jq '.assets[] | [.name, .digest]'`; for codegraph, regenerate `defaults/engines/codegraph/package-lock.json` (`version` and the dependency in `package.json`, then `npm install --package-lock-only --ignore-scripts` in that folder) and check the new entries' `integrity` against `npm view @colbymchenry/codegraph@<version> dist.integrity`.
+1. `PINNED` in `lib/infra/tools.mjs` (the version).
+2. `PINNED_INSTALL` in `lib/infra/tools.mjs`: for codebase-memory-mcp the release `tag` and each platform's `file` and `sha256`, copied from the release's `checksums.txt` and cross-checked with `gh api repos/DeusData/codebase-memory-mcp/releases/tags/<tag> --jq '.assets[] | [.name, .digest]'`; for codegraph, regenerate `defaults/engines/codegraph/package-lock.json` (`version` and the dependency in `package.json`, then `npm install --package-lock-only --ignore-scripts` in that folder) and check the new entries' `integrity` against `npm view @colbymchenry/codegraph@<version> dist.integrity`.
 3. Check the new release still has no install script (`npm view <package>@<version> scripts`), the same archive layout, and the CLI commands the adapters call; then run the test suite.
 
 Once that release of the plugin is installed, the next ensure installs the new version and prunes the old one. The retro may propose such a bump; it never proposes turning an engine off.

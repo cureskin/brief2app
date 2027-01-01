@@ -13,10 +13,10 @@ import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
 import { discover } from '../lib/core/profiles/catalog.mjs';
 import * as setup from '../lib/core/setup/setup-migrate.mjs';
 import * as st from '../lib/core/run/state.mjs';
-import * as inst from '../lib/runtime/opencode-install.mjs';
-import * as pkg from '../lib/runtime/opencode-package.mjs';
-import * as op from '../lib/runtime/opencode-plugin.mjs';
-import { exportProfile } from '../lib/runtime/opencode-profile.mjs';
+import * as inst from '../lib/hosts/opencode/install.mjs';
+import * as pkg from '../lib/hosts/opencode/package.mjs';
+import * as op from '../lib/hosts/opencode/plugin.mjs';
+import { exportProfile } from '../lib/hosts/opencode/profile.mjs';
 import * as prov from '../lib/core/profiles/agent-provenance.mjs';
 import { sha256 } from '../lib/util/fsutil.mjs';
 
@@ -494,7 +494,7 @@ test('a symlink inside the install never leads outside it: a linked skill folder
   inst.uninstall(c.base);
   inst.pruneEmptyDirs(c.base);
   assert.deepEqual(fs.readdirSync(outsideC), before, 'a linked skills folder is neither read, removed from nor pruned');
-  const managed = [...(await import('../lib/runtime/opencode.mjs')).create({ ...process.env, B2A_RUNTIME: 'opencode' }).managedFiles(b.project).keys()];
+  const managed = [...(await import('../lib/hosts/opencode/adapter.mjs')).create({ ...process.env, B2A_RUNTIME: 'opencode' }).managedFiles(b.project).keys()];
   assert.ok(!managed.some((f) => f.includes(`${path.sep}link${path.sep}`) || f.endsWith('linked-file.md')));
 });
 

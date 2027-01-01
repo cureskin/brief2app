@@ -258,7 +258,7 @@ test('the session start of either runtime mirrors; agents.autoRefresh: false onl
   assert.match(on.warnings.join('\n'), /runtimes: mirrored 1 file for the other CLI/);
   assert.equal(fs.existsSync(p.ccAgent('reviewer')), true);
   write(p.ocAgent('reviewer'), OC_AGENT.replace('Review it.', 'x'));
-  assert.match((await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(root)).join('\n'), /updated 1 mirrored file/);
+  assert.match((await (await import('../lib/hosts/opencode/plugin.mjs')).syncGeneratedAgents(root)).join('\n'), /updated 1 mirrored file/);
   assert.match(mirror.sessionStart({ root: null, env: {} }).warnings[0], /could not mirror/);
   assert.match(mirror.warningLines({ root: null, env: {} })[0], /could not check/);
 });

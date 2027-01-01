@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { ROOT, FIX } from '../helpers.mjs';
-import * as opencodePlugin from '../../lib/runtime/opencode-plugin.mjs';
+import * as opencodePlugin from '../../lib/hosts/opencode/plugin.mjs';
 
 const RUN_ID = '20270101-200211-fbd8ea';
 const HOOKS = path.join(ROOT, 'hooks', 'scripts');

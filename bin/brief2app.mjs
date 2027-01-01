@@ -44,15 +44,15 @@ import * as orgProposal from '../lib/core/improve/org-proposal.mjs';
 import { analyzeImpact } from '../lib/core/impact/impact-analyze.mjs';
 import { affected as affectedSet, ciEvidence } from '../lib/core/impact/affected.mjs';
 import * as retroMetrics from '../lib/core/improve/retro-metrics.mjs';
-import * as engines from '../lib/engines/index.mjs';
-import * as engineInstall from '../lib/engines/install.mjs';
-import { ENGINE_ENV } from '../lib/tools.mjs';
+import * as engines from '../lib/infra/engines/index.mjs';
+import * as engineInstall from '../lib/infra/engines/install.mjs';
+import { ENGINE_ENV } from '../lib/infra/tools.mjs';
 import * as adr from '../lib/core/project/adr.mjs';
-import { dataDirs, hosts, runtime, RUNTIMES, sharedDataDir } from '../lib/runtime/index.mjs';
-import { unsupported as unsupportedIn } from '../lib/runtime/neutral.mjs';
+import { dataDirs, hosts, runtime, RUNTIMES, sharedDataDir } from '../lib/hosts/index.mjs';
+import { unsupported as unsupportedIn } from '../lib/hosts/neutral/adapter.mjs';
 import { writeRunBin } from '../lib/core/run/run-bin.mjs';
-import { ensureDeps } from '../lib/deps-install.mjs';
-import * as opencodeInstall from '../lib/runtime/opencode-install.mjs';
+import { ensureDeps } from '../lib/infra/deps-install.mjs';
+import * as opencodeInstall from '../lib/hosts/opencode/install.mjs';
 import * as registry from '../lib/core/delivery/agents-registry.mjs';
 import * as agentSync from '../lib/core/profiles/agent-sync.mjs';
 import * as runtimesSync from '../lib/core/setup/runtimes-sync.mjs';
@@ -2523,7 +2523,7 @@ commands.engines = async ([action, ...args]) => {
   if (action === 'outdated') {
     const list = engineInstall.outdated(engineInstall.enginePins());
     out({ engines: list, outdated: list.filter((e) => e.status === 'outdated').map((e) => e.id),
-      note: 'Versions change only by a pin bump in a plugin release: PINNED and PINNED_INSTALL in lib/tools.mjs (sha256 or lockfile) in one PR (docs/ORG-SETUP.md section 10). unknown = the upstream check failed (offline or no gh); nothing was changed.' });
+      note: 'Versions change only by a pin bump in a plugin release: PINNED and PINNED_INSTALL in lib/infra/tools.mjs (sha256 or lockfile) in one PR (docs/ORG-SETUP.md section 10). unknown = the upstream check failed (offline or no gh); nothing was changed.' });
     return;
   }
   if (action === 'status') {

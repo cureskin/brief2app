@@ -9,7 +9,7 @@ import path from 'node:path';
 import { SUBST, segments, splitRedirs, stripPrefix } from '../../lib/policy/shell/parse.mjs';
 import { reaches } from '../../lib/util/fsutil.mjs';
 import { isLessonRole, lessonsDir } from '../../lib/core/delivery/lessons.mjs';
-import { agentProfileDirs } from '../../lib/runtime/index.mjs';
+import { agentProfileDirs } from '../../lib/hosts/index.mjs';
 
 export const LESSONS_RULE = 'lessons are written only by "brief2app lessons add|remove" (it validates the text and the evidence); never edit .brief2app/lessons directly';
 export const PROFILE_RULE = 'developer agents never edit agent profiles (their rules, tools and permissions live there); record a lesson with "brief2app lessons add <role> --lesson ... --evidence ..." instead';

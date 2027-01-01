@@ -9,8 +9,8 @@ import path from 'node:path';
 import { ROOT, tmpProject, write, cli } from './helpers.mjs';
 import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
 import { sha256 } from '../lib/util/fsutil.mjs';
-import { depsStamp, ensureDeps, resolvedVersion, satisfies } from '../lib/deps-install.mjs';
-import * as inst from '../lib/runtime/opencode-install.mjs';
+import { depsStamp, ensureDeps, resolvedVersion, satisfies } from '../lib/infra/deps-install.mjs';
+import * as inst from '../lib/hosts/opencode/install.mjs';
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort();
 const PROFILE = (name, role = name) => `---\nname: ${name}\ndescription: ${name}.\ntools: Read\nx-brief2app:\n  role: ${role}\n---\nbody\n`;

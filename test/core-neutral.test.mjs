@@ -1,6 +1,6 @@
-// Boundary check of the runtime adapter layer (docs/ADAPTERS.md): outside lib/runtime/claude*.mjs, the core
+// Boundary check of the runtime adapter layer (docs/ADAPTERS.md): outside lib/hosts/claude-code/, the core
 // (lib/ and the CLI in bin/) must not name Claude Code's env vars or config folders, and outside
-// lib/runtime/opencode*.mjs it must not name opencode's (OPENCODE, OPENCODE_*, the .opencode folder). Each exception
+// lib/hosts/opencode/ it must not name opencode's (OPENCODE, OPENCODE_*, the .opencode folder). Each exception
 // is listed below with its reason, matched per line, so a new reference in an allowlisted file still fails.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,10 +11,10 @@ import { ROOT } from './helpers.mjs';
 // CLAUDE_* env vars, CLAUDECODE, and a `.claude` path segment (.claude/, '.claude', ~/.claude, .claude-plugin).
 // The look-behind skips host names such as code.claude.com; CLAUDE.md is a repo file name, not a runtime path.
 const FORBIDDEN = /CLAUDE_|\bCLAUDECODE\b|(?<!\w)\.claude\b/;
-const ADAPTER = /^lib\/runtime\/claude[^/]*\.mjs$/;
+const ADAPTER = /^lib\/hosts\/claude-code\/.*\.mjs$/;
 // opencode: its env vars (OPENCODE, OPENCODE_SESSION_ID) and its config folder (.opencode/). The word opencode alone is fine.
 const FORBIDDEN_OPENCODE = /\bOPENCODE\b|OPENCODE_|(?<!\w)\.opencode\b/;
-const ADAPTER_OPENCODE = /^lib\/runtime\/opencode[^/]*\.mjs$/;
+const ADAPTER_OPENCODE = /^lib\/hosts\/opencode\/.*\.mjs$/;
 const SCANNED = ['lib', 'bin'];
 
 const ALLOWLIST = [
@@ -25,7 +25,7 @@ const ALLOWLIST = [
   { file: 'lib/core/project/workspace.mjs', line: /\.claude-plugin/, reason: 'a checkout of the plugin repo is recognised by its manifest (.claude-plugin/plugin.json), the package format under any runtime' },
   { file: 'lib/core/project/repo-facts.mjs', line: /\\\.claude\\\/rules/, reason: 'a fact about an onboarded repo (its existing .claude/rules files), recorded the same under any runtime' },
   { file: 'lib/core/project/project-profile.mjs', line: /^ \* \.claude\/rules, plain Markdown for any agent\)/, reason: 'doc comment: generated rules use the paths: frontmatter of .claude/rules, as plain Markdown for any agent' },
-  { file: 'lib/runtime/opencode.mjs', line: /OPENCODE_DISABLE_CLAUDE_CODE/, reason: 'opencode\'s own switches (named after Claude Code) that stop it reading Claude Code\'s skills folder: the one place that needs both names, since the mirror then copies those skills (ADR-036)' },
+  { file: 'lib/hosts/opencode/adapter.mjs', line: /OPENCODE_DISABLE_CLAUDE_CODE/, reason: 'opencode\'s own switches (named after Claude Code) that stop it reading Claude Code\'s skills folder: the one place that needs both names, since the mirror then copies those skills (ADR-036)' },
   { file: 'lib/core/config/resolve.mjs', line: /env\.CLAUDE_PLUGIN_OPTION_(ORGCONFIGPATH|SELFIMPROVE)\b/, reason: 'fallback for Claude plugin userConfig options; the skills pass the same values as --user-org-config and --user-self-improve, the neutral path' },
 ];
 
@@ -58,8 +58,8 @@ test('the forbidden pattern catches Claude Code specifics and nothing else', () 
   for (const s of ['code.claude.com/docs', 'CLAUDE.md', 'claudeRules', "'./runtime/claude-transcripts.mjs'", 'Claude Code']) {
     assert.ok(!FORBIDDEN.test(s), s);
   }
-  assert.ok(ADAPTER.test('lib/runtime/claude.mjs') && ADAPTER.test('lib/runtime/claude-transcripts.mjs'));
-  assert.ok(!ADAPTER.test('lib/runtime/neutral.mjs') && !ADAPTER.test('lib/runtime/claude/x.mjs'));
+  assert.ok(ADAPTER.test('lib/hosts/claude-code/adapter.mjs') && ADAPTER.test('lib/hosts/claude-code/transcripts.mjs'));
+  assert.ok(!ADAPTER.test('lib/hosts/neutral/adapter.mjs') && !ADAPTER.test('lib/hosts/opencode/x.mjs'));
 });
 
 test('the opencode pattern catches opencode specifics and nothing else', () => {
@@ -69,8 +69,8 @@ test('the opencode pattern catches opencode specifics and nothing else', () => {
   for (const s of ['opencode', 'RUNTIMES.opencode', "'./runtime/opencode-profile.mjs'", 'opencode.ai/docs', 'opencodeInstall', 'the opencode runtime']) {
     assert.ok(!FORBIDDEN_OPENCODE.test(s), s);
   }
-  assert.ok(ADAPTER_OPENCODE.test('lib/runtime/opencode.mjs') && ADAPTER_OPENCODE.test('lib/runtime/opencode-plugin.mjs'));
-  assert.ok(!ADAPTER_OPENCODE.test('lib/runtime/neutral.mjs') && !ADAPTER_OPENCODE.test('lib/runtime/claude.mjs'));
+  assert.ok(ADAPTER_OPENCODE.test('lib/hosts/opencode/adapter.mjs') && ADAPTER_OPENCODE.test('lib/hosts/opencode/plugin.mjs'));
+  assert.ok(!ADAPTER_OPENCODE.test('lib/hosts/neutral/adapter.mjs') && !ADAPTER_OPENCODE.test('lib/hosts/claude-code/adapter.mjs'));
 });
 
 test('core files name no Claude Code env var or folder outside the adapter (allowlist printed)', (t) => {
@@ -78,7 +78,7 @@ test('core files name no Claude Code env var or folder outside the adapter (allo
   for (const a of ALLOWLIST) t.diagnostic(`allowed: ${a.file}: ${a.reason}`);
   const violations = found.filter((f) => !f.allowed);
   assert.deepEqual(violations.map((v) => `${v.file}:${v.lineNo}: ${v.text}`), [],
-    'move the Claude Code specific into lib/runtime/claude.mjs (or add an allowlist entry with its reason)');
+    'move the Claude Code specific into lib/hosts/claude-code/adapter.mjs (or add an allowlist entry with its reason)');
   const stale = ALLOWLIST.filter((a) => !found.some((f) => f.allowed === a));
   assert.deepEqual(stale.map((a) => `${a.file}: ${a.line}`), [], 'allowlist entries that no longer match anything');
 });

@@ -13,10 +13,10 @@ import { repoFacts } from '../lib/core/project/repo-facts.mjs';
 import { buildSystemIndex } from '../lib/core/project/system-index.mjs';
 import { analyzeImpact } from '../lib/core/impact/impact-analyze.mjs';
 import { validate } from '../lib/util/validate.mjs';
-import * as engines from '../lib/engines/index.mjs';
-import * as cbm from '../lib/engines/codebase-memory.mjs';
-import * as cg from '../lib/engines/codegraph.mjs';
-import { PINNED, ENGINE_ENV, engineEnv, versionIn } from '../lib/tools.mjs';
+import * as engines from '../lib/infra/engines/index.mjs';
+import * as cbm from '../lib/infra/engines/codebase-memory.mjs';
+import * as cg from '../lib/infra/engines/codegraph.mjs';
+import { PINNED, ENGINE_ENV, engineEnv, versionIn } from '../lib/infra/tools.mjs';
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIX, 'engines', name), 'utf8'));
 const ok = (stdout) => ({ code: 0, stdout, stderr: '', error: null });

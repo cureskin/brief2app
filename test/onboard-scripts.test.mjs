@@ -12,7 +12,7 @@ import { methodNames, clientMethods, methodReferences, importsPackage, buildSyst
 import { analyzeImpact, specDiff, unitsOverlap, staticRelatedTests, relatedTests } from '../lib/core/impact/impact-analyze.mjs';
 import { importGraph, loadTypeScript, resolveStatic, astGrepFacts, astGrepRules, redisPrefix } from '../lib/core/impact/code-scan.mjs';
 import YAML from 'yaml';
-import * as tools from '../lib/tools.mjs';
+import * as tools from '../lib/infra/tools.mjs';
 import { validate } from '../lib/util/validate.mjs';
 import { checkReport, analysisErrors } from '../lib/core/impact/impact.mjs';
 

@@ -19,7 +19,7 @@ import * as st from '../lib/core/run/state.mjs';
 import { startAgent, registryFile } from '../lib/core/delivery/agents-registry.mjs';
 import { buildDigest, digestLines } from '../lib/core/delivery/pr-digest.mjs';
 import { writeJson } from '../lib/util/fsutil.mjs';
-import { runtime } from '../lib/runtime/index.mjs';
+import { runtime } from '../lib/hosts/index.mjs';
 
 const CLAUDE = { B2A_RUNTIME: 'claude-code' };
 const OPENCODE = { B2A_RUNTIME: 'opencode' };
@@ -461,7 +461,7 @@ function fakePlugin(dir, name = 'plugin') {
 }
 
 async function install(t, { inputs = { orgConfigPath: '/org.yaml', selfImprove: 'off' } } = {}) { // inputs: null is an install by a plugin that did not record them
-  const inst = await import('../lib/runtime/opencode-install.mjs');
+  const inst = await import('../lib/hosts/opencode/install.mjs');
   const dir = tmpProject(t);
   const pluginRoot = fakePlugin(dir);
   const base = path.join(dir, '.opencode');
@@ -578,7 +578,7 @@ test('install sync: an agent exported from a profile follows its source profile 
 
 test('a per-run profile exported by the install carries no provenance of its source, so it is the install\'s, not a generated profile of its own', async (t) => {
   const { root } = developers(t);
-  const inst = await import('../lib/runtime/opencode-install.mjs');
+  const inst = await import('../lib/hosts/opencode/install.mjs');
   const { discover } = await import('../lib/core/profiles/catalog.mjs');
   const { profiles } = discover({ projectRoot: root, includeUser: false });
   const bare = write(path.join(root, 'bare-api-developer.md'), prov.strip(read(profiles['api-developer'].file)));
@@ -760,8 +760,8 @@ test('CLI: pr-digest and watch-prs show the stale agents as a WARN line', (t) =>
 test('opencode plugin setup: refreshes the generated agents after the dependency step and logs what it did; a failure never stops setup', async (t) => {
   const { root, api, profileDir, rt } = developers(t, OPENCODE);
   ageDeveloper(api, { profileDir, rt });
-  const lines = await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(root);
+  const lines = await (await import('../lib/hosts/opencode/plugin.mjs')).syncGeneratedAgents(root);
   assert.match(lines.join('\n'), /refreshed 1 generated agent file after a plugin update \(api-developer\.md\)/);
   assert.doesNotMatch(read(api), /an older plugin/);
-  assert.deepEqual(await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(root), []);
+  assert.deepEqual(await (await import('../lib/hosts/opencode/plugin.mjs')).syncGeneratedAgents(root), []);
 });

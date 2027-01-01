@@ -4,7 +4,7 @@
 // manifest says nobody edited, after the engine's backup (the manifest is rewritten from what was really removed); an edited one stays with a WARN, and the package plugin then leaves
 // that agent, skill or command to the file. `recheck`: a project that gets the package plugin later is migrated then, not
 // recorded as done now. Deterministic and idempotent; nothing is read outside the project.
-import { hosts } from '../lib/runtime/index.mjs';
+import { hosts } from '../lib/hosts/index.mjs';
 
 function plan({ root, env }) {
   const steps = [];

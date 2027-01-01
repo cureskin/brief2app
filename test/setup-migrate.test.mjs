@@ -12,8 +12,8 @@ import * as pp from '../lib/core/project/project-profile.mjs';
 import * as setup from '../lib/core/setup/setup-migrate.mjs';
 import { startAgent, stopAgent, registryFile } from '../lib/core/delivery/agents-registry.mjs';
 import { sha256 } from '../lib/util/fsutil.mjs';
-import { runtime } from '../lib/runtime/index.mjs';
-import { exportProfile, INSTALL_MARKER } from '../lib/runtime/opencode-profile.mjs';
+import { runtime } from '../lib/hosts/index.mjs';
+import { exportProfile, INSTALL_MARKER } from '../lib/hosts/opencode/profile.mjs';
 import * as st from '../lib/core/run/state.mjs';
 import * as lane from '../lib/core/profiles/agent-lane.mjs';
 import { pluginVersion } from '../lib/core/setup/deps.mjs';
@@ -264,10 +264,10 @@ test('both runtimes run the migrations at session start: the Claude Code hook an
   assert.equal(hook('install-deps', { cwd: a.root }, { CLAUDE_PROJECT_DIR: a.root }).stdout, '', 'nothing to say the second time');
 
   const b = oldLayout(t);
-  const lines = await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(b.root);
+  const lines = await (await import('../lib/hosts/opencode/plugin.mjs')).syncGeneratedAgents(b.root);
   assert.match(lines.join('\n'), /setup: migrated from v0 to v3/);
   assert.ok(fs.existsSync(b.oc('web-developer')));
-  assert.deepEqual(await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(b.root), []);
+  assert.deepEqual(await (await import('../lib/hosts/opencode/plugin.mjs')).syncGeneratedAgents(b.root), []);
 });
 
 test('a failed migration at session start does not stop the later steps from being skipped or the session from starting', async (t) => {

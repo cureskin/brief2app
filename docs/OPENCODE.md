@@ -43,11 +43,11 @@ To pass options, or to set it up for one project only, write the entry yourself,
 
 A value that cannot be used (a quote or a line break in `orgConfig`, a `selfImprove` that is not one of the three) and any other key is reported on stderr once at start and ignored: a bad option never stops the plugin.
 
-What the plugin does at start (`opencode/server.js`, `lib/runtime/opencode-package.mjs`), with nothing copied into your project:
+What the plugin does at start (`opencode/server.js`, `lib/hosts/opencode/package.mjs`), with nothing copied into your project:
 
 | Registered with opencode | From |
 |---|---|
-| every agent of the catalog (the plugin's, the org's `extensions.agentProfiles`, the project's) as `mode: subagent`, with the same `permissions` and model the file install exports | `ctx.agent.transform`, through `lib/runtime/opencode-profile.mjs` |
+| every agent of the catalog (the plugin's, the org's `extensions.agentProfiles`, the project's) as `mode: subagent`, with the same `permissions` and model the file install exports | `ctx.agent.transform`, through `lib/hosts/opencode/profile.mjs` |
 | the skills, with Claude Code's substitutions resolved from the plugin's own folder and data dir | `ctx.skill.transform`; the rendered folders (a skill's reference files are read from disk) are a cache in `<opencode data dir>/brief2app/skills`, rewritten when they change |
 | `/brief2app-build`, `/brief2app-approve`, `/brief2app-status`, `/brief2app-discover`, `/brief2app-config`, `/brief2app-retro`, `/brief2app-onboard` | `ctx.command.transform`: each loads its skill with the arguments |
 | the guards and checks (see [What the plugin does](#what-the-plugin-does)) | the same code as the file install's plugin |

@@ -13,7 +13,7 @@ import { validate } from '../../lib/util/validate.mjs';
 import { discover } from '../../lib/core/profiles/catalog.mjs';
 import { isInside, readJsonIfExists, writeJson } from '../../lib/util/fsutil.mjs';
 import { isForegroundRole } from '../../lib/core/delivery/agent-health.mjs';
-import { readTranscript } from '../../lib/runtime/claude-transcripts.mjs';
+import { readTranscript } from '../../lib/hosts/claude-code/transcripts.mjs';
 import { fixRoundThreadErrors } from '../../lib/core/delivery/pr-threads.mjs';
 
 export const MAX_SHELL_BLOCKS = 2;

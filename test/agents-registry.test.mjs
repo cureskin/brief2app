@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { registryFile, readRegistry, startAgent, stopAgent } from '../lib/core/delivery/agents-registry.mjs';
-import { checkAgents, checkSession } from '../lib/runtime/claude-transcripts.mjs';
+import { checkAgents, checkSession } from '../lib/hosts/claude-code/transcripts.mjs';
 import { tmpProject, cli, write, FIX } from './helpers.mjs';
 
 const T0 = Date.parse('2026-12-27T10:00:00Z');

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isPollingLoop, isBlindSleep, isPatternKill, isForegroundRole, stallKeys } from '../lib/core/delivery/agent-health.mjs';
-import { analyzeTranscript, endedAgents, checkAgents, checkSession, projectTranscriptDir } from '../lib/runtime/claude-transcripts.mjs';
+import { analyzeTranscript, endedAgents, checkAgents, checkSession, projectTranscriptDir } from '../lib/hosts/claude-code/transcripts.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
 const T0 = Date.parse('2026-12-08T10:00:00Z');

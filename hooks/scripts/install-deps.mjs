@@ -4,8 +4,8 @@
 // up to date with the plugin: pending setup migrations first, then the agent refresh and the runtime mirror (lib/core/setup/session-start.mjs,
 // ADR-034 and ADR-036; after the install, since it needs the dependencies).
 import { fileURLToPath } from 'node:url';
-import { ensureDeps } from '../../lib/deps-install.mjs';
-import { dataDirs } from '../../lib/runtime/index.mjs';
+import { ensureDeps } from '../../lib/infra/deps-install.mjs';
+import { dataDirs } from '../../lib/hosts/index.mjs';
 import { projectRootOf, readInput } from './_hook.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));

@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './helpers.mjs';
 import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
-import { SKILL_VARS, SKILL_VAR_PATTERN } from '../lib/runtime/claude.mjs';
-import * as sk from '../lib/runtime/opencode-skills.mjs';
+import { SKILL_VARS, SKILL_VAR_PATTERN } from '../lib/hosts/claude-code/adapter.mjs';
+import * as sk from '../lib/hosts/opencode/skills.mjs';
 
 const ctx = { pluginRoot: ROOT, dataDir: '/data/b2a', skillsDir: '/proj/.opencode/skills', orgConfigPath: 'github:acme/org/config.yaml@main', selfImprove: 'local' };
 const SKILLS = fs.readdirSync(path.join(ROOT, 'skills'));

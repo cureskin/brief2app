@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { context, plannedAdoptions } from '../lib/core/profiles/agent-sync.mjs';
 import { sha256 } from '../lib/util/fsutil.mjs';
-import { hosts } from '../lib/runtime/index.mjs';
+import { hosts } from '../lib/hosts/index.mjs';
 
 const sha = (file) => (fs.existsSync(file) ? sha256(fs.readFileSync(file)) : null);
 

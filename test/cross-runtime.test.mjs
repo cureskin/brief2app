@@ -9,11 +9,11 @@ import path from 'node:path';
 import { tmpProject, cli, write, FIX } from './helpers.mjs';
 import { workspaceOf, driveRound, jsonOf, stateOf } from './workspace-helpers.mjs';
 import * as st from '../lib/core/run/state.mjs';
-import { dataDirs, sharedDataDir } from '../lib/runtime/index.mjs';
-import { pluginDataDirs } from '../lib/runtime/claude.mjs';
-import { ensureDeps } from '../lib/deps-install.mjs';
-import { adopt, ensureEngine, installed, MARKER } from '../lib/engines/install.mjs';
-import { PINNED } from '../lib/tools.mjs';
+import { dataDirs, sharedDataDir } from '../lib/hosts/index.mjs';
+import { pluginDataDirs } from '../lib/hosts/claude-code/adapter.mjs';
+import { ensureDeps } from '../lib/infra/deps-install.mjs';
+import { adopt, ensureEngine, installed, MARKER } from '../lib/infra/engines/install.mjs';
+import { PINNED } from '../lib/infra/tools.mjs';
 import * as scf from '../lib/core/compliance/scf.mjs';
 import { sha256 } from '../lib/util/fsutil.mjs';
 

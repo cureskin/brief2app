@@ -5,7 +5,7 @@
 // the install's copy of one (a copy nobody edited; an edited one stays and the new version goes beside it as `.new`).
 // Deterministic: the copies are rendered from the same sources `brief2app agents refresh` uses.
 import { context, plannedSiblings } from '../lib/core/profiles/agent-sync.mjs';
-import { hosts } from '../lib/runtime/index.mjs';
+import { hosts } from '../lib/hosts/index.mjs';
 
 function steps({ root, env, config }) {
   const owned = new Map(hosts(env).flatMap((h) => [...h.managedFiles(root)]));

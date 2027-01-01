@@ -10,7 +10,7 @@ import { mkRepo, commit, git } from './onboard-helpers.mjs';
 import { writeJson } from '../lib/util/fsutil.mjs';
 import { validate } from '../lib/util/validate.mjs';
 import * as af from '../lib/core/impact/affected.mjs';
-import { TOOL_ENV } from '../lib/tools.mjs';
+import { TOOL_ENV } from '../lib/infra/tools.mjs';
 
 const tmp = (t) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'b2a-affected-'));

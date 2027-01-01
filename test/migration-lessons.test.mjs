@@ -16,7 +16,7 @@ import * as impact from '../lib/core/impact/impact.mjs';
 import * as retroMetrics from '../lib/core/improve/retro-metrics.mjs';
 import { checkProfile, discover } from '../lib/core/profiles/catalog.mjs';
 import { validate } from '../lib/util/validate.mjs';
-import { runtime } from '../lib/runtime/index.mjs';
+import { runtime } from '../lib/hosts/index.mjs';
 
 const CLAUDE = { B2A_RUNTIME: 'claude-code' };
 const OPENCODE = { B2A_RUNTIME: 'opencode' };

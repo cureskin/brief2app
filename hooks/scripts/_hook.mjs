@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendJsonl } from '../../lib/util/fsutil.mjs';
-import { runtime } from '../../lib/runtime/index.mjs';
+import { runtime } from '../../lib/hosts/index.mjs';
 
 export function readInput(stdin = 0) {
   const raw = fs.readFileSync(stdin, 'utf8');
