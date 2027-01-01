@@ -266,6 +266,13 @@ test('changed files decide the types the report must declare', () => {
   assert.deepEqual(classifyFiles(['scripts/README.md', 'docs/scripts/x.sh']), ['ci']);
   assert.deepEqual(classifyFiles(['scripts/views/report.html', 'scripts/run.ts']), ['script', 'ui']);
   assert.deepEqual(classifyFiles(['src/orders.ts', 'scripts/seed.ts']), ['api', 'script']);
+  assert.deepEqual(classifyFiles(['src/route/recent-auth-coverage.unit.test.ts', 'src/route/CLAUDE.md']), ['script']);
+  assert.deepEqual(classifyFiles(['src/pages/login/login.spec.tsx', 'e2e/login.e2e.ts', 'src/__tests__/orders.ts']), ['script']);
+  assert.deepEqual(classifyFiles(['src/orders.ts', 'src/orders.unit.test.ts']), ['api', 'script']);
+  assert.deepEqual(classifyFiles(['src/pages/Login.tsx', 'src/pages/Login.test.tsx']), ['script', 'ui']);
+  assert.deepEqual(missingTypes(['script'], classifyFiles(['src/route/x.unit.test.ts'])), []);
+  assert.deepEqual(missingTypes(['api'], classifyFiles(['src/orders.ts', 'src/orders.unit.test.ts'])), []);
+  assert.deepEqual(missingTypes(['ci'], classifyFiles(['src/route/x.unit.test.ts'])), ['script']);
   assert.deepEqual(classifyFiles(['src/subscripts/x.ts', 'src/binary.ts']), ['api']);
   assert.deepEqual(missingTypes(['script'], ['script']), []);
   assert.deepEqual(missingTypes(['api'], ['script']), []);
