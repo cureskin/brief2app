@@ -48,6 +48,7 @@ Walk every screen and flow through each rule:
 8. **Errors and retries.** Every error says what happened and what to do next. A Retry is offered only when retrying can change the outcome. A banner never reports something the system fixes by itself.
 9. **Data for every section.** Every section's data has a source. Name the field each section reads, and flag sections whose data may be missing.
 10. **States and variants.** Empty, loading, error and offline states, and the variants the data allows (one item, many items, a group of items).
+11. **Compact by default.** A default view shows only what the reader acts on (current status, key details). Secondary details needed only on demand (who approved and when, created or updated by, ids, raw values) sit behind an info button that opens them. Timeline and history views show timestamp, what and who on every entry. Raise a finding when secondary metadata crowds a default view, or when a timeline entry lacks one of the three.
 
 ## Findings
 

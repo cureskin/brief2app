@@ -40,6 +40,8 @@ The app needs a UI when people use it through screens, whether or not the brief 
    - Users can always tell where they are, what just happened, and what to do next.
    - Use familiar platform patterns. Do not invent a new interaction pattern when a standard one exists.
    - Focused information first: secondary or bulky detail (counts, long lists, per-item metadata, history) starts collapsed so the page never looks cluttered. Key status (for example approval gates) stays open.
+   - Compact by default: a default view shows only what the reader acts on (current status, key details). Secondary details needed only on demand (who approved and when, created or updated by, ids, raw values) sit behind an info button that opens them.
+   - Timeline and history views show the timestamp, what happened and who did it on every entry.
    - Show each fact in one place only. Never repeat a status in a strip and again in a card on the same screen.
    - No hidden page-scoping controls: a row or chip click never silently changes what the rest of the page shows. Prefer a table that lists every item.
    - Paired actions sit together (Add and Remove in the same menu); every add or attach has a matching remove.
@@ -99,6 +101,7 @@ The app needs a UI when people use it through screens, whether or not the brief 
 - **First run** is complete without a manual "Re-sync" or "Retry".
 - **Errors and retries:** a Retry only where retrying can change the outcome; no banner for something the system fixes by itself.
 - **Data for every section:** name the field each section reads.
+- **Compact by default:** no secondary metadata (approver and time, created or updated by, ids, raw values) in a default view; it sits behind an info button. Every timeline or history entry shows timestamp, what and who.
 
 When your task gives you `ux-reviewer` findings, fix every blocking and major one, and record each finding and its fix in `prototype/REVIEW.md` (or the spec's change log when there is no prototype).
 
