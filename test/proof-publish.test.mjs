@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cli, tmpProject, write, FIX } from './helpers.mjs';
-import { readJsonIfExists, writeJson } from '../lib/fsutil.mjs';
+import { readJsonIfExists, sha256, writeJson } from '../lib/fsutil.mjs';
 import { proofConfig, commentMarker } from '../lib/proof.mjs';
 import {
   publishProof, checkProof, checkRun, installExtension, recordProof, ProofError, EXIT_PROOF_ROUTE,
@@ -18,7 +18,7 @@ const REPORT = (extra = '') => `# Verification report
 
 Head SHA: {{HEAD_SHA}}
 Change type: ui
-Data: mock
+Data: local
 
 ## Commands run
 
@@ -33,13 +33,33 @@ Failed: 0
 
 ![Orders, empty state](./orders-empty.png)
 
+${extra}
+## Differences from the mocks
+
+- none found
+
 ## Before and after
 
-### Orders, empty
+<!-- proof publish renders this section from b2a proof capture -->
+`;
 
-Before: did not exist
-![After: orders, empty state](./orders-empty.png)
-${extra}`;
+/** One capture part for the head: the test fails on the base and passes on the head; with `shots`, each side has a screenshot. */
+function capturePart(dir, { id = 1, title = 'Orders, empty', shots = true, baseExit = 1, headExit = 0, head = HEAD, noBehaviourChange = false, baseOut = 'FAIL orders.spec.ts\n  x shows the empty state', headOut = 'PASS orders.spec.ts\n  v shows the empty state' } = {}) {
+  fs.mkdirSync(path.join(dir, 'capture'), { recursive: true });
+  const img = (name, bytes) => { fs.writeFileSync(path.join(dir, 'capture', name), bytes); return [{ file: `capture/${name}`, sha256: sha256(bytes) }]; };
+  const side = (sha, exit, output, images) => ({ sha, exit, timedOut: false, durationMs: 1200, output, outputSha256: sha256(output), images });
+  return {
+    id, title, test: 'npx playwright test orders.spec.ts', createdAt: '2026-12-31T09:00:00.000Z', deps: 'linked', noBehaviourChange,
+    ...(shots ? { setup: 'UI ccccccc -> aaaaaaa with VITE_DATA_SOURCE=api; o/api at 4d5e6f7 from main, local MongoDB on 4017, sign-in by its fake OAuth server, orders seeded through the API; app on 3017' } : {}),
+    base: { ref: 'origin/main', ...side('c'.repeat(40), baseExit, baseOut, shots ? img(`${id}-before-1.png`, 'png-before') : []) },
+    head: side(head, headExit, headOut, shots ? img(`${id}-after-1.png`, 'png') : []),
+  };
+}
+function writeCapture(runDir, parts) {
+  const dir = path.join(runDir, 'artifacts', 'proof', 'o__api__7');
+  writeJson(path.join(dir, 'capture.json'), { pr: KEY, parts: parts.map((o, i) => capturePart(dir, { id: i + 1, ...o })) });
+  return dir;
+}
 
 /** A run dir, a report dir with a screenshot and a fake gh that keeps the PR, its artifacts and its comments. */
 function setup(t, world = {}) {
@@ -56,6 +76,7 @@ function setup(t, world = {}) {
     pr: { headRefOid: HEAD, baseRefName: 'main', state: 'OPEN', url: 'https://github.com/o/api/pull/7' },
     list: [], comments: [], installed: true, calls: [], bodies: [], ...world,
   };
+  writeCapture(runDir, world.capture ?? [{}]);
   const gh = (args) => {
     w.calls.push(args);
     const [a, b] = args;
@@ -72,26 +93,6 @@ function setup(t, world = {}) {
     if (a === 'pr' && b === 'comment') {
       w.bodies.push(fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8'));
       return '';
-    }
-    if (a === 'label' && b === 'list') return w.labelExists ? `${args[args.indexOf('--search') + 1]}\n` : '';
-    if (a === 'label' && b === 'create') {
-      w.labelExists = true;
-      return '';
-    }
-    if (a === 'pr' && b === 'edit') {
-      const l = args[args.indexOf('--remove-label') + 1];
-      w.pr.labels = (w.pr.labels || []).filter((x) => x.name !== l);
-      return '';
-    }
-    if (a === 'api' && args.includes('--paginate')) return (w.sticky || []).map((c) => `${c.id}\n`).join('');
-    if (a === 'api' && args[1] === '-X' && args[2] === 'PATCH') {
-      const id = Number(args[3].split('/').at(-1));
-      w.sticky.find((c) => c.id === id).body = args[args.indexOf('-f') + 1].slice('body='.length);
-      return '{}';
-    }
-    if (a === 'api' && args.includes('-f')) {
-      w.sticky = [...(w.sticky || []), { id: 500 + (w.sticky || []).length, body: args[args.indexOf('-f') + 1].slice('body='.length) }];
-      return '{}';
     }
     if (a === 'pr-artifact' && !w.installed) throw Object.assign(new Error('x'), { stderr: 'unknown command "pr-artifact" for "gh"' });
     if (a === 'pr-artifact' && b === 'publish') {
@@ -120,7 +121,7 @@ test('publish: validates, scrubs, publishes for the head, verifies and records',
   fs.writeFileSync(s.report, REPORT('\nTester ana@corp-mail.io, header Authorization: Bearer tok.en.value\n'));
   writeJson(path.join(s.runDir, 'artifacts', 'pr-tracker.json'), { prs: { [KEY]: { url: 'u', state: 'open' } } });
   const r = await publishProof({ ...s.base, repoDir: '/wt' });
-  assert.deepEqual([r.mode, r.status, r.degraded, r.artifactNumber, r.passed, r.failed, r.attachments], ['artifact', 'created', false, 9, 5, 0, 1]);
+  assert.deepEqual([r.mode, r.status, r.degraded, r.artifactNumber, r.passed, r.failed, r.attachments], ['artifact', 'created', false, 9, 5, 0, 3]);
   assert.deepEqual(r.scrubbed, { authorization: 1, email: 1 });
   const publish = s.w.calls.find((c) => c[1] === 'publish');
   assert.deepEqual(publish.slice(0, 4), ['pr-artifact', 'publish', 'https://github.com/o/api/pull/7', '--name']);
@@ -152,7 +153,7 @@ test('publish: without a tracker entry the record is still written; a flat track
 
 test('publish: refuses with every reason listed and publishes nothing', async (t) => {
   const s = setup(t);
-  fs.writeFileSync(s.report, `${REPORT()}\nleaked ${FAKE_TOKEN}\n`);
+  fs.writeFileSync(s.report, REPORT(`\nleaked ${FAKE_TOKEN}\n`));
   await assert.rejects(publishProof({ ...s.base, attach: [] }), (e) => {
     assert.ok(e instanceof ProofError);
     assert.ok(e.errors.some((x) => /referenced but not attached/.test(x)));
@@ -173,7 +174,7 @@ test('publish: the checkout must be at the PR head and the declared type must co
 });
 
 test('publish: a script-only diff publishes with --type script and no request lines; --type ci is refused', async (t) => {
-  const s = setup(t, { changed: 'scripts/db/db-indexes.ts\nscripts/db/db-indexes.test.ts\n' });
+  const s = setup(t, { changed: 'scripts/db/db-indexes.ts\nscripts/db/db-indexes.test.ts\n', capture: [{ title: 'dry run lists the indexes', shots: false }] });
   fs.writeFileSync(s.report, `# Verification report
 
 Head SHA: {{HEAD_SHA}}
@@ -194,18 +195,6 @@ Failed: 0
 \`\`\`
 $ npx jest scripts/db
 Tests: 4 passed, 4 total
-\`\`\`
-
-## Before and after
-
-### \`node scripts/db/db-indexes.ts --dry-run\`
-
-Before: command did not exist
-
-After:
-
-\`\`\`
-would create 2 indexes
 \`\`\`
 `);
   const r = await publishProof({ ...s.base, attach: [], types: ['script'], repoDir: '/wt' });
@@ -335,7 +324,8 @@ test('CLI: proof template prints the skeleton and usage errors exit 64', (t) => 
   const root = tmpProject(t);
   const r = cli(root, ['proof', 'template', '--type', 'ui,api']);
   assert.equal(r.code, 0);
-  assert.match(r.stdout, /## Screenshots[\s\S]*## Flow proof/);
+  assert.match(r.stdout, /## Tests[\s\S]*## Before and after\n\n<!-- proof publish renders this section from b2a proof capture/);
+  assert.doesNotMatch(r.stdout, /## Screenshots|## Flow proof/);
   assert.match(cli(root, ['proof', 'template', '--type', 'script']).stdout, /Change type: script[\s\S]*## Run transcript/);
   for (const bad of [['template'], ['template', '--type', 'ux'], ['nope'], []]) assert.equal(cli(root, ['proof', ...bad]).code, 64, bad.join(' '));
 });
@@ -362,6 +352,7 @@ test('CLI: proof publish through the fake gh, and its usage errors', (t) => {
   const report = path.join(w.dir, 'artifacts', 'proof-in', 'report.md');
   write(report, REPORT());
   write(path.join(w.dir, 'artifacts', 'proof-in', 'orders-empty.png'), 'png');
+  writeCapture(w.dir, [{}]);
   const shot = path.join(w.dir, 'artifacts', 'proof-in', 'orders-empty.png');
   const r = cli(w.root, ['proof', 'publish', w.runId, KEY, '--report', report, '--type', 'ui', '--attach', shot], w.env);
   assert.equal(r.code, 0, r.stderr);
@@ -386,48 +377,6 @@ test('CLI: proof install runs the one allowed extension install', (t) => {
   assert.equal(fs.readFileSync(log, 'utf8').trim(), 'extension install github/gh-pr-artifact');
 });
 
-// ---- the human sign-off (proof.humanApproval, human decision 2027-01-01)
-test('publish with the sign-off required: creates the label, removes a stale one and posts then updates one sticky comment', async (t) => {
-  const { base, w } = setup(t, { pr: { headRefOid: HEAD, baseRefName: 'main', state: 'OPEN', url: 'https://github.com/o/api/pull/7', labels: [{ name: 'brief2app' }, { name: 'proof-approved' }] } });
-  const cfg = proofConfig({ humanApproval: { required: true } });
-  const first = await publishProof({ ...base, cfg });
-  assert.deepEqual(first.signOff, { label: 'proof-approved', removed: true, comment: 'created' });
-  assert.deepEqual(w.pr.labels, [{ name: 'brief2app' }]);
-  assert.ok(w.calls.some((c) => c.join(' ') === 'label create proof-approved --repo o/api --color 0e8a16 --description A human read the verification report of the head'));
-  assert.ok(w.calls.some((c) => c.join(' ') === 'pr edit 7 --repo o/api --remove-label proof-approved'));
-  assert.equal(w.sticky.length, 1);
-  assert.match(w.sticky[0].body, /^<!-- brief2app-proof-approval -->\nProof updated for aaaaaaa: please review the verification report and add the `proof-approved` label/);
-  w.pr.headRefOid = 'b'.repeat(40);
-  const second = await publishProof({ ...base, git: () => { throw new Error('no repo'); }, cfg });
-  assert.deepEqual(second.signOff, { label: 'proof-approved', removed: false, comment: 'updated' });
-  assert.equal(w.sticky.length, 1, 'one sticky comment, updated in place');
-  assert.match(w.sticky[0].body, /Proof updated for bbbbbbb/);
-  assert.deepEqual(second.warnings, ['changed files not checked: pass --repo <worktree> so the declared type is compared with the diff']);
-});
-
-test('publish without the sign-off (the default) touches no label and posts no comment; comment: false skips the comment', async (t) => {
-  const { base, w } = setup(t);
-  const r = await publishProof(base);
-  assert.equal(r.signOff, undefined);
-  assert.ok(!w.calls.some((c) => c[0] === 'label' || (c[0] === 'pr' && c[1] === 'edit') || c[0] === 'api'));
-  const quiet = await publishProof({ ...base, cfg: proofConfig({ humanApproval: { required: true, comment: false } }) });
-  assert.deepEqual(quiet.signOff, { label: 'proof-approved', removed: false, comment: null });
-  assert.equal(w.sticky, undefined);
-});
-
-test('publish: a sign-off step that fails is a warning, never an undone publish', async (t) => {
-  const { base, w } = setup(t, { pr: { headRefOid: HEAD, baseRefName: 'main', state: 'OPEN', url: 'https://github.com/o/api/pull/7', labels: [{ name: 'proof-approved' }] } });
-  const gh = (args) => {
-    if (args[0] === 'label' || (args[0] === 'pr' && args[1] === 'edit') || args[0] === 'api') throw Object.assign(new Error('x'), { stderr: 'HTTP 403: Resource not accessible by integration' });
-    return base.gh(args);
-  };
-  const r = await publishProof({ ...base, gh, cfg: proofConfig({ humanApproval: { required: true } }) });
-  assert.equal(r.mode, 'artifact');
-  assert.deepEqual(r.signOff, { label: 'proof-approved', removed: false, comment: null });
-  assert.equal(r.warnings.filter((x) => /could not (create|remove|post)/.test(x)).length, 3);
-  assert.equal(w.list.length, 1);
-});
-
 test('CLI: proof enable turns proof on for a run frozen before proof existed, through the CLI, and never off', (t) => {
   const w = cliWorld(t);
   const file = path.join(w.dir, 'effective-config.json');
@@ -438,12 +387,36 @@ test('CLI: proof enable turns proof on for a run frozen before proof existed, th
   assert.deepEqual([legacy.json.required, legacy.json.legacy], [false, true]);
   const on = cli(w.root, ['proof', 'enable', w.runId], w.env);
   assert.equal(on.code, 0, on.stderr);
-  assert.deepEqual([on.json.changed, on.json.required, on.json.humanApproval], [true, true, false]);
+  assert.deepEqual([on.json.changed, on.json.required], [true, true]);
   assert.match(on.json.provenance, /^proof enable .* \(the run began before proof existed\)$/);
   assert.deepEqual(readJsonIfExists(file).config.proof, { required: true });
+  assert.equal(cli(w.root, ['proof', 'check', w.runId], w.env).json.required, true);
   assert.equal(cli(w.root, ['proof', 'enable', w.runId], w.env).json.changed, false, 'a second call changes nothing');
-  const signOff = cli(w.root, ['proof', 'enable', w.runId, '--human-approval'], w.env);
-  assert.deepEqual([signOff.json.changed, signOff.json.humanApproval], [true, true]);
-  assert.deepEqual(readJsonIfExists(file).config.proof, { required: true, humanApproval: { required: true } });
   assert.equal(cli(w.root, ['proof', 'enable'], w.env).code, 64);
+});
+
+test('publish: refuses a ui capture in demo mode and warns when a screenshot has no page text', async (t) => {
+  const s = setup(t);
+  const warned = await publishProof(s.base);
+  assert.ok(warned.warnings.some((w) => /has screenshots but no page text/.test(w)));
+  const demo = setup(t, { capture: [{ headOut: 'PASS orders.spec.ts\n  banner: Demo data: this page shows sample data' }] });
+  await assert.rejects(publishProof(demo.base), (e) => e.errors.some((x) => /demo marker "Demo data"/.test(x)));
+  assert.ok(!demo.w.calls.some((c) => c[1] === 'publish'));
+});
+
+test('publish: the Setup line comes from proof capture --setup, and a browser fault is labelled as such', async (t) => {
+  const s = setup(t, { capture: [{ fault: 'GET /orders/summary answers 500 while the list loads' }] });
+  const cap = path.join(s.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json');
+  const rec = readJsonIfExists(cap);
+  rec.parts[0].fault = 'GET /orders/summary answers 500 while the list loads';
+  writeJson(cap, rec);
+  await publishProof(s.base);
+  const body = s.w.bodies[0];
+  assert.match(body, /## Before and after\n\nSetup: UI ccccccc -> aaaaaaa with VITE_DATA_SOURCE=api; o\/api at 4d5e6f7/);
+  assert.match(body, /fault injected in the browser: GET \/orders\/summary answers 500 while the list loads \(produced by the evidence test, not the backend's behaviour\)/);
+  const bare = setup(t);
+  const rec2 = readJsonIfExists(path.join(bare.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json'));
+  delete rec2.parts[0].setup;
+  writeJson(path.join(bare.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json'), rec2);
+  await assert.rejects(publishProof(bare.base), (e) => e.errors.some((x) => /"Setup:" line with the commits \(proof capture --setup/.test(x)));
 });

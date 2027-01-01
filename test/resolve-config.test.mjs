@@ -398,7 +398,7 @@ test('proof defaults on with a comment fallback; an org tunes it and a bad value
   assert.equal(eff.provenance['proof.required'], 'defaults');
   write(path.join(dir, 'on.yaml'), 'schemaVersion: 1\nproof: { required: false, whenUnavailable: block, types: { ui: { minAttachments: 2 }, ci: { extraSections: [Rollback] } } }\n');
   const tuned = (await resolveConfig({ projectRoot: dir, flag: path.join(dir, 'on.yaml') })).config.proof;
-  assert.deepEqual([tuned.required, tuned.whenUnavailable, tuned.types.ui.minAttachments, tuned.types.api.minRequests, tuned.types.ci.extraSections], [false, 'block', 2, 1, ['Rollback']]);
+  assert.deepEqual([tuned.required, tuned.whenUnavailable, tuned.types.ui.minAttachments, tuned.types.api.minRequests, tuned.types.ci.extraSections], [false, 'block', 2, undefined, ['Rollback']]);
   for (const [bad, re] of [
     ['proof: { required: "yes" }', /required/],
     ['proof: { whenUnavailable: ignore }', /allowed: comment, block, skip/],
@@ -406,24 +406,6 @@ test('proof defaults on with a comment fallback; an org tunes it and a bad value
     ['proof: { types: { docs: {} } }', /additional properties "docs"/],
     ['proof: { types: { ui: { minAttachments: -1 } } }', /minAttachments/],
     ['proof: { extra: 1 }', /additional properties "extra"/],
-  ]) {
-    write(path.join(dir, 'bad.yaml'), `schemaVersion: 1\n${bad}\n`);
-    await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'bad.yaml') }), re, bad);
-  }
-});
-
-test('proof.humanApproval: off by default, an org turns it on with its own label, bad values are refused', async (t) => {
-  const dir = tmpProject(t);
-  const eff = await resolveConfig({ projectRoot: dir });
-  assert.deepEqual(eff.config.proof.humanApproval, { required: false, label: 'proof-approved', comment: true });
-  write(path.join(dir, 'on.yaml'), 'schemaVersion: 1\nproof: { humanApproval: { required: true, label: qa-ok, comment: false } }\n');
-  const on = (await resolveConfig({ projectRoot: dir, flag: path.join(dir, 'on.yaml') })).config.proof.humanApproval;
-  assert.deepEqual(on, { required: true, label: 'qa-ok', comment: false });
-  for (const [bad, re] of [
-    ['proof: { humanApproval: { required: "yes" } }', /required/],
-    ['proof: { humanApproval: { label: "" } }', /label/],
-    ['proof: { humanApproval: { label: "a,b" } }', /label/],
-    ['proof: { humanApproval: { reviewers: [x] } }', /additional properties "reviewers"/],
   ]) {
     write(path.join(dir, 'bad.yaml'), `schemaVersion: 1\n${bad}\n`);
     await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'bad.yaml') }), re, bad);
