@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.42.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.41.0...brief2app--v0.42.0) (2027-01-01)
+
+
+### Features
+
+* **proof:** captured before/after side by side, no demo mode, PR approval is the proof approval ([#151](https://github.com/flashsprintsolutions/brief2app/issues/151)) ([845e11f](https://github.com/flashsprintsolutions/brief2app/commit/845e11fbaada1581ad4d1e2cd1d191422fb2e6b9))
+* **proof:** human sign-off of the verification report, before/after section, proof enable ([#150](https://github.com/flashsprintsolutions/brief2app/issues/150)) ([10a4d73](https://github.com/flashsprintsolutions/brief2app/commit/10a4d7353f7f13a905eb0129fc08c0a6ed9f08e4))
+
+
+### Bug Fixes
+
+* **proof:** test files need script proof, and server components folders are not UI ([#152](https://github.com/flashsprintsolutions/brief2app/issues/152)) ([9d4ade4](https://github.com/flashsprintsolutions/brief2app/commit/9d4ade4f043677f831cb1c628e74d6d4431e195b))
+
 ## [0.41.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.40.1...brief2app--v0.41.0) (2027-01-01)
 
 
