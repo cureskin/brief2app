@@ -37,3 +37,31 @@ test('every profile that tells an agent to open a pull request names the label a
   assert.match(phases, /LABEL <owner\/repo#n> missing brief2app/);
   assert.match(phases, /--label brief2app/);
 });
+
+test('ensurePrLabel: creates the label only when the repo lacks it, never throws', async () => {
+  const { ensurePrLabel, PR_LABEL_COLOR, PR_LABEL_DESCRIPTION } = await import('../lib/pr-label.mjs');
+  const fake = ({ list, create }) => {
+    const calls = [];
+    const exec = (cmd, args) => {
+      calls.push([cmd, ...args]);
+      if (args[1] === 'list') { if (list instanceof Error) throw list; return list; }
+      if (create instanceof Error) throw create;
+      return '';
+    };
+    return { exec, calls };
+  };
+  let f = fake({ list: 'brief2app\n' });
+  assert.equal(ensurePrLabel('o/r', f.exec), 'exists');
+  assert.equal(f.calls.length, 1);
+  f = fake({ list: 'brief2app-old\n' });
+  assert.equal(ensurePrLabel('o/r', f.exec), 'created');
+  assert.deepEqual(f.calls[1], ['gh', 'label', 'create', 'brief2app', '--repo', 'o/r', '--color', PR_LABEL_COLOR, '--description', PR_LABEL_DESCRIPTION]);
+  f = fake({ list: '', create: new Error('label with name "brief2app" already exists') });
+  assert.equal(ensurePrLabel('o/r', f.exec), 'exists');
+  f = fake({ list: '', create: new Error('HTTP 403') });
+  assert.equal(ensurePrLabel('o/r', f.exec), 'failed');
+  f = fake({ list: new Error('offline') });
+  assert.equal(ensurePrLabel('o/r', f.exec), 'unknown');
+  assert.equal(f.calls.length, 1);
+  assert.equal(ensurePrLabel('', f.exec), 'unknown');
+});

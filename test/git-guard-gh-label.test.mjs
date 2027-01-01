@@ -222,3 +222,21 @@ test('gh pr edit --add-label: only brief2app, on a PR the run may edit', () => {
   assert.match(checkCommand('gh pr edit 7 --repo cureskin/releasebook', ctx), /--add-label brief2app/);
   assert.match(checkCommand('gh pr comment 7 --repo cureskin/releasebook --add-label brief2app', ctx), /--add-label is not allowed/);
 });
+
+test('gh pr create: the guard creates a missing brief2app label on an allowed repo, and only there', () => {
+  const calls = [];
+  const ctx = ctxFor({}, {
+    exec: (cmd, args) => {
+      calls.push(args.slice(0, 2).join(' ') + ' ' + args[args.indexOf('--repo') + 1]);
+      if (args[0] === 'label' && args[1] === 'list') return '';
+      if (args[0] === 'label' && args[1] === 'create') return '';
+      throw new Error('not a git repository');
+    },
+  });
+  assert.equal(checkCommand('gh pr create --repo cureskin/releasebook --title t --label brief2app', ctx), null);
+  assert.deepEqual(calls.filter((c) => c.startsWith('label')), ['label list cureskin/releasebook', 'label create cureskin/releasebook']);
+  calls.length = 0;
+  assert.match(checkCommand('gh pr create --repo evil/repo --title t --label brief2app', ctx), /not allowed/);
+  assert.match(checkCommand('gh pr create --repo cureskin/releasebook --title t', ctx), /add --label brief2app/);
+  assert.deepEqual(calls.filter((c) => c.startsWith('label')), []);
+});
