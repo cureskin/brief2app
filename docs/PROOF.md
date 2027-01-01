@@ -11,6 +11,7 @@ Every task PR has a `verification-report` artifact for its **current head commit
 | **UI** | Header lines (`Data: local`), the commands run, pass and fail counts, a **Differences from the mocks** list, and in **Before and after** the real-backend `Setup:` line and the screenshots the evidence-only e2e test takes of each changed screen and state on the base and on the head (see **The standard for UI proof**). A short video (`.mp4`, `.mov`, `.webm`) or trace may be attached too. |
 | **API** | The same header, commands and counts, a **Tests** section with the names and results of the tests that cover it, and in **Before and after** the test's output on the base and on the head. No request lines. |
 | **Script** | Code with no HTTP surface: scripts, CLIs, jobs and migrations (files under a `scripts/`, `bin/`, `migrations/`, `ci/` or `tools/` folder), and test files (including eval or fixture data such as `*.eval.json`) wherever they sit (`*.test.*`, `*.spec.*`, `*.e2e.*`, or under a `test/`, `tests/`, `__tests__/`, `e2e/` or `spec/` folder), so a test-only change is never asked for screenshots. A UI folder name (`components/`, `pages/`, ...) under a `server/` or `backend/` folder is server code, not UI. The header, commands and counts, and a **Run transcript** section: the real output of the script or its tests in a code block. No request lines. |
+| **Eval** | A prompt or eval-suite change (a file under the repo profile's `evalPaths`, for example `src/prompt/**`). Its proof is repeated eval runs, not one failing test: a fix for answers that vary between runs passes on the base most of the time, so a single test cannot fail there. The header, the commands that ran the suite, counts, and an **Eval runs** section: `Gateway: real` (never a mock) and a table with one row per scenario, failed/runs before on the base and after on the head, the same number of runs each (for example 79/200 before and 0/200 after). `proof publish` checks the section and needs no `proof capture` for an eval-only report. |
 | **CI, workflow or docs only** | The header, commands and counts, an **Output** section (command output in a code block) and **Why no screenshot or flow applies** (one line). |
 
 A change that touches several kinds declares several types (`--type ui,api`). Every report carries `Head SHA`, `Change type`, `Data` (`mock`, `fixture`, `local` or `test`; `none` only for CI or docs changes; never production data), **Commands run**, **Results** with `Passed: <n>` and `Failed: <n>`, and **Before and after** (below). `b2a proof template --type <types>` prints the skeleton.
@@ -112,3 +113,14 @@ When artifacts cannot be used (the preview is off for the account, or the extens
 - A report is bound to one head: after merging the default branch into the PR, publish again (the screenshots upload again).
 - Personal data in a screenshot is not detected. The e2e test runs on test or fixture data only.
 - Only the last lines of each side's output are kept (`--lines`); a long log shows its tail.
+
+## Which type a change needs
+
+`classifyFiles(files, { role, evalPaths })` (`lib/core/proof/proof-report.mjs`) decides, and `proof publish` refuses a `--type` that leaves out a needed one. The **repo role** of the project profile comes first (ADR-040): `system-map.json` `repos[].role` is one of `api`, `ui`, `worker`, `library`, `client`, `infra`, `docs`, `other` (older free text such as "generated client" or "web app" is mapped to one; "mixed" or text that names both a UI and an API leaves the choice to path rules).
+
+- **`ui` repo:** every code file is UI code, so queries, mocks, hooks and integration e2e need `ui` proof, not `api` and `script` proof. Test files and `scripts/`, `bin/`, `migrations/`, `ci/`, `tools/` files stay `script`. The same role makes `review-scope` set `uiChanged` for the UX review.
+- **`api`, mixed or no profile:** path rules as before (a page, component or style file is `ui`; other code `api`; tests and script folders `script`).
+- **Any role:** a file under the repo's `evalPaths` (globs in its `system-map.json` entry) needs `eval`.
+- **Docs, CI and dependency manifests only:** `ci`.
+
+`B2A proof check` and `proof publish` read the proof settings from the run's effective config through one function (`proofConfigOfRun`), so they never disagree about `required`, the artifact name or the demo markers.

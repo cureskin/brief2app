@@ -1,6 +1,6 @@
 # brief2app on opencode
 
-brief2app runs on opencode (2.x) as well as Claude Code. The deterministic core is the same; the opencode adapter (`lib/runtime/opencode*.mjs`, ADR-032) adds the pieces opencode reads: agents, skills, slash commands and one plugin that runs the guards. Since ADR-037 opencode installs and updates all of it through its own plugin manager. Claude Code is unchanged: its manifest, marketplace, hooks, skills and agents are not touched, and nothing here is loaded unless you add the plugin to opencode, run the fallback install command below or set `B2A_RUNTIME=opencode`.
+brief2app runs on opencode (2.x) as well as Claude Code. The deterministic core is the same; the opencode adapter (`lib/hosts/opencode/`, ADR-032) adds the pieces opencode reads: agents, skills, slash commands and one plugin that runs the guards. Since ADR-037 opencode installs and updates all of it through its own plugin manager. Claude Code is unchanged: its manifest, marketplace, hooks, skills and agents are not touched, and nothing here is loaded unless you add the plugin to opencode, run the fallback install command below or set `B2A_RUNTIME=opencode`.
 
 Needs Node 22.8+ and opencode 2.x. The opencode 1.x plugin API (`@opencode-ai/plugin`) is not supported.
 
@@ -135,7 +135,7 @@ The same flow as Claude Code, with opencode's command names:
 | `/brief2app:status` | `/brief2app-status` |
 | `/brief2app:discover`, `:config`, `:retro`, `:onboard` | `/brief2app-discover`, `/brief2app-config`, `/brief2app-retro`, `/brief2app-onboard` |
 
-The CLI works from any terminal: `B2A_RUNTIME=opencode node <plugin>/bin/brief2app.mjs help`.
+The CLI works from any terminal: `node <plugin>/bin/brief2app-opencode.mjs help` (the entry that pins the opencode host; the skills rendered for opencode call it, so no skill text carries `B2A_RUNTIME`).
 
 ## Models
 
@@ -179,7 +179,7 @@ opencode runs subagents as child sessions in the background. The generated skill
 - **After a plugin update**, the generated profiles go stale, and with the fallback install so do its installed agents, skills and commands. The plugin's setup refreshes the ones nobody edited (`agents.autoRefresh`, default true); `brief2app agents status` and `agents refresh` do it on demand ([AGENT-REFRESH.md](AGENT-REFRESH.md)). The package plugin has nothing installed to go stale: its registrations are built at each start. An install made by an older plugin records its options on the next `opencode install`; until then `agents status` reports it as unchecked.
 - **What opencode's docs do not settle** (checked with opencode 2.7.0 and a local plugin folder, not with `opencode plugin add`): whether a `private: true` package, as this one is (it is never published to npm), installs through `plugin add`; which package manager opencode runs for a git plugin (the plugin finds its dependencies beside its folder as npm leaves them, and installs them into its data dir otherwise); and whether `#semver:` accepts the `brief2app--v<x.y.z>` tags.
 - **Companion plugins** (ponytail, superpowers; ADR-031): brief2app detects them from the `plugins` lists of opencode's config files (global, `OPENCODE_CONFIG`, the project's) and from the `.js` and `.ts` files and plugin folders in the global and the project's `.opencode/plugins` folders, reading only that list and matching the plugin's own name: an npm name or a `github:` or git repo name for a package, and for a local file or folder (a path entry, or a file in a `plugins` folder) the `name` in its nearest `package.json` (searched from its folder upwards, never into the `.opencode` folder or above it for a file in `plugins`), never its file name or text elsewhere in a path. A local entry that is named like a companion but has no package.json saying so (`/home/me/ponytail/index.js`, `.opencode/plugins/ponytail.js`) is unknown, not installed, so it never satisfies `require`: add `"name": "ponytail"` to its package.json (a plugin folder) or install the package with the command below; an entry starting with `-` disables a plugin, and one next to an enabling entry makes it unknown, and uses it for the `init-run` warning, `onboard preflight` and `companions.<name>: require`. Install them in opencode with `opencode plugin add @dietrichgebert/ponytail` and the `plugins` entry `superpowers@git+https://github.com/obra/superpowers.git` (opencode 2.0.4 or newer), then restart opencode ([ORG-SETUP.md](ORG-SETUP.md#11-companion-plugins-recommended-or-required)). A plugin that opencode loads some other way (a managed or remote config) is not seen: set the companion to `recommend` or `off` for such a setup.
-- **A Claude Code terminal that starts opencode** shows both runtimes' variables: detection prefers Claude Code there. Set `B2A_RUNTIME=opencode`.
+- **A Claude Code terminal that starts opencode** shows both runtimes' variables: detection prefers Claude Code there. Set `B2A_RUNTIME=opencode`, or call `bin/brief2app-opencode.mjs`.
 
 ## Using both CLIs in one project
 
@@ -214,7 +214,7 @@ This needs a model and is a human check; the automated tests cannot run one.
    ```sh
    mkdir /tmp/b2a-oc-check && cd /tmp/b2a-oc-check && git init -q
    node <plugin>/bin/brief2app.mjs opencode install --project .
-   B2A_RUNTIME=opencode node <plugin>/bin/brief2app.mjs init-run --brief brief.md
+   node <plugin>/bin/brief2app-opencode.mjs init-run --brief brief.md
    ```
 
    (`init-run` makes `.brief2app/active-run`; the guards are active only while it exists. Any short `brief.md` works.)

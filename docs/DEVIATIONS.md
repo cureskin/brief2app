@@ -26,3 +26,6 @@ Each item is a place where the implementation differs from `plan.pdf`, and why. 
 | E2E smoke | auto-approval from fixture | `test/e2e/smoke.sh` approves every pending gate (accepts all undecided gaps) | Same intent; fixture = "approve all" |
 | Node matrix | (unspecified) | 22 / 24 / 26 | Current LTS lines + current |
 | Eval / E2E runs | PRs and nightly in CI | No eval suite; E2E is local only, via the logged-in claude CLI (`npm run e2e`) | No Anthropic key stored in GitHub; maintainers run before merging prompt or agent changes and before releases |
+| Source layout (ADR-040) | (unspecified) | `lib/{core,policy,hosts,infra,cli,util}`; `bin/brief2app.mjs`, the hook scripts and the opencode entries are thin shims; one module per CLI command | The flat `lib/` and the 2,600-line `bin/brief2app.mjs` made every new host or command touch the same files; the package entry points stay where hosts read them |
+| Proof type eval | ui, api, script, ci | adds `eval` for files under the repo profile's `evalPaths` | A prompt change proven by repeated eval runs has no test that fails on the base; see docs/PROOF.md |
+| opencode entry | skill text with `B2A_RUNTIME=opencode` | `bin/brief2app-opencode.mjs` pins the host | The host is a property of the command, not of the skill text |

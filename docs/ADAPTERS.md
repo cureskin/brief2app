@@ -1,6 +1,6 @@
 # Runtime adapters: neutral core, Claude Code and opencode adapters
 
-brief2app's core is plain Node CLIs, JSON files and AGENTS.md-style Markdown, so it runs on agent terminals other than Claude Code. Everything specific to one runtime sits behind the runtime adapter layer in `lib/runtime/` (ADR-024): Claude Code (`claude.mjs`) and opencode (`opencode*.mjs`, ADR-032; guide in [OPENCODE.md](OPENCODE.md)). Nothing changes for a Claude Code user.
+brief2app's core is plain Node CLIs, JSON files and AGENTS.md-style Markdown, so it runs on agent terminals other than Claude Code. Everything specific to one runtime sits behind the host adapter layer in `lib/hosts/` (ADR-024, ADR-040): Claude Code (`lib/hosts/claude-code/`) and opencode (`lib/hosts/opencode/`, ADR-032; guide in [OPENCODE.md](OPENCODE.md)). A host is a thin shim: it turns its tool events into neutral ones, calls the policy engine in `lib/policy/`, and turns the decision back into its own output. Nothing changes for a Claude Code user.
 
 ## How the runtime is chosen
 
@@ -81,10 +81,43 @@ What the opencode adapter does with each Claude-only piece (details and install 
 
 Limits: the tool hook is read from opencode's source and probed with the real binary only up to plugin load (`test/opencode-binary.test.mjs`); that a blocked call stays blocked inside a subagent running a model is a human check ([OPENCODE.md](OPENCODE.md#check-that-a-blocked-command-stays-blocked-in-a-subagent)). The opencode 1.x plugin API (`@opencode-ai/plugin`) is not supported.
 
-Proof of a change (ADR-033) is a neutral CLI: `brief2app proof template|publish|check|install` reads and writes run files and calls `gh` only, so it behaves the same under Claude Code, opencode and the neutral runtime. The guard rule that allows `gh extension install github/gh-pr-artifact` and `gh pr-artifact publish|list|view` lives in `hooks/scripts/git-guard.mjs`, which both adapters call; there is no adapter-specific piece.
+Proof of a change (ADR-033) is a neutral CLI: `brief2app proof template|publish|check|install` reads and writes run files and calls `gh` only, so it behaves the same under Claude Code, opencode and the neutral runtime. The guard rule that allows `gh extension install github/gh-pr-artifact` and `gh pr-artifact publish|list|view` lives in `lib/policy/rules/gh/pr-artifact.mjs`, which both adapters call; there is no adapter-specific piece.
 
 ## The boundary check
 
-`test/core-neutral.test.mjs` fails when a file under `lib/` or `bin/`, other than `lib/runtime/claude*.mjs`, names a `CLAUDE_` env var, `CLAUDECODE` or a `.claude` path segment, and when a file other than `lib/runtime/opencode*.mjs` names an `OPENCODE` env var or a `.opencode` path segment. Each exception is in its allowlist with a reason, matched per line, and the test prints the list. A new Claude Code specific goes into the Claude adapter, with a neutral fallback in `lib/hosts/neutral/adapter.mjs` (or `supported: false`) and a row in the table above.
+`test/core-neutral.test.mjs` fails when a file under `lib/` or `bin/`, other than `lib/hosts/claude-code/`, names a `CLAUDE_` env var, `CLAUDECODE` or a `.claude` path segment, and when a file other than `lib/hosts/opencode/` names an `OPENCODE` env var or a `.opencode` path segment. Each exception is in its allowlist with a reason, matched per line, and the test prints the list. A new Claude Code specific goes into the Claude adapter, with a neutral fallback in `lib/hosts/neutral/adapter.mjs` (or `supported: false`) and a row in the table above.
 
 Code-graph engines (codebase-memory-mcp, codegraph) are neutral CLIs, not adapters (ADR-029, ADR-030): the scripts install and run them under every runtime, and their install and index dirs come from `dataDir()` (`<data dir>/engines/<id>/<version>` and `<id>/index`; else `~/.brief2app/engines`), so the neutral runtime uses `B2A_DATA_DIR`.
+
+## Layout and layers
+
+```
+bin/brief2app.mjs, bin/brief2app-opencode.mjs   entries (5 lines each; the second pins the opencode host)
+hooks/hooks.json, hooks/scripts/*.mjs           Claude Code hook entries (3 lines each: runClaudeHook('<guard>'))
+opencode/server.js, opencode/plugin.mjs         opencode plugin entries
+lib/cli/        one module per command (commands/), the registry, generated help, shared helpers
+lib/core/       host-neutral domain: run, config, plan, budget, cost, delivery, profiles, project, impact, proof, compliance, improve, setup
+lib/policy/     PolicyEvent -> evaluate(event, facts, rules) -> Decision; the rules of every guard (rules/, rules/git/, rules/gh/)
+lib/hosts/      one folder per host (claude-code/, opencode/), neutral/ fallbacks, contract.mjs, shared/
+lib/infra/      processes, engines, dependency install: what touches the machine
+lib/util/       small pure helpers
+```
+
+`test/layers.test.mjs` checks the import direction (util, then core, policy, infra, hosts, cli) and keeps a ratcheting list of the imports that still break it; a new exception fails the test, and so does an entry that was fixed but not removed. `test/core-neutral.test.mjs` keeps host names out of the core.
+
+## The guard flow
+
+`toEvent` (host) builds a `PolicyEvent` (`{ kind, tool, toolInput, cwd, projectRoot, agentType, ... }`), `evaluate` (`lib/policy/engine.mjs`) runs the guard's ordered rules against lazily computed facts (`lib/policy/facts.mjs`: the active run, G2, the improvement repos, the cached fork parents), the first rule that answers decides, and `toOutput` (host) renders the decision: Claude Code's `hookSpecificOutput` deny, `{decision:"block"}` for a stop, or `{systemMessage}` for a warning; opencode throws the reason. A rule returns a string or `{ ruleId, action, reason }`; the rule id is logged in the run's `logs/hooks.jsonl`. `test/corpus/guard-decisions.jsonl` replays 1,456 recorded decisions through both hosts and compares the exact reason text.
+
+## Adding a CLI later
+
+No CLI other than Claude Code and opencode is supported today. To add one, in this order:
+
+1. **Adapter.** Add `lib/hosts/<id>/adapter.mjs` with `ID`, `detected(env)` and `create(env)`, and register it in `RUNTIMES` (`lib/hosts/index.mjs`). `create` returns every method of `BASE_METHODS` in `lib/hosts/contract.mjs` (spread `neutral.create(env)` and override what the CLI has: `projectRoot`, `dataDir`, `sessionId`, `agentProfilesDir`, `modelFor`, `defaultTiers`, `headlessArgs`, `exportProfile`, `transcripts`, `usage`, `telemetryEnv`, `agentsHealth`, `knownDataDirs`) and a `capabilities` Set. A capability in `CAPABILITY_METHODS` (`hooks`, `layout`, ...) needs its methods. `test/contract/host-adapter.test.mjs` runs `assertAdapter` over every registered adapter.
+2. **Guards.** Write the shim: `toEvent(raw)` to the `PolicyEvent`, `decide` through `decideWith(guard, event, ports)` (ports: `exec`, `env`, `pluginRoot`, `cacheDir`, and for stop events `readTranscript`, `collectUsage`), `toOutput(decision)` to what the CLI reads to deny. No rule changes: the rules never see the host. Add the host's lines to `test/corpus/guard-harness.mjs` so the corpus replays through it.
+3. **Content.** Skills, agents and commands are written once in the Claude Code format (ADR-036); the host's mirror renders them (`lib/hosts/<id>/mirror.mjs`, `skills.mjs`, `profile.mjs`). Model names: `defaultTiers()` is the host's own tier map (`{}` when it has none), and `acceptsModel` filters what the CLI can run.
+4. **Entry.** If the CLI cannot set an environment variable for the commands its skills run, add `bin/brief2app-<id>.mjs` that pins `B2A_RUNTIME` and calls `main`, as `bin/brief2app-opencode.mjs` does, and render the skill text to call it. Skill text carries no environment prefix.
+5. **Boundary.** Add the host's folder names and env vars to `test/core-neutral.test.mjs` (its adapter regexes) so they stay out of the core.
+6. **Docs.** A column in the method table above, a section in its own guide, and the limits (what the CLI cannot do).
+
+What a host must not do: write the process environment (`process.env.B2A_RUNTIME = ...`), read a run file itself (the facts do), or decide anything (rules decide; hosts enforce).

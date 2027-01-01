@@ -116,12 +116,13 @@ Every task PR carries a `verification-report` [pull request artifact](https://do
 - [docs/DEVIATIONS.md](docs/DEVIATIONS.md): where the implementation differs from the spec
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): milestone → files → checks
 - [docs/CI.md](docs/CI.md): CI and the release pipeline
+- [docs/ADAPTERS.md](docs/ADAPTERS.md): the source layout, the policy engine and how a new CLI is added
 
 ## Develop
 
 ```sh
 npm ci
-npm test            # node:test, coverage gate 90% lines on lib/ and hooks/
+npm test            # node:test, coverage gate 90% lines on lib/, hooks/, bin/, opencode/ and workflows/
 npm run lint
 npm run validate    # agent profiles + example artifacts against schemas
 claude plugin validate --strict .
