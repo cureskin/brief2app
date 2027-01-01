@@ -258,6 +258,10 @@ test('changed files decide the types the report must declare', () => {
   assert.deepEqual(classifyFiles(['src/orders.ts']), ['api']);
   assert.deepEqual(classifyFiles(['docs/x.md', '.github/workflows/ci.yml', 'README.md']), ['ci']);
   assert.deepEqual(classifyFiles([]), []);
+  assert.deepEqual(classifyFiles(['package.json', 'package-lock.json']), ['ci']);
+  assert.deepEqual(classifyFiles(['server/package.json', 'yarn.lock', 'pnpm-lock.yaml', 'go.sum']), ['ci']);
+  assert.deepEqual(classifyFiles(['package.json', 'src/orders.ts']), ['api']);
+  assert.deepEqual(classifyFiles(['src/package.ts']), ['api']);
   assert.deepEqual(missingTypes(['ci'], ['api', 'ui']), ['ui', 'api']);
   assert.deepEqual(missingTypes(['ui'], ['api']), ['api']);
   assert.deepEqual(missingTypes(['api'], ['ci']), []);
