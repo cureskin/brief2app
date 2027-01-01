@@ -145,6 +145,35 @@ test('publish: the checkout must be at the PR head and the declared type must co
   });
 });
 
+test('publish: a script-only diff publishes with --type script and no request lines; --type ci is refused', async (t) => {
+  const s = setup(t, { changed: 'scripts/db/db-indexes.ts\nscripts/db/db-indexes.test.ts\n' });
+  fs.writeFileSync(s.report, `# Verification report
+
+Head SHA: {{HEAD_SHA}}
+Change type: script
+Data: test
+
+## Commands run
+
+- \`npx jest scripts/db\`: the index script
+
+## Results
+
+Passed: 4
+Failed: 0
+
+## Run transcript
+
+\`\`\`
+$ npx jest scripts/db
+Tests: 4 passed, 4 total
+\`\`\`
+`);
+  const r = await publishProof({ ...s.base, attach: [], types: ['script'], repoDir: '/wt' });
+  assert.deepEqual([r.mode, r.passed, r.types], ['artifact', 4, ['script']]);
+  await assert.rejects(publishProof({ ...s.base, attach: [], types: ['ci'], repoDir: '/wt' }), (e) => e.errors.some((x) => /need script proof but --type is ci/.test(x)));
+});
+
 test('publish: a closed PR, a bad type and a bad key are refused', async (t) => {
   const s = setup(t, { pr: { headRefOid: HEAD, baseRefName: 'main', state: 'MERGED', url: 'u' } });
   await assert.rejects(publishProof(s.base), /is MERGED/);
@@ -268,6 +297,7 @@ test('CLI: proof template prints the skeleton and usage errors exit 64', (t) => 
   const r = cli(root, ['proof', 'template', '--type', 'ui,api']);
   assert.equal(r.code, 0);
   assert.match(r.stdout, /## Screenshots[\s\S]*## Flow proof/);
+  assert.match(cli(root, ['proof', 'template', '--type', 'script']).stdout, /Change type: script[\s\S]*## Run transcript/);
   for (const bad of [['template'], ['template', '--type', 'ux'], ['nope'], []]) assert.equal(cli(root, ['proof', ...bad]).code, 64, bad.join(' '));
 });
 

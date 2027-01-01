@@ -44,7 +44,7 @@ proof:   # every task PR publishes a verification-report pull request artifact f
   required: true
   artifactName: verification-report
   whenUnavailable: comment   # artifacts unusable (preview not enabled, extension missing): comment = post the report as a PR comment; block = WAIT for the human; skip = no proof
-  types: { ui: { minAttachments: 1 }, api: { minRequests: 1 }, ci: {} }
+  types: { ui: { minAttachments: 1 }, api: { minRequests: 1 }, script: {}, ci: {} }
 selfImprove:
   mode: on
   target: auto
