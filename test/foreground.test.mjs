@@ -4,8 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, write } from './helpers.mjs';
 import * as st from '../lib/core/run/state.mjs';
-import { decide as policy, foregroundReason } from '../hooks/scripts/policy-guard.mjs';
-import { decide as artifactDecide, openShellsAtStop, MAX_SHELL_BLOCKS } from '../hooks/scripts/artifact-check.mjs';
+import { policyGuard as policy } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { foregroundReason } from '../lib/policy/rules/foreground.mjs';
+import { artifactCheck as artifactDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { readTranscript } from '../lib/hosts/claude-code/transcripts.mjs';
+import { openShellsAtStop, MAX_SHELL_BLOCKS } from '../lib/policy/rules/artifact-contract.mjs';
 
 const denied = (r) => JSON.parse(r.stdout || '{}').hookSpecificOutput?.permissionDecision === 'deny';
 const reason = (r) => JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason;
@@ -24,11 +27,11 @@ test('foreground rule: developer and integrator subagents may not background com
   const nap = bash('releasebook-ui-developer', 'sleep 150; tail -c 400 /tmp/x/tasks/b1.output');
   assert.ok(denied(nap));
   assert.match(reason(nap), /sleep of 5 s or more is not allowed/);
-  assert.equal(foregroundReason({ tool_name: 'Bash', agent_type: 'brief2app:leadership:delivery-manager', tool_input: { command: 'sleep 60; ls' } }), null, 'other roles may sleep');
+  assert.equal(foregroundReason({ tool: 'Bash', agentType: 'brief2app:leadership:delivery-manager', toolInput: { command: 'sleep 60; ls' } }), null, 'other roles may sleep');
   assert.ok(!denied(bash('releasebook-developer', 'ls', { timeout: 600000 })), 'foreground with a timeout is fine');
   assert.ok(!denied(bash('brief2app:leadership:delivery-manager', 'ls', { run_in_background: true })), 'other roles keep the tool default');
   assert.ok(!denied(bash(undefined, 'ls', { run_in_background: true })), 'the main thread (no agent_type) is not affected');
-  assert.equal(foregroundReason({ tool_name: 'Read', agent_type: 'api-developer', tool_input: {} }), null);
+  assert.equal(foregroundReason({ tool: 'Read', agentType: 'api-developer', toolInput: {} }), null);
 });
 
 const T = '2026-12-08T10:00:00.000Z';
@@ -53,7 +56,7 @@ test('artifact-check holds a developer that stops with a background shell runnin
   assert.equal(ev('brief2app:leadership:tech-lead', 'a2').stdout.includes('background shells'), false, 'other roles are not checked');
   const run = { dir };
   fs.appendFileSync(tr, lines({ type: 'attachment', attachment: { prompt: '<task-notification><task-id>bplay0001</task-id><status>completed</status></task-notification>' } }));
-  assert.deepEqual(openShellsAtStop({ agent_type: 'api-developer', agent_id: 'a3', agent_transcript_path: tr }, run), [], 'completed shell');
-  assert.deepEqual(openShellsAtStop({ agent_type: 'api-developer', agent_id: 'a3' }, run), [], 'no transcript path in the input');
-  assert.deepEqual(openShellsAtStop({ agent_type: 'api-developer', agent_id: 'a3', agent_transcript_path: path.join(root, 'missing.jsonl') }, run), []);
+  assert.deepEqual(openShellsAtStop({ agentType: 'api-developer', agentId: 'a3', transcriptPath: tr }, run, readTranscript), [], 'completed shell');
+  assert.deepEqual(openShellsAtStop({ agentType: 'api-developer', agentId: 'a3' }, run, readTranscript), [], 'no transcript path in the input');
+  assert.deepEqual(openShellsAtStop({ agentType: 'api-developer', agentId: 'a3', transcriptPath: path.join(root, 'missing.jsonl') }, run, readTranscript), []);
 });

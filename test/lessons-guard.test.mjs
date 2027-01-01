@@ -6,8 +6,8 @@ import { readFix, tmpProject } from './helpers.mjs';
 import * as st from '../lib/core/run/state.mjs';
 import * as ap from '../lib/core/run/approvals.mjs';
 import { writeJson } from '../lib/util/fsutil.mjs';
-import { decide } from '../hooks/scripts/policy-guard.mjs';
-import { bashReason, editReason } from '../hooks/scripts/lessons-guard.mjs';
+import { policyGuard as decide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { bashReason, editReason } from '../lib/policy/rules/lessons.mjs';
 
 function setup(t) {
   const root = tmpProject(t);

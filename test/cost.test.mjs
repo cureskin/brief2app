@@ -20,7 +20,7 @@ import { parseYamlSafe } from '../lib/core/config/resolve.mjs';
 import { discover } from '../lib/core/profiles/catalog.mjs';
 import * as budget from '../lib/core/budget/budget.mjs';
 import * as st from '../lib/core/run/state.mjs';
-import { decide as budgetDecide } from '../hooks/scripts/budget-check.mjs';
+import { budgetCheck as budgetDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
 import { ROOT, tmpProject, write } from './helpers.mjs';
 
 const tmp = (t) => {

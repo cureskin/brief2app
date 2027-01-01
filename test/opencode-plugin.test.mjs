@@ -9,8 +9,8 @@ import { tmpProject, readFix } from './helpers.mjs';
 import * as st from '../lib/core/run/state.mjs';
 import * as ap from '../lib/core/run/approvals.mjs';
 import { writeJson, readJsonl, readJsonIfExists } from '../lib/util/fsutil.mjs';
-import { decide as policy } from '../hooks/scripts/policy-guard.mjs';
-import { decide as budgetDecide } from '../hooks/scripts/budget-check.mjs';
+import { policyGuard as policy } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { budgetCheck as budgetDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
 import { startAgent, registryFile } from '../lib/core/delivery/agents-registry.mjs';
 import * as op from '../lib/hosts/opencode/plugin.mjs';
 

@@ -6,10 +6,15 @@ import { tmpProject, readFix, hook, write } from './helpers.mjs';
 import * as st from '../lib/core/run/state.mjs';
 import * as ap from '../lib/core/run/approvals.mjs';
 import { writeJson, readJsonl } from '../lib/util/fsutil.mjs';
-import { decide as policy, installedPackages, isSecretPath } from '../hooks/scripts/policy-guard.mjs';
-import { checkCommand, pushDestinations, decide as gitDecide } from '../hooks/scripts/git-guard.mjs';
-import { extractResult, decide as artifactDecide } from '../hooks/scripts/artifact-check.mjs';
-import { decide as budgetDecide } from '../hooks/scripts/budget-check.mjs';
+import { policyGuard as policy } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { installedPackages } from '../lib/policy/rules/packages.mjs';
+import { isSecretPath } from '../lib/policy/rules/secrets.mjs';
+import { gitGuard as gitDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { checkCommand } from '../lib/policy/rules/git/command.mjs';
+import { pushDestinations } from '../lib/policy/rules/git/push.mjs';
+import { artifactCheck as artifactDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { extractResult } from '../lib/policy/rules/artifact-contract.mjs';
+import { budgetCheck as budgetDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
 import { segments, redirections } from '../lib/policy/shell/parse.mjs';
 
 function setup(t, { g2 = false, config = {} } = {}) {

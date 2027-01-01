@@ -6,7 +6,7 @@
 import { fileURLToPath } from 'node:url';
 import { ensureDeps } from '../../lib/infra/deps-install.mjs';
 import { dataDirs } from '../../lib/hosts/index.mjs';
-import { projectRootOf, readInput } from './_hook.mjs';
+import { projectRootOf, readInput } from '../../lib/hosts/claude-code/hook-shim.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const say = (systemMessage) => process.stdout.write(JSON.stringify({ systemMessage }));

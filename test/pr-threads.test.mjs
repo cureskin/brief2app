@@ -10,8 +10,8 @@ import {
 } from '../lib/core/delivery/pr-threads.mjs';
 import { isOurs } from '../lib/core/delivery/pr-digest.mjs';
 import { THREADS_QUERY, THREADS_PAGE_QUERY, MAX_PAGES } from '../lib/core/delivery/pr-query.mjs';
-import { decide as artifactDecide } from '../hooks/scripts/artifact-check.mjs';
-import { checkCommand } from '../hooks/scripts/git-guard.mjs';
+import { artifactCheck as artifactDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { checkCommand } from '../lib/policy/rules/git/command.mjs';
 
 const KEY = 'example-org/api#7';
 const BOT = 'pr-agent-csk[bot]';

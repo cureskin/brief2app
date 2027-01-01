@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkCommand, ghApiMethod } from '../hooks/scripts/git-guard.mjs';
+import { checkCommand } from '../lib/policy/rules/git/command.mjs';
+import { ghApiMethod } from '../lib/policy/rules/gh/api.mjs';
 import { stripPrefix } from '../lib/policy/shell/parse.mjs';
 
 /** ctx whose exec answers `git -C <dir> remote -v` from `remotes` (dir -> url list); anything else throws. */

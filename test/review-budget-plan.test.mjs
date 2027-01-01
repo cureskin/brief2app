@@ -6,7 +6,7 @@ import { tmpProject, write } from './helpers.mjs';
 import * as st from '../lib/core/run/state.mjs';
 import * as budget from '../lib/core/budget/budget.mjs';
 import { readJsonl } from '../lib/util/fsutil.mjs';
-import { decide } from '../hooks/scripts/budget-check.mjs';
+import { budgetCheck as decide } from '../lib/hosts/claude-code/hook-shim.mjs';
 import { checkPlan, globsOverlap } from '../lib/core/plan/plan.mjs';
 import { normalize } from '../lib/core/plan/gaps.mjs';
 
