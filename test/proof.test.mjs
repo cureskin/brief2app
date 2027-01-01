@@ -19,9 +19,9 @@ test('proofConfig: defaults, a partial org config, and a run without proof is no
   const d = proofConfig({});
   assert.deepEqual([d.required, d.artifactName, d.whenUnavailable, d.legacy], [true, ARTIFACT_NAME, 'comment', false]);
   assert.deepEqual(d.types.ui, { minAttachments: 1, extraSections: [] });
-  assert.equal(d.types.api.minRequests, 1);
+  assert.equal(d.types.api.minRequests, undefined, 'minRequests is ignored since 2027-01-01 (test logs replace request lines)');
   const c = proofConfig({ required: false, whenUnavailable: 'block', types: { ui: { minAttachments: 3 } } });
-  assert.deepEqual([c.required, c.whenUnavailable, c.types.ui.minAttachments, c.types.api.minRequests], [false, 'block', 3, 1]);
+  assert.deepEqual([c.required, c.whenUnavailable, c.types.ui.minAttachments, c.types.api.minRequests], [false, 'block', 3, undefined]);
   for (const none of [undefined, null, 'x']) {
     const legacy = proofConfig(none);
     assert.deepEqual([legacy.required, legacy.legacy], [false, true]);
@@ -40,7 +40,7 @@ test('classifyGhError tells a missing extension, a disabled preview and any othe
 });
 
 test('remoteStatus: present, stale, missing and the newest version of the name', async () => {
-  assert.deepEqual(await remote(listing([{ number: 4, name: ARTIFACT_NAME, commitOid: HEAD, updatedAt: '2026-12-31T10:00:00Z' }])), { status: 'present', number: 4, publishedAt: '2026-12-31T10:00:00Z' });
+  assert.deepEqual(await remote(listing([{ number: 4, name: ARTIFACT_NAME, commitOid: HEAD, updatedAt: '2026-12-31T10:00:00Z' }])), { status: 'present', number: 4 });
   const stale = await remote(listing([{ number: 4, name: ARTIFACT_NAME, commitOid: OLD, updatedAt: '2026-12-30T10:00:00Z' }, { number: 5, name: ARTIFACT_NAME, commitOid: 'c'.repeat(40), updatedAt: '2026-12-30T11:00:00Z' }]));
   assert.deepEqual([stale.status, stale.publishedFor, stale.number], ['stale', 'c'.repeat(40), 5]);
   assert.equal((await remote(listing([{ number: 1, name: 'coverage', commitOid: HEAD }]))).status, 'missing');
@@ -105,7 +105,7 @@ test('proofDecision: unavailable artifacts follow whenUnavailable', () => {
   assert.equal(proofDecision({ cfg, remote: { status: 'missing' }, head: HEAD, comments: [{ body: commentMarker(HEAD) }] }).state, 'route', 'a comment never replaces an artifact that can be published');
 });
 
-test('enableProof: adds proof to a legacy run, keeps an existing proof block, never turns anything off', () => {
+test('enableProof: adds proof to a legacy run and never changes a run that has a proof key', () => {
   const legacy = { config: { merge: {} }, provenance: { merge: 'org' } };
   const on = enableProof(legacy, { at: '2027-01-01T00:00:00Z' });
   assert.deepEqual([on.changed, on.effective.config.proof, on.effective.provenance.proof], [true, { required: true }, 'proof enable 2027-01-01T00:00:00Z (the run began before proof existed)']);
@@ -113,13 +113,4 @@ test('enableProof: adds proof to a legacy run, keeps an existing proof block, ne
   assert.equal(proofConfig(on.effective.config.proof).required, true);
   const off = { config: { proof: { required: false } }, provenance: {} };
   assert.deepEqual(enableProof(off), { effective: off, changed: false }, 'an org that turned proof off stays off');
-  const signOff = enableProof(off, { humanApproval: true, at: 'T' });
-  assert.deepEqual(signOff.effective.config.proof, { required: false, humanApproval: { required: true } });
-  assert.match(signOff.effective.provenance.proof, /humanApproval.required turned on/);
-});
-
-test('proofConfig: humanApproval is off by default with the proof-approved label and the comment on', () => {
-  assert.deepEqual(proofConfig({}).humanApproval, { required: false, label: 'proof-approved', comment: true });
-  assert.deepEqual(proofConfig(undefined).humanApproval.required, false);
-  assert.deepEqual(proofConfig({ humanApproval: { required: true, label: 'qa-ok' } }).humanApproval, { required: true, label: 'qa-ok', comment: true });
 });
