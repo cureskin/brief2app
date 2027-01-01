@@ -32,6 +32,13 @@ Failed: 0
 ## Screenshots
 
 ![Orders, empty state](./orders-empty.png)
+
+## Before and after
+
+### Orders, empty
+
+Before: did not exist
+![After: orders, empty state](./orders-empty.png)
 ${extra}`;
 
 /** A run dir, a report dir with a screenshot and a fake gh that keeps the PR, its artifacts and its comments. */
@@ -65,6 +72,26 @@ function setup(t, world = {}) {
     if (a === 'pr' && b === 'comment') {
       w.bodies.push(fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8'));
       return '';
+    }
+    if (a === 'label' && b === 'create') {
+      if (w.labelExists) throw Object.assign(new Error('x'), { stderr: `label with name "${args[2]}" already exists; use \`--force\` to update its color and description` });
+      w.labelExists = true;
+      return '';
+    }
+    if (a === 'pr' && b === 'edit') {
+      const l = args[args.indexOf('--remove-label') + 1];
+      w.pr.labels = (w.pr.labels || []).filter((x) => x.name !== l);
+      return '';
+    }
+    if (a === 'api' && args.includes('--paginate')) return (w.sticky || []).map((c) => `${c.id}\n`).join('');
+    if (a === 'api' && args[1] === '-X' && args[2] === 'PATCH') {
+      const id = Number(args[3].split('/').at(-1));
+      w.sticky.find((c) => c.id === id).body = args[args.indexOf('-f') + 1].slice('body='.length);
+      return '{}';
+    }
+    if (a === 'api' && args.includes('-f')) {
+      w.sticky = [...(w.sticky || []), { id: 500 + (w.sticky || []).length, body: args[args.indexOf('-f') + 1].slice('body='.length) }];
+      return '{}';
     }
     if (a === 'pr-artifact' && !w.installed) throw Object.assign(new Error('x'), { stderr: 'unknown command "pr-artifact" for "gh"' });
     if (a === 'pr-artifact' && b === 'publish') {
@@ -315,4 +342,66 @@ test('CLI: proof install runs the one allowed extension install', (t) => {
   const r = cli(root, ['proof', 'install'], { PATH: `${bin}${path.delimiter}${process.env.PATH}` });
   assert.deepEqual([r.code, r.json], [0, { installed: true }]);
   assert.equal(fs.readFileSync(log, 'utf8').trim(), 'extension install github/gh-pr-artifact');
+});
+
+// ---- the human sign-off (proof.humanApproval, human decision 2027-01-01)
+test('publish with the sign-off required: creates the label, removes a stale one and posts then updates one sticky comment', async (t) => {
+  const { base, w } = setup(t, { pr: { headRefOid: HEAD, baseRefName: 'main', state: 'OPEN', url: 'https://github.com/o/api/pull/7', labels: [{ name: 'brief2app' }, { name: 'proof-approved' }] } });
+  const cfg = proofConfig({ humanApproval: { required: true } });
+  const first = await publishProof({ ...base, cfg });
+  assert.deepEqual(first.signOff, { label: 'proof-approved', removed: true, comment: 'created' });
+  assert.deepEqual(w.pr.labels, [{ name: 'brief2app' }]);
+  assert.ok(w.calls.some((c) => c.join(' ') === 'label create proof-approved --repo o/api --color 0e8a16 --description A human read the verification report of the head'));
+  assert.ok(w.calls.some((c) => c.join(' ') === 'pr edit 7 --repo o/api --remove-label proof-approved'));
+  assert.equal(w.sticky.length, 1);
+  assert.match(w.sticky[0].body, /^<!-- brief2app-proof-approval -->\nProof updated for aaaaaaa: please review the verification report and add the `proof-approved` label/);
+  w.pr.headRefOid = 'b'.repeat(40);
+  const second = await publishProof({ ...base, git: () => { throw new Error('no repo'); }, cfg });
+  assert.deepEqual(second.signOff, { label: 'proof-approved', removed: false, comment: 'updated' });
+  assert.equal(w.sticky.length, 1, 'one sticky comment, updated in place');
+  assert.match(w.sticky[0].body, /Proof updated for bbbbbbb/);
+  assert.deepEqual(second.warnings, ['changed files not checked: pass --repo <worktree> so the declared type is compared with the diff']);
+});
+
+test('publish without the sign-off (the default) touches no label and posts no comment; comment: false skips the comment', async (t) => {
+  const { base, w } = setup(t);
+  const r = await publishProof(base);
+  assert.equal(r.signOff, undefined);
+  assert.ok(!w.calls.some((c) => c[0] === 'label' || (c[0] === 'pr' && c[1] === 'edit') || c[0] === 'api'));
+  const quiet = await publishProof({ ...base, cfg: proofConfig({ humanApproval: { required: true, comment: false } }) });
+  assert.deepEqual(quiet.signOff, { label: 'proof-approved', removed: false, comment: null });
+  assert.equal(w.sticky, undefined);
+});
+
+test('publish: a sign-off step that fails is a warning, never an undone publish', async (t) => {
+  const { base, w } = setup(t, { pr: { headRefOid: HEAD, baseRefName: 'main', state: 'OPEN', url: 'https://github.com/o/api/pull/7', labels: [{ name: 'proof-approved' }] } });
+  const gh = (args) => {
+    if (args[0] === 'label' || (args[0] === 'pr' && args[1] === 'edit') || args[0] === 'api') throw Object.assign(new Error('x'), { stderr: 'HTTP 403: Resource not accessible by integration' });
+    return base.gh(args);
+  };
+  const r = await publishProof({ ...base, gh, cfg: proofConfig({ humanApproval: { required: true } }) });
+  assert.equal(r.mode, 'artifact');
+  assert.deepEqual(r.signOff, { label: 'proof-approved', removed: false, comment: null });
+  assert.equal(r.warnings.filter((x) => /could not (create|remove|post)/.test(x)).length, 3);
+  assert.equal(w.list.length, 1);
+});
+
+test('CLI: proof enable turns proof on for a run frozen before proof existed, through the CLI, and never off', (t) => {
+  const w = cliWorld(t);
+  const file = path.join(w.dir, 'effective-config.json');
+  const eff = readJsonIfExists(file);
+  delete eff.config.proof;
+  writeJson(file, eff);
+  const legacy = cli(w.root, ['proof', 'check', w.runId], w.env);
+  assert.deepEqual([legacy.json.required, legacy.json.legacy], [false, true]);
+  const on = cli(w.root, ['proof', 'enable', w.runId], w.env);
+  assert.equal(on.code, 0, on.stderr);
+  assert.deepEqual([on.json.changed, on.json.required, on.json.humanApproval], [true, true, false]);
+  assert.match(on.json.provenance, /^proof enable .* \(the run began before proof existed\)$/);
+  assert.deepEqual(readJsonIfExists(file).config.proof, { required: true });
+  assert.equal(cli(w.root, ['proof', 'enable', w.runId], w.env).json.changed, false, 'a second call changes nothing');
+  const signOff = cli(w.root, ['proof', 'enable', w.runId, '--human-approval'], w.env);
+  assert.deepEqual([signOff.json.changed, signOff.json.humanApproval], [true, true]);
+  assert.deepEqual(readJsonIfExists(file).config.proof, { required: true, humanApproval: { required: true } });
+  assert.equal(cli(w.root, ['proof', 'enable'], w.env).code, 64);
 });

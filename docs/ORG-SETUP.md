@@ -328,6 +328,10 @@ Every task PR publishes a `verification-report` pull request artifact for its he
 ```yaml
 proof:
   required: true               # false: no proof is asked for or checked
+  humanApproval:               # a human signs off each head's report, separate from the PR review (off by default)
+    required: false            # true: WAIT until the label is added after the head's proof was published
+    label: proof-approved      # only the human adds it; proof publish creates it and removes it on a new report
+    comment: true              # proof publish posts or updates one sticky comment asking for the sign-off
   artifactName: verification-report
   whenUnavailable: comment     # comment | block | skip, when artifacts cannot be used
   types:
@@ -336,4 +340,6 @@ proof:
     ci: { extraSections: [Rollback] }        # extraSections work for every type
 ```
 
-One human step per GitHub account the runs use: **Settings > Feature preview > Pull Request Artifacts > Enable** (public preview, per user). Without it, `whenUnavailable` decides: `comment` (default) has the developer post the report as a PR comment marked for the head; `block` holds the PR at `WAIT` for you to enable the preview; `skip` asks for no proof. A run whose effective config was written before this key existed is not held back.
+One human step per GitHub account the runs use: **Settings > Feature preview > Pull Request Artifacts > Enable** (public preview, per user). Without it, `whenUnavailable` decides: `comment` (default) has the developer post the report as a PR comment marked for the head; `block` holds the PR at `WAIT` for you to enable the preview; `skip` asks for no proof. A run whose effective config was written before this key existed is not held back; `brief2app proof enable <run-id>` turns proof on for it (add `--human-approval` for the sign-off).
+
+Every report also holds a **Before and after** section: base-branch screenshots, responses or command output next to the head's ([PROOF.md](PROOF.md#before-and-after)). With `humanApproval.required: true` you read each report and add the `proof-approved` label to sign it off; review comments ask for changes instead ([PROOF.md](PROOF.md#human-sign-off)). The label counts only for the report it was added after, so a new push asks again.

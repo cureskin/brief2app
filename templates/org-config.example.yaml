@@ -24,6 +24,7 @@ cloud:
 cicd: { platform: github-actions, environments: [preview, staging, prod], previewPerPR: true }
 proof: { required: true, whenUnavailable: comment }   # each task PR publishes a verification-report PR artifact (screenshots for UI, flow proof for API, output for CI/docs) for its head; false turns it off; extra rules per type under types: (docs/PROOF.md)
 merge: { requireApprovalOnHead: false }   # true: the orchestrator merges only with a human approval of the head commit
+# proof sign-off: add humanApproval: { required: true, label: proof-approved } to proof above: a human signs off each head's verification report with the label, separate from the PR review (docs/PROOF.md, Human sign-off)
 quality: { coverageMin: 80, lint: eslint, format: prettier, e2e: playwright }
 security:
   sast: [semgrep]

@@ -42,6 +42,7 @@ companions: { ponytail: recommend, superpowers: recommend }   # plugins of Claud
 merge: { requireApprovalOnHead: false }   # true: merge only with a human approval of the head commit; false: reviewDecision APPROVED is enough (an approval before later fix commits counts)
 proof:   # every task PR publishes a verification-report pull request artifact for its head commit (docs/PROOF.md); missing or stale proof is ROUTE to the developer, never MERGE
   required: true
+  humanApproval: { required: false, label: proof-approved, comment: true }   # true: a human signs off the report of each head with the label (separate from the PR review); WAIT until then
   artifactName: verification-report
   whenUnavailable: comment   # artifacts unusable (preview not enabled, extension missing): comment = post the report as a PR comment; block = WAIT for the human; skip = no proof
   types: { ui: { minAttachments: 1 }, api: { minRequests: 1 }, ci: {} }

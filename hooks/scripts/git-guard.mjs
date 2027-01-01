@@ -12,6 +12,7 @@ import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, h
 import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL, LOOP_WORDS, BRACE } from './shell-parse.mjs';
 import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
 import { PR_LABEL, hasPrLabel, labelCreateCommand } from '../../lib/pr-label.mjs';
+import { APPROVAL_LABEL } from '../../lib/proof.mjs';
 
 const SHARED_STORE = 'another developer\'s in-flight work lives in the shared .git';
 const OTHER_PUBLISH = 'it would publish commits or refs outside git push, which is the only checked way to publish';
@@ -649,7 +650,7 @@ export function checkPrCreateLabel(seg, repoFlag) {
 
 /**
  * Decide on one Bash command. ctx: {cwd, projectRoot (where `git -c` is refused), projectRepo, projectRepos?:Set<lowercase owner/repo>,
- * improveRepos:Set<lowercase owner/repo>, improveTarget?:lowercase owner/repo, exec}. projectRepos (multi-repo
+ * improveRepos:Set<lowercase owner/repo>, improveTarget?:lowercase owner/repo, proofLabel?, exec}. projectRepos (multi-repo
  * workspaces) wins over projectRepo. improveTarget (selfImprove on) also allows improve/* pushes to a GitHub fork of it.
  * Returns null if allowed, else a reason string.
  */
@@ -915,7 +916,8 @@ export function checkCommand(command, ctx) {
       if (group === 'pr' && (action === 'comment' || action === 'edit')) {
         // A conversation comment (same as the allowed gh api issues/<n>/comments POST) or a corrected title/body on a
         // workspace repo PR, e.g. to fix a cross-reference or note a commit added to an open PR. Explicit --repo, one PR,
-        // allowlisted flags only: no labels (but `edit --add-label brief2app`), reviewers, base-branch or milestone changes, no --edit-last/--web.
+        // allowlisted flags only: no labels (but `edit --add-label brief2app` and `edit --remove-label <proof sign-off label>`),
+        // reviewers, base-branch or milestone changes, no --edit-last/--web.
         if (!repoFlag) return `gh pr ${action} needs an explicit --repo <owner/name> during a brief2app run`;
         const prRepo = parseRepo(repoFlag)?.toLowerCase();
         const onImproveRepo = !projectSet().has(prRepo) && [...ctx.improveRepos, ctx.improveTarget].filter(Boolean).map((r) => r.toLowerCase()).includes(prRepo);
@@ -923,6 +925,8 @@ export function checkCommand(command, ctx) {
         if (seg.slice(1, seg.indexOf(action)).some((a) => a.startsWith('-'))) return `gh pr ${action}: put options after the PR, not before the subcommand`;
         const valueFlags = action === 'comment' ? ['--body', '-b', '--body-file', '-F'] : ['--body', '-b', '--body-file', '-F', '--title', '-t'];
         const addLabel = action === 'edit' ? '--add-label' : null;
+        const removeLabel = action === 'edit' ? '--remove-label' : null;
+        const proofLabel = ctx.proofLabel || APPROVAL_LABEL;
         const rest = seg.slice(seg.indexOf(action) + 1);
         const positional = [];
         let content = false;
@@ -934,7 +938,16 @@ export function checkCommand(command, ctx) {
           if (flag === addLabel) {
             // the brief2app label only (human decision 2026-12-31, ADR-039): the backfill of a PR opened without it
             const v = flag === a ? rest[++i] : a.slice(flag.length + 1);
+            // the proof sign-off label is the human's alone (human decision 2027-01-01): an agent never signs off a report
+            if (v === proofLabel) return `gh pr edit --add-label ${proofLabel} is for the human only: it signs off the verification report after reading it (docs/PROOF.md, Human sign-off)`;
             if (v !== PR_LABEL) return `gh pr edit --add-label is allowed only for ${PR_LABEL}, not ${v ?? 'nothing'}`;
+            content = true;
+            continue;
+          }
+          if (flag === removeLabel) {
+            // only the proof sign-off label, when a new report makes the old sign-off stale (docs/PROOF.md, Human sign-off)
+            const v = flag === a ? rest[++i] : a.slice(flag.length + 1);
+            if (v !== proofLabel) return `gh pr edit --remove-label is allowed only for ${proofLabel}, not ${v ?? 'nothing'}`;
             content = true;
             continue;
           }
@@ -942,7 +955,7 @@ export function checkCommand(command, ctx) {
           positional.push(a);
         }
         if (positional.length !== 1) return `gh pr ${action} takes exactly one PR number, URL or branch`;
-        if (!content) return `gh pr ${action} needs ${action === 'comment' ? '--body or --body-file' : `--body, --body-file, --title or --add-label ${PR_LABEL}`} (no editor during a run)`;
+        if (!content) return `gh pr ${action} needs ${action === 'comment' ? '--body or --body-file' : `--body, --body-file, --title, --add-label ${PR_LABEL} or --remove-label ${proofLabel}`} (no editor during a run)`;
         if (onImproveRepo) {
           // On the improvement target or fork, only the run's own improvement PRs (head branch improve/*), never other PRs there.
           let head = '';
@@ -1019,6 +1032,12 @@ export function improveTargetOf(runDir) {
   try { return resolveTarget({ orgTarget: si.target }).repo?.toLowerCase() || ''; } catch { return ''; }
 }
 
+/** The proof sign-off label of the run (`proof.humanApproval.label`), default proof-approved. */
+export function proofLabelOf(runDir) {
+  const label = readJsonSafe(path.join(runDir, 'effective-config.json'))?.config?.proof?.humanApproval?.label;
+  return typeof label === 'string' && label ? label : APPROVAL_LABEL;
+}
+
 export function decide(input, { env = process.env, exec = defaultExec } = {}) {
   if (input.tool_name !== 'Bash') return allow();
   const projectRoot = projectRootOf(input, env);
@@ -1034,6 +1053,7 @@ export function decide(input, { env = process.env, exec = defaultExec } = {}) {
     improveRepos: new Set([improve.target, improve.fork].filter(Boolean).map((r) => r.toLowerCase())),
     // Before the G5 flow writes improve.json, selfImprove.mode on still lets improve/* go to the target or a fork of it.
     get improveTarget() { return improveTargetOf(run.dir); },
+    get proofLabel() { return proofLabelOf(run.dir); },
     exec,
     env,
     get projectRepos() { // resolved only when a push or gh pr needs it: the root's origin, or each child repo's in a multi-repo workspace
