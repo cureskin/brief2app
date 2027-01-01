@@ -8,10 +8,10 @@ import path from 'node:path';
 import { ROOT, tmpProject, write } from './helpers.mjs';
 import { onboarded, repoMap } from './onboard-helpers.mjs';
 import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
-import { checkProfile, discover } from '../lib/profiles.mjs';
+import { checkProfile, discover } from '../lib/core/profiles/catalog.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
 import * as op from '../lib/runtime/opencode-profile.mjs';
-import * as pp from '../lib/project-profile.mjs';
+import * as pp from '../lib/core/project/project-profile.mjs';
 
 const BUILT_IN = fs.readdirSync(path.join(ROOT, 'agents'), { recursive: true }).filter((f) => f.endsWith('.md')).map((f) => path.join(ROOT, 'agents', f));
 const opencodeRt = runtime({ B2A_RUNTIME: 'opencode' });

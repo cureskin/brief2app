@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SUBST, segments, splitRedirs, stripPrefix } from '../../lib/policy/shell/parse.mjs';
 import { reaches } from '../../lib/util/fsutil.mjs';
-import { isLessonRole, lessonsDir } from '../../lib/lessons.mjs';
+import { isLessonRole, lessonsDir } from '../../lib/core/delivery/lessons.mjs';
 import { agentProfileDirs } from '../../lib/runtime/index.mjs';
 
 export const LESSONS_RULE = 'lessons are written only by "brief2app lessons add|remove" (it validates the text and the evidence); never edit .brief2app/lessons directly';

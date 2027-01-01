@@ -6,8 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, hookLog } from './_hook.mjs';
-import { record, check, ledgerPhase } from '../../lib/budget.mjs';
-import { selectSources, uses, SOURCES } from '../../lib/cost/index.mjs';
+import { record, check, ledgerPhase } from '../../lib/core/budget/budget.mjs';
+import { selectSources, uses, SOURCES } from '../../lib/core/cost/index.mjs';
 import { runtime } from '../../lib/runtime/index.mjs';
 import { writeJson } from '../../lib/util/fsutil.mjs';
 

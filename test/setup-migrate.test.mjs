@@ -7,16 +7,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, tmpProject, write, cli, hook } from './helpers.mjs';
 import { onboarded } from './onboard-helpers.mjs';
-import * as prov from '../lib/agent-provenance.mjs';
-import * as pp from '../lib/project-profile.mjs';
-import * as setup from '../lib/setup-migrate.mjs';
-import { startAgent, stopAgent, registryFile } from '../lib/agents-registry.mjs';
+import * as prov from '../lib/core/profiles/agent-provenance.mjs';
+import * as pp from '../lib/core/project/project-profile.mjs';
+import * as setup from '../lib/core/setup/setup-migrate.mjs';
+import { startAgent, stopAgent, registryFile } from '../lib/core/delivery/agents-registry.mjs';
 import { sha256 } from '../lib/util/fsutil.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
 import { exportProfile, INSTALL_MARKER } from '../lib/runtime/opencode-profile.mjs';
-import * as st from '../lib/state.mjs';
-import * as lane from '../lib/agent-lane.mjs';
-import { pluginVersion } from '../lib/deps.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import * as lane from '../lib/core/profiles/agent-lane.mjs';
+import { pluginVersion } from '../lib/core/setup/deps.mjs';
 
 const CLAUDE = { B2A_RUNTIME: 'claude-code' };
 const OPENCODE = { B2A_RUNTIME: 'opencode' };
@@ -208,7 +208,7 @@ test('setup.autoMigrate: false warns and blocks new tasks until `setup migrate` 
   assert.match(setup.summary(r)[0], /^WARN setup: a setup migration is pending and setup.autoMigrate is off.*New tasks are blocked/);
   assert.match(await setup.blocker({ root, config }), /setup.autoMigrate is off/);
   assert.match((await setup.warningLines({ root, config }))[0], /\(setup\.autoMigrate is off\)/);
-  const { sessionStart } = await import('../lib/session-start.mjs');
+  const { sessionStart } = await import('../lib/core/setup/session-start.mjs');
   const s = await sessionStart({ root, env: {}, config });
   assert.match(s.blocked, /setup migration pending/);
   assert.match(s.warnings.join('\n'), /new tasks are blocked/);
@@ -272,7 +272,7 @@ test('both runtimes run the migrations at session start: the Claude Code hook an
 
 test('a failed migration at session start does not stop the later steps from being skipped or the session from starting', async (t) => {
   const root = tmpProject(t);
-  const { sessionStart } = await import('../lib/session-start.mjs');
+  const { sessionStart } = await import('../lib/core/setup/session-start.mjs');
   write(path.join(root, '.brief2app', 'setup.json'), JSON.stringify({ version: 0, failure: { migration: 1, name: 'shared-agent-layout', error: 'boom', at: 'x' } }));
   write(path.join(root, '.opencode', 'agents', 'reviewer.md'), '---\ndescription: d\nmode: subagent\n---\nB\n');
   const s = await sessionStart({ root, env: {}, config: null });
@@ -371,7 +371,7 @@ test('rolling back migration 002 restores the originals and removes what it crea
   assert.ok(prov.read(read(files['shop-developer'].file)));
   const back = setup.rollback({ root, ts: r.backup, now: NOW + 5 });
   assert.deepEqual([back.warnings, read(files['shop-developer'].file), fs.existsSync(oc('shop-developer'))], [[], files['shop-developer'].text, false]);
-  const { sessionStart } = await import('../lib/session-start.mjs');
+  const { sessionStart } = await import('../lib/core/setup/session-start.mjs');
   const held = await sessionStart({ root, env: {} });
   assert.equal(read(files['shop-developer'].file), files['shop-developer'].text, 'the session start does not adopt it again');
   assert.match(held.warnings.join('\n'), /1 with no plugin version need an update \(shop-developer\.md\)|paused after a rollback/);

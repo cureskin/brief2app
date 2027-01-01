@@ -6,12 +6,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, readFix } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
-import * as ap from '../lib/approvals.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import * as ap from '../lib/core/run/approvals.mjs';
 import { writeJson, readJsonl, readJsonIfExists } from '../lib/util/fsutil.mjs';
 import { decide as policy } from '../hooks/scripts/policy-guard.mjs';
 import { decide as budgetDecide } from '../hooks/scripts/budget-check.mjs';
-import { startAgent, registryFile } from '../lib/agents-registry.mjs';
+import { startAgent, registryFile } from '../lib/core/delivery/agents-registry.mjs';
 import * as op from '../lib/runtime/opencode-plugin.mjs';
 
 function setup(t, { g2 = false, budgets = { perRunUsdMax: 10 } } = {}) {

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { tmpProject, write, fakeFetch } from './helpers.mjs';
 import {
   resolveConfig, parseRef, findOrgSource, mergeLayers, migrate, ConfigError, loadRefText, MAX_BYTES, managedDir, relativeToRemote,
-} from '../lib/resolve-config.mjs';
+} from '../lib/core/config/resolve.mjs';
 import { sha256, atomicWrite, appendJsonl, isInside } from '../lib/util/fsutil.mjs';
 import { validate } from '../lib/util/validate.mjs';
 

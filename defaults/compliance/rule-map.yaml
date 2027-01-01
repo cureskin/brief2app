@@ -1,5 +1,5 @@
 # Scanner rule map: SARIF findings -> brief2app control ids, a control domain and optionally a severity.
-# Read by lib/sarif-map.mjs (`brief2app sarif map`). These are brief2app's own mappings onto its control library
+# Read by lib/core/compliance/sarif-map.mjs (`brief2app sarif map`). These are brief2app's own mappings onto its control library
 # (defaults/compliance/controls/); SCF ids are added at map time from PR-04's SCF lookup, as references only.
 #
 # Each entry matches on `tool` (optional; gitleaks, trivy, semgrep, claude-security) and exactly one of:

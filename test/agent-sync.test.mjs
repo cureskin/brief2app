@@ -9,15 +9,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, tmpProject, write, readFix, cli, hook } from './helpers.mjs';
 import { onboarded } from './onboard-helpers.mjs';
-import * as prov from '../lib/agent-provenance.mjs';
-import * as lane from '../lib/agent-lane.mjs';
-import * as sync from '../lib/agent-sync.mjs';
-import * as compliance from '../lib/compliance.mjs';
-import * as pp from '../lib/project-profile.mjs';
-import { checkProfile } from '../lib/profiles.mjs';
-import * as st from '../lib/state.mjs';
-import { startAgent, registryFile } from '../lib/agents-registry.mjs';
-import { buildDigest, digestLines } from '../lib/pr-digest.mjs';
+import * as prov from '../lib/core/profiles/agent-provenance.mjs';
+import * as lane from '../lib/core/profiles/agent-lane.mjs';
+import * as sync from '../lib/core/profiles/agent-sync.mjs';
+import * as compliance from '../lib/core/compliance/compliance.mjs';
+import * as pp from '../lib/core/project/project-profile.mjs';
+import { checkProfile } from '../lib/core/profiles/catalog.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import { startAgent, registryFile } from '../lib/core/delivery/agents-registry.mjs';
+import { buildDigest, digestLines } from '../lib/core/delivery/pr-digest.mjs';
 import { writeJson } from '../lib/util/fsutil.mjs';
 import { runtime } from '../lib/runtime/index.mjs';
 
@@ -215,7 +215,7 @@ test('a running agent: its profile is not changed mid-task; the refresh is defer
   assert.equal(read(api), aged);
   assert.match(sync.summary(r).join('\n'), /not refreshed because the agent is running \(api-developer\.md\)/);
   assert.equal(sync.refresh({ ctx: ctxOf(root), dryRun: true }).deferred.length, 1, 'the active run is read too (a session without --run)');
-  const { stopAgent } = await import('../lib/agents-registry.mjs');
+  const { stopAgent } = await import('../lib/core/delivery/agents-registry.mjs');
   await stopAgent(registryFile(dir), 'a1');
   fs.writeFileSync(api, aged);
   assert.equal(sync.refresh({ ctx: ctxOf(root, CLAUDE, { run: runId }) }).refreshed.length, 1);
@@ -579,7 +579,7 @@ test('install sync: an agent exported from a profile follows its source profile 
 test('a per-run profile exported by the install carries no provenance of its source, so it is the install\'s, not a generated profile of its own', async (t) => {
   const { root } = developers(t);
   const inst = await import('../lib/runtime/opencode-install.mjs');
-  const { discover } = await import('../lib/profiles.mjs');
+  const { discover } = await import('../lib/core/profiles/catalog.mjs');
   const { profiles } = discover({ projectRoot: root, includeUser: false });
   const bare = write(path.join(root, 'bare-api-developer.md'), prov.strip(read(profiles['api-developer'].file)));
   assert.deepEqual(inst.planInstall({ pluginRoot: ROOT, base: path.join(root, '.opencode'), dataDir: root, profiles: { 'api-developer': profiles['api-developer'] } }).plan.filter((p) => p.kind === 'agent'), [], 'a generated profile is written to both CLIs\' folders, never installed as a copy');
@@ -725,7 +725,7 @@ test('PR digest: warnings go into the digest, its text lines and the saved state
   const { validate } = await import('../lib/util/validate.mjs');
   assert.equal(validate('pr-digest.schema.json', d).valid, true);
   assert.equal(validate('pr-digest.schema.json', { ...d, warnings: [1] }).valid, false);
-  const { pollOnce } = await import('../lib/pr-watch.mjs');
+  const { pollOnce } = await import('../lib/core/delivery/pr-watch.mjs');
   const dir = fs.mkdtempSync(path.join(tmpProject(t), 'run-'));
   fs.mkdirSync(path.join(dir, 'artifacts'));
   fs.writeFileSync(path.join(dir, 'artifacts', 'pr-tracker.json'), JSON.stringify({ prs: { 'example-org/api#1': { state: 'open' } } }));

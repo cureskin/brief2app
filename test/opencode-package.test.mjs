@@ -10,14 +10,14 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT, tmpProject, write, cli } from './helpers.mjs';
 import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
-import { discover } from '../lib/profiles.mjs';
-import * as setup from '../lib/setup-migrate.mjs';
-import * as st from '../lib/state.mjs';
+import { discover } from '../lib/core/profiles/catalog.mjs';
+import * as setup from '../lib/core/setup/setup-migrate.mjs';
+import * as st from '../lib/core/run/state.mjs';
 import * as inst from '../lib/runtime/opencode-install.mjs';
 import * as pkg from '../lib/runtime/opencode-package.mjs';
 import * as op from '../lib/runtime/opencode-plugin.mjs';
 import { exportProfile } from '../lib/runtime/opencode-profile.mjs';
-import * as prov from '../lib/agent-provenance.mjs';
+import * as prov from '../lib/core/profiles/agent-provenance.mjs';
 import { sha256 } from '../lib/util/fsutil.mjs';
 
 const guardsPromise = op.loadGuards();
@@ -62,8 +62,8 @@ function fakeCtx(directory, { existing = {}, options } = {}) {
 
 /** The core modules the plugin loads lazily, real unless overridden. */
 const realCore = async (over = {}) => ({
-  agentSync: await import('../lib/agent-sync.mjs'), resolve: await import('../lib/resolve-config.mjs'), profiles: await import('../lib/profiles.mjs'),
-  session: await import('../lib/session-start.mjs'), ...over,
+  agentSync: await import('../lib/core/profiles/agent-sync.mjs'), resolve: await import('../lib/core/config/resolve.mjs'), profiles: await import('../lib/core/profiles/catalog.mjs'),
+  session: await import('../lib/core/setup/session-start.mjs'), ...over,
 });
 
 const definition = (extra = {}) => pkg.packageDefinition({ root: ROOT, ensure: () => 'present', loadGuardsImpl: async () => guardsPromise, processEnv: {}, ...extra });
@@ -262,7 +262,7 @@ test('setup: a failure while registering is reported and the guards still run; a
   fs.mkdirSync(project, { recursive: true });
   const lines = stderrLines(t);
   const fake = fakeCtx(project);
-  await definition({ core: async () => realCore({ profiles: { ...(await import('../lib/profiles.mjs')), discover: () => { throw new Error('catalog broke'); } } }) }).setup(fake.ctx);
+  await definition({ core: async () => realCore({ profiles: { ...(await import('../lib/core/profiles/catalog.mjs')), discover: () => { throw new Error('catalog broke'); } } }) }).setup(fake.ctx);
   assert.ok(lines.some((l) => /could not register the agents, skills and commands: catalog broke/.test(l)), lines.join('\n'));
   assert.deepEqual(fake.hooks.map(([n]) => n), ['execute.before']);
   await assert.rejects(definition({ core: async () => { throw new Error('boom'); } }).setup(fakeCtx(project).ctx), /boom/);
@@ -285,7 +285,7 @@ test('setup starts the guards before the catalog is loaded: a slow catalog never
   fs.mkdirSync(project, { recursive: true });
   const fake = fakeCtx(project);
   const seen = [];
-  const profiles = { ...(await import('../lib/profiles.mjs')), discover: (o) => { seen.push(fake.hooks.length); return discover(o); } };
+  const profiles = { ...(await import('../lib/core/profiles/catalog.mjs')), discover: (o) => { seen.push(fake.hooks.length); return discover(o); } };
   await definition({ core: async () => realCore({ profiles }) }).setup(fake.ctx);
   assert.deepEqual(seen, [1], 'the guard hook was installed when the catalog was read');
   assert.ok(fake.agents.size > 0);
@@ -343,7 +343,7 @@ test('loadOrgConfig: the cache first, one bounded network attempt when an org co
   assert.equal(await pkg.loadOrgConfig(deps({ resolveConfig: () => new Promise(() => { setTimeout(() => {}, 1000).unref(); }), timeoutMs: 20 })), null, 'a hung fetch does not hold the plugin up');
   const project = path.join(tmpProject(t), 'app');
   fs.mkdirSync(project, { recursive: true });
-  const real = await import('../lib/agent-sync.mjs');
+  const real = await import('../lib/core/profiles/agent-sync.mjs');
   const attempts = [];
   const config = await pkg.loadOrgConfig({
     directory: project, env: process.env, options: { orgConfig: 'https://org.example.test/org-config.yaml' }, loadConfigDetailed: real.loadConfigDetailed,
@@ -359,13 +359,13 @@ test('loadOrgConfig: a cached top-level org config whose extends source is not c
   const project = path.join(tmpProject(t), 'app');
   fs.mkdirSync(project, { recursive: true });
   const top = 'https://org.example.test/org-config.yaml';
-  const { resolveConfig } = await import('../lib/resolve-config.mjs');
+  const { resolveConfig } = await import('../lib/core/config/resolve.mjs');
   const { fakeFetch } = await import('./helpers.mjs');
   const noCreds = () => ({ source: 'none', canCreatePr: false });
   const seeded = await resolveConfig({ projectRoot: project, flag: top, creds: noCreds, env: {}, fetchImpl: fakeFetch({ [top]: { body: 'schemaVersion: 1\nextends: [base.yaml]\n' } }) });
   assert.deepEqual(seeded.sources.map((x) => x.layer), ['defaults'], 'the failed chain is not reported as applied');
   assert.ok(seeded.warnings.some((w) => /unavailable/.test(w)));
-  const real = await import('../lib/agent-sync.mjs');
+  const real = await import('../lib/core/profiles/agent-sync.mjs');
   const detailed = await real.loadConfigDetailed({ root: project, env: process.env, userConfigPath: top });
   assert.equal(detailed.orgUnavailable, true, 'the top level is cached but its base is not');
   const attempts = [];

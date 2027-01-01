@@ -8,9 +8,9 @@ import { pathToFileURL } from 'node:url';
 import { RUNTIMES } from '../lib/runtime/index.mjs';
 import * as claude from '../lib/runtime/claude.mjs';
 import * as neutral from '../lib/runtime/neutral.mjs';
-import { companionWarnings, companionStatus, COMPANION_INSTALL, detectCompanions, installCommands, matcherProblem, requiredCompanionsProblem, DEVELOPER_MATCHER, SUPERPOWERS_SKILLS } from '../lib/companions.mjs';
+import { companionWarnings, companionStatus, COMPANION_INSTALL, detectCompanions, installCommands, matcherProblem, requiredCompanionsProblem, DEVELOPER_MATCHER, SUPERPOWERS_SKILLS } from '../lib/core/setup/companions.mjs';
 import { companionsInstalled, configuredPlugins, pluginNameOf } from '../lib/runtime/opencode-config.mjs';
-import { resolveConfig, validateLayer } from '../lib/resolve-config.mjs';
+import { resolveConfig, validateLayer } from '../lib/core/config/resolve.mjs';
 import { tmpProject, cli, FIX, ROOT, write } from './helpers.mjs';
 
 function configDir(t, plugins) {

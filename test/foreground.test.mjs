@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, write } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
+import * as st from '../lib/core/run/state.mjs';
 import { decide as policy, foregroundReason } from '../hooks/scripts/policy-guard.mjs';
 import { decide as artifactDecide, openShellsAtStop, MAX_SHELL_BLOCKS } from '../hooks/scripts/artifact-check.mjs';
 

@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, write, cli } from './helpers.mjs';
-import * as prov from '../lib/agent-provenance.mjs';
-import * as mirror from '../lib/runtimes-sync.mjs';
+import * as prov from '../lib/core/profiles/agent-provenance.mjs';
+import * as mirror from '../lib/core/setup/runtimes-sync.mjs';
 import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
 
 const read = (f) => fs.readFileSync(f, 'utf8');
@@ -249,7 +249,7 @@ test('dry run reports what would change and writes nothing; the command prints t
 test('the session start of either runtime mirrors; agents.autoRefresh: false only reports; a failure never throws', async (t) => {
   const root = project(t);
   const p = paths(root);
-  const { sessionStart } = await import('../lib/session-start.mjs');
+  const { sessionStart } = await import('../lib/core/setup/session-start.mjs');
   write(p.ocAgent('reviewer'), OC_AGENT);
   const off = await sessionStart({ root, env: {}, config: { agents: { autoRefresh: false } } });
   assert.match(off.warnings.join('\n'), /would mirror 1 file/);

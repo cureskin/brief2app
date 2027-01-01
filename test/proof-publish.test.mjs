@@ -5,10 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { cli, tmpProject, write, FIX } from './helpers.mjs';
 import { readJsonIfExists, sha256, writeJson } from '../lib/util/fsutil.mjs';
-import { proofConfig, commentMarker } from '../lib/proof.mjs';
+import { proofConfig, commentMarker } from '../lib/core/proof/proof.mjs';
 import {
   publishProof, checkProof, checkRun, installExtension, recordProof, ProofError, EXIT_PROOF_ROUTE,
-} from '../lib/proof-publish.mjs';
+} from '../lib/core/proof/proof-publish.mjs';
 
 const HEAD = 'a'.repeat(40);
 const KEY = 'o/api#7';

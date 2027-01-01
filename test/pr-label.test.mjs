@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './helpers.mjs';
-import { PR_LABEL, hasPrLabel, labelCreateCommand, labelValues } from '../lib/pr-label.mjs';
+import { PR_LABEL, hasPrLabel, labelCreateCommand, labelValues } from '../lib/core/delivery/pr-label.mjs';
 
 test('labelValues reads every spelling of the label flag and splits comma lists', () => {
   assert.deepEqual(labelValues(['--label', 'a,b', '-l', 'c', '--label=d', '-le', '-l=f']), ['a', 'b', 'c', 'd', 'e', 'f']);
@@ -39,7 +39,7 @@ test('every profile that tells an agent to open a pull request names the label a
 });
 
 test('ensurePrLabel: creates the label only when the repo lacks it, never throws', async () => {
-  const { ensurePrLabel, PR_LABEL_COLOR, PR_LABEL_DESCRIPTION } = await import('../lib/pr-label.mjs');
+  const { ensurePrLabel, PR_LABEL_COLOR, PR_LABEL_DESCRIPTION } = await import('../lib/core/delivery/pr-label.mjs');
   const fake = ({ list, create }) => {
     const calls = [];
     const exec = (cmd, args) => {

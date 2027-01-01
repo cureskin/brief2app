@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIX } from './helpers.mjs';
-import { classifyFiles } from '../lib/proof-report.mjs';
+import { classifyFiles } from '../lib/core/proof/proof-report.mjs';
 
 const { cases } = JSON.parse(fs.readFileSync(path.join(FIX, 'proof-classify.json'), 'utf8'));
 

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { tmpProject, cli, write, readFix, FIX } from './helpers.mjs';
 import { writeJson } from '../lib/util/fsutil.mjs';
 import { validate } from '../lib/util/validate.mjs';
-import * as rm from '../lib/retro-metrics.mjs';
+import * as rm from '../lib/core/improve/retro-metrics.mjs';
 
 const ORG = 'schemaVersion: 1\norg: acme\n';
 

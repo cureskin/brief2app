@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, write, FIX } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
+import * as st from '../lib/core/run/state.mjs';
 import { writeJson } from '../lib/util/fsutil.mjs';
 import {
   parsePrKey, threadStatus, checkThreads, resolveThread, RESOLVE_MUTATION, threadsFile, fixRoundThreadErrors, EXIT_UNANSWERED,
-} from '../lib/pr-threads.mjs';
-import { isOurs } from '../lib/pr-digest.mjs';
-import { THREADS_QUERY, THREADS_PAGE_QUERY, MAX_PAGES } from '../lib/pr-query.mjs';
+} from '../lib/core/delivery/pr-threads.mjs';
+import { isOurs } from '../lib/core/delivery/pr-digest.mjs';
+import { THREADS_QUERY, THREADS_PAGE_QUERY, MAX_PAGES } from '../lib/core/delivery/pr-query.mjs';
 import { decide as artifactDecide } from '../hooks/scripts/artifact-check.mjs';
 import { checkCommand } from '../hooks/scripts/git-guard.mjs';
 

@@ -10,11 +10,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runHook, isMain, projectRootOf, activeRun, hookLog } from './_hook.mjs';
 import { validate } from '../../lib/util/validate.mjs';
-import { discover } from '../../lib/profiles.mjs';
+import { discover } from '../../lib/core/profiles/catalog.mjs';
 import { isInside, readJsonIfExists, writeJson } from '../../lib/util/fsutil.mjs';
-import { isForegroundRole } from '../../lib/agent-health.mjs';
+import { isForegroundRole } from '../../lib/core/delivery/agent-health.mjs';
 import { readTranscript } from '../../lib/runtime/claude-transcripts.mjs';
-import { fixRoundThreadErrors } from '../../lib/pr-threads.mjs';
+import { fixRoundThreadErrors } from '../../lib/core/delivery/pr-threads.mjs';
 
 export const MAX_SHELL_BLOCKS = 2;
 

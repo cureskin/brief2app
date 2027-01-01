@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpProject, readFix } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
+import * as st from '../lib/core/run/state.mjs';
 import { writeJson } from '../lib/util/fsutil.mjs';
 import { decide as policy } from '../hooks/scripts/policy-guard.mjs';
 import { checkCommand, decide as gitDecide } from '../hooks/scripts/git-guard.mjs';

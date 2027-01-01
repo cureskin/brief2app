@@ -10,8 +10,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
 import { segments, stripPrefix, SHELL_WRAPPERS, LITERAL, LOOP_WORDS, BRACE } from '../../lib/policy/shell/parse.mjs';
-import { parseRepo, resolveTarget } from '../../lib/improve-target.mjs';
-import { PR_LABEL, hasPrLabel, labelCreateCommand, ensurePrLabel } from '../../lib/pr-label.mjs';
+import { parseRepo, resolveTarget } from '../../lib/core/improve/improve-target.mjs';
+import { PR_LABEL, hasPrLabel, labelCreateCommand, ensurePrLabel } from '../../lib/core/delivery/pr-label.mjs';
 
 const SHARED_STORE = 'another developer\'s in-flight work lives in the shared .git';
 const OTHER_PUBLISH = 'it would publish commits or refs outside git push, which is the only checked way to publish';

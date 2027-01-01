@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readFix, FIX } from './helpers.mjs';
-import { checkPlan, parallelBatches, topoSort, globsOverlap, forecast, renderPlan } from '../lib/plan.mjs';
-import { normalize, applyDecisions, checkGapMusts } from '../lib/gaps.mjs';
+import { checkPlan, parallelBatches, topoSort, globsOverlap, forecast, renderPlan } from '../lib/core/plan/plan.mjs';
+import { normalize, applyDecisions, checkGapMusts } from '../lib/core/plan/gaps.mjs';
 
 test('globsOverlap is conservative', () => {
   assert.equal(globsOverlap('src/auth/**', 'src/tasks/**'), false);

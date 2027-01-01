@@ -18,15 +18,15 @@ const ADAPTER_OPENCODE = /^lib\/runtime\/opencode[^/]*\.mjs$/;
 const SCANNED = ['lib', 'bin'];
 
 const ALLOWLIST = [
-  { file: 'lib/deps.mjs', line: /'\.claude-plugin', 'plugin\.json'/, reason: 'the plugin manifest (.claude-plugin/plugin.json) is the package format; reading its version is runtime-independent' },
-  { file: 'lib/deps.mjs', line: /npm ci --omit=dev --prefix "\$CLAUDE_PLUGIN_DATA"/, reason: 'install hint for the Claude-only SessionStart install hook; elsewhere npm ci in the plugin root provides the dependencies' },
-  { file: 'lib/improve-target.mjs', line: /\.claude-plugin/, reason: 'self-improvement targets the plugin repo, whose manifest lives in .claude-plugin/' },
+  { file: 'lib/core/setup/deps.mjs', line: /'\.claude-plugin', 'plugin\.json'/, reason: 'the plugin manifest (.claude-plugin/plugin.json) is the package format; reading its version is runtime-independent' },
+  { file: 'lib/core/setup/deps.mjs', line: /npm ci --omit=dev --prefix "\$CLAUDE_PLUGIN_DATA"/, reason: 'install hint for the Claude-only SessionStart install hook; elsewhere npm ci in the plugin root provides the dependencies' },
+  { file: 'lib/core/improve/improve-target.mjs', line: /\.claude-plugin/, reason: 'self-improvement targets the plugin repo, whose manifest lives in .claude-plugin/' },
   { file: 'bin/brief2app.mjs', line: /'\.claude-plugin', 'marketplace\.json'/, reason: 'ci release-check reads the plugin marketplace manifest of this repo' },
-  { file: 'lib/workspace.mjs', line: /\.claude-plugin/, reason: 'a checkout of the plugin repo is recognised by its manifest (.claude-plugin/plugin.json), the package format under any runtime' },
-  { file: 'lib/repo-facts.mjs', line: /\\\.claude\\\/rules/, reason: 'a fact about an onboarded repo (its existing .claude/rules files), recorded the same under any runtime' },
-  { file: 'lib/project-profile.mjs', line: /^ \* \.claude\/rules, plain Markdown for any agent\)/, reason: 'doc comment: generated rules use the paths: frontmatter of .claude/rules, as plain Markdown for any agent' },
+  { file: 'lib/core/project/workspace.mjs', line: /\.claude-plugin/, reason: 'a checkout of the plugin repo is recognised by its manifest (.claude-plugin/plugin.json), the package format under any runtime' },
+  { file: 'lib/core/project/repo-facts.mjs', line: /\\\.claude\\\/rules/, reason: 'a fact about an onboarded repo (its existing .claude/rules files), recorded the same under any runtime' },
+  { file: 'lib/core/project/project-profile.mjs', line: /^ \* \.claude\/rules, plain Markdown for any agent\)/, reason: 'doc comment: generated rules use the paths: frontmatter of .claude/rules, as plain Markdown for any agent' },
   { file: 'lib/runtime/opencode.mjs', line: /OPENCODE_DISABLE_CLAUDE_CODE/, reason: 'opencode\'s own switches (named after Claude Code) that stop it reading Claude Code\'s skills folder: the one place that needs both names, since the mirror then copies those skills (ADR-036)' },
-  { file: 'lib/resolve-config.mjs', line: /env\.CLAUDE_PLUGIN_OPTION_(ORGCONFIGPATH|SELFIMPROVE)\b/, reason: 'fallback for Claude plugin userConfig options; the skills pass the same values as --user-org-config and --user-self-improve, the neutral path' },
+  { file: 'lib/core/config/resolve.mjs', line: /env\.CLAUDE_PLUGIN_OPTION_(ORGCONFIGPATH|SELFIMPROVE)\b/, reason: 'fallback for Claude plugin userConfig options; the skills pass the same values as --user-org-config and --user-self-improve, the neutral path' },
 ];
 
 function files(dir) {

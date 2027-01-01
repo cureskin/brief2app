@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, write, cli, ROOT } from './helpers.mjs';
 import { writeAdr } from './onboard-helpers.mjs';
-import * as adr from '../lib/adr.mjs';
+import * as adr from '../lib/core/project/adr.mjs';
 
 test('the MADR 4.0 template is a valid brief2app ADR', (t) => {
   const dir = path.join(tmpProject(t), 'adr');

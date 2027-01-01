@@ -20,7 +20,7 @@ const RESULT = {
     questions: { type: 'array', items: { type: 'object' } },
   },
 }
-// Screens, components, styles, routes and templates (same pattern as lib/ui-files.mjs). Without a file list the
+// Screens, components, styles, routes and templates (same pattern as lib/core/proof/ui-files.mjs). Without a file list the
 // reviewer checks the diff itself. A skipped round still has an empty findings file: `review-scope` writes it.
 const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss|sass|less|ejs|hbs|handlebars|mustache|njk|nunjucks|pug|jade|liquid|twig|erb|haml|slim|jinja2?|j2|cshtml|razor)$|^(?:(?!(?:server|backend)\/)[^/]*\/)*(ui|components|pages|views|screens|layouts|partials|templates|routes|prototype)\//i
 const uiChanged = !Array.isArray(changedFiles) || changedFiles.some((f) => UI_FILE.test(f))

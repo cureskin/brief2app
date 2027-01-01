@@ -5,65 +5,65 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
-import { PLUGIN_ROOT, packageInfo, pluginVersion } from '../lib/deps.mjs';
+import { PLUGIN_ROOT, packageInfo, pluginVersion } from '../lib/core/setup/deps.mjs';
 import { validate, assertValid, schemaNames } from '../lib/util/validate.mjs';
-import { resolveConfig, parseYamlSafe, validateLayer, migrate, ConfigError, loadRefText, parseRef, ORG_LAYERS, findOrgSource } from '../lib/resolve-config.mjs';
-import * as orgMemory from '../lib/org-config-memory.mjs';
-import * as st from '../lib/state.mjs';
-import * as ap from '../lib/approvals.mjs';
-import * as budget from '../lib/budget.mjs';
-import { discover, checkProfile, fetchProfileDir } from '../lib/profiles.mjs';
-import { checkPlan, parallelBatches, forecast, renderPlan } from '../lib/plan.mjs';
-import { normalize, applyDecisions, checkGapMusts } from '../lib/gaps.mjs';
+import { resolveConfig, parseYamlSafe, validateLayer, migrate, ConfigError, loadRefText, parseRef, ORG_LAYERS, findOrgSource } from '../lib/core/config/resolve.mjs';
+import * as orgMemory from '../lib/core/config/org-memory.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import * as ap from '../lib/core/run/approvals.mjs';
+import * as budget from '../lib/core/budget/budget.mjs';
+import { discover, checkProfile, fetchProfileDir } from '../lib/core/profiles/catalog.mjs';
+import { checkPlan, parallelBatches, forecast, renderPlan } from '../lib/core/plan/plan.mjs';
+import { normalize, applyDecisions, checkGapMusts } from '../lib/core/plan/gaps.mjs';
 import { readJson, readJsonIfExists, writeJson, atomicWrite, logEvent, sha256File } from '../lib/util/fsutil.mjs';
-import { precheck, findSecrets, diffPaths, SENSITIVE_PATHS } from '../lib/redact.mjs';
-import { resolveTarget, checkForkRepository, readManifest } from '../lib/improve-target.mjs';
-import { detectCredentials, preflight } from '../lib/gh-auth.mjs';
-import * as improve from '../lib/improve.mjs';
-import * as parallelism from '../lib/parallelism.mjs';
-import * as ports from '../lib/ports.mjs';
-import * as prWatch from '../lib/pr-watch.mjs';
-import * as prDigest from '../lib/pr-digest.mjs';
-import * as prThreads from '../lib/pr-threads.mjs';
-import * as proofPublish from '../lib/proof-publish.mjs';
-import * as proofCapture from '../lib/proof-capture.mjs';
-import { enableProof, proofConfig } from '../lib/proof.mjs';
-import { PROOF_TYPES, reportTemplate } from '../lib/proof-report.mjs';
-import * as agentHealth from '../lib/agent-health.mjs';
-import { isUiFile } from '../lib/ui-files.mjs';
-import * as compliance from '../lib/compliance.mjs';
-import * as sarif from '../lib/sarif-map.mjs';
-import { companionWarnings, companionStatus, requiredCompanionsProblem } from '../lib/companions.mjs';
-import * as pp from '../lib/project-profile.mjs';
-import * as impact from '../lib/impact.mjs';
-import { repoFacts } from '../lib/repo-facts.mjs';
-import { buildSystemIndex } from '../lib/system-index.mjs';
-import * as workspaceLib from '../lib/workspace.mjs';
-import * as repoLinksLib from '../lib/repo-links.mjs';
-import * as orgProposal from '../lib/org-proposal.mjs';
-import { analyzeImpact } from '../lib/impact-analyze.mjs';
-import { affected as affectedSet, ciEvidence } from '../lib/affected.mjs';
-import * as retroMetrics from '../lib/retro-metrics.mjs';
+import { precheck, findSecrets, diffPaths, SENSITIVE_PATHS } from '../lib/core/improve/redact.mjs';
+import { resolveTarget, checkForkRepository, readManifest } from '../lib/core/improve/improve-target.mjs';
+import { detectCredentials, preflight } from '../lib/core/delivery/gh-auth.mjs';
+import * as improve from '../lib/core/improve/improve.mjs';
+import * as parallelism from '../lib/core/plan/parallelism.mjs';
+import * as ports from '../lib/core/delivery/ports.mjs';
+import * as prWatch from '../lib/core/delivery/pr-watch.mjs';
+import * as prDigest from '../lib/core/delivery/pr-digest.mjs';
+import * as prThreads from '../lib/core/delivery/pr-threads.mjs';
+import * as proofPublish from '../lib/core/proof/proof-publish.mjs';
+import * as proofCapture from '../lib/core/proof/proof-capture.mjs';
+import { enableProof, proofConfig } from '../lib/core/proof/proof.mjs';
+import { PROOF_TYPES, reportTemplate } from '../lib/core/proof/proof-report.mjs';
+import * as agentHealth from '../lib/core/delivery/agent-health.mjs';
+import { isUiFile } from '../lib/core/proof/ui-files.mjs';
+import * as compliance from '../lib/core/compliance/compliance.mjs';
+import * as sarif from '../lib/core/compliance/sarif-map.mjs';
+import { companionWarnings, companionStatus, requiredCompanionsProblem } from '../lib/core/setup/companions.mjs';
+import * as pp from '../lib/core/project/project-profile.mjs';
+import * as impact from '../lib/core/impact/impact.mjs';
+import { repoFacts } from '../lib/core/project/repo-facts.mjs';
+import { buildSystemIndex } from '../lib/core/project/system-index.mjs';
+import * as workspaceLib from '../lib/core/project/workspace.mjs';
+import * as repoLinksLib from '../lib/core/project/repo-links.mjs';
+import * as orgProposal from '../lib/core/improve/org-proposal.mjs';
+import { analyzeImpact } from '../lib/core/impact/impact-analyze.mjs';
+import { affected as affectedSet, ciEvidence } from '../lib/core/impact/affected.mjs';
+import * as retroMetrics from '../lib/core/improve/retro-metrics.mjs';
 import * as engines from '../lib/engines/index.mjs';
 import * as engineInstall from '../lib/engines/install.mjs';
 import { ENGINE_ENV } from '../lib/tools.mjs';
-import * as adr from '../lib/adr.mjs';
+import * as adr from '../lib/core/project/adr.mjs';
 import { dataDirs, hosts, runtime, RUNTIMES, sharedDataDir } from '../lib/runtime/index.mjs';
 import { unsupported as unsupportedIn } from '../lib/runtime/neutral.mjs';
-import { writeRunBin } from '../lib/run-bin.mjs';
+import { writeRunBin } from '../lib/core/run/run-bin.mjs';
 import { ensureDeps } from '../lib/deps-install.mjs';
 import * as opencodeInstall from '../lib/runtime/opencode-install.mjs';
-import * as registry from '../lib/agents-registry.mjs';
-import * as agentSync from '../lib/agent-sync.mjs';
-import * as runtimesSync from '../lib/runtimes-sync.mjs';
-import { sessionStart as startSession, warningLines as sessionWarnings } from '../lib/session-start.mjs';
-import * as setup from '../lib/setup-migrate.mjs';
-import * as lessons from '../lib/lessons.mjs';
-import * as lane from '../lib/agent-lane.mjs';
-import { DEFAULT_TIERS, MODEL_TIERS, modelTable } from '../lib/models.mjs';
-import { selectSources, telemetryEnvFor } from '../lib/cost/index.mjs';
-import { headersEnvName, shellLines } from '../lib/cost/otlp.mjs';
-import { buildReport, reportFile } from '../lib/cost/report.mjs';
+import * as registry from '../lib/core/delivery/agents-registry.mjs';
+import * as agentSync from '../lib/core/profiles/agent-sync.mjs';
+import * as runtimesSync from '../lib/core/setup/runtimes-sync.mjs';
+import { sessionStart as startSession, warningLines as sessionWarnings } from '../lib/core/setup/session-start.mjs';
+import * as setup from '../lib/core/setup/setup-migrate.mjs';
+import * as lessons from '../lib/core/delivery/lessons.mjs';
+import * as lane from '../lib/core/profiles/agent-lane.mjs';
+import { DEFAULT_TIERS, MODEL_TIERS, modelTable } from '../lib/core/budget/models.mjs';
+import { selectSources, telemetryEnvFor } from '../lib/core/cost/index.mjs';
+import { headersEnvName, shellLines } from '../lib/core/cost/otlp.mjs';
+import { buildReport, reportFile } from '../lib/core/cost/report.mjs';
 
 class UsageError extends Error {}
 
@@ -128,7 +128,7 @@ async function profileCatalog(eff) {
   return discover({ projectRoot: root, extensionDir });
 }
 
-/** Model per role: agents.models[role], then agents.tiers[modelTier], then the profile's model (lib/models.mjs). */
+/** Model per role: agents.models[role], then agents.tiers[modelTier], then the profile's model (lib/core/budget/models.mjs). */
 function roleModels(eff, { profiles }) {
   const { models = {}, tiers = {} } = eff?.config?.agents || {};
   const rt = runtime();
@@ -164,7 +164,7 @@ function companionNote({ missing, unknown }) {
 
 /**
  * Keep an org config the person gave with `--org-config` for the workspace's later commands in either CLI
- * (lib/org-config-memory.mjs), once it has loaded. Returns `{ ref, rememberedAt }` or null (no flag, or it did not load).
+ * (lib/core/config/org-memory.mjs), once it has loaded. Returns `{ ref, rememberedAt }` or null (no flag, or it did not load).
  */
 function rememberOrgFlag(root, flag, effective) {
   if (!flag?.trim() || !effective.sources.some((x) => x.layer === 'flag' && x.sha256)) return null;

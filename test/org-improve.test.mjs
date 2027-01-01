@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, FIX } from './helpers.mjs';
-import { orgTarget, applyOrgPatch, prepareOrgPr } from '../lib/improve.mjs';
+import { orgTarget, applyOrgPatch, prepareOrgPr } from '../lib/core/improve/improve.mjs';
 
 const ORG = 'schemaVersion: 1\nlocked: []\nquality: { coverageMin: 80 }\n';
 const PATCH = [

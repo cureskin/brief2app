@@ -12,12 +12,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runHook, isMain, projectRootOf, activeRun, readJsonSafe, allow, deny, hookLog } from './_hook.mjs';
 import { segments, stripPrefix, redirections, SHELL_WRAPPERS } from '../../lib/policy/shell/parse.mjs';
-import { isApproved } from '../../lib/approvals.mjs';
+import { isApproved } from '../../lib/core/run/approvals.mjs';
 import { isInside } from '../../lib/util/fsutil.mjs';
-import { findSecrets } from '../../lib/redact.mjs';
-import { check } from '../../lib/budget.mjs';
+import { findSecrets } from '../../lib/core/improve/redact.mjs';
+import { check } from '../../lib/core/budget/budget.mjs';
 import { bashReason, editReason } from './lessons-guard.mjs';
-import { isPollingLoop, isBlindSleep, isForegroundRole, isPatternKill } from '../../lib/agent-health.mjs';
+import { isPollingLoop, isBlindSleep, isForegroundRole, isPatternKill } from '../../lib/core/delivery/agent-health.mjs';
 
 export const FOREGROUND_RULE = 'developers and integrators run every command in the foreground: set the Bash timeout to 600000 ms, '
   + 'split long suites (one e2e or integration file per command, related unit tests), and never use run_in_background, &, nohup '

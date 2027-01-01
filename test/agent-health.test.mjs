@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isPollingLoop, isBlindSleep, isPatternKill, isForegroundRole, stallKeys } from '../lib/agent-health.mjs';
+import { isPollingLoop, isBlindSleep, isPatternKill, isForegroundRole, stallKeys } from '../lib/core/delivery/agent-health.mjs';
 import { analyzeTranscript, endedAgents, checkAgents, checkSession, projectTranscriptDir } from '../lib/runtime/claude-transcripts.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 

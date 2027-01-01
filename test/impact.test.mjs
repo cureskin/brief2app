@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFix } from './helpers.mjs';
 import { globToRegExp, matchPath, specificity } from '../lib/util/glob.mjs';
-import * as impact from '../lib/impact.mjs';
+import * as impact from '../lib/core/impact/impact.mjs';
 
 const report = () => readFix('impact-report.json');
 const systemMap = () => readFix('system-map.json');

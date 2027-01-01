@@ -4,7 +4,7 @@
 // in both CLIs' formats with the same provenance. This writes the missing copy of every generated profile and takes over
 // the install's copy of one (a copy nobody edited; an edited one stays and the new version goes beside it as `.new`).
 // Deterministic: the copies are rendered from the same sources `brief2app agents refresh` uses.
-import { context, plannedSiblings } from '../lib/agent-sync.mjs';
+import { context, plannedSiblings } from '../lib/core/profiles/agent-sync.mjs';
 import { hosts } from '../lib/runtime/index.mjs';
 
 function steps({ root, env, config }) {

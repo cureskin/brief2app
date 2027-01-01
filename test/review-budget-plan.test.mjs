@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, write } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
-import * as budget from '../lib/budget.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import * as budget from '../lib/core/budget/budget.mjs';
 import { readJsonl } from '../lib/util/fsutil.mjs';
 import { decide } from '../hooks/scripts/budget-check.mjs';
-import { checkPlan, globsOverlap } from '../lib/plan.mjs';
-import { normalize } from '../lib/gaps.mjs';
+import { checkPlan, globsOverlap } from '../lib/core/plan/plan.mjs';
+import { normalize } from '../lib/core/plan/gaps.mjs';
 
 const line = (id, model, usage) => `${JSON.stringify({ message: { id, model, usage } })}\n`;
 

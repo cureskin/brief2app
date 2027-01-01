@@ -8,8 +8,8 @@ import * as claude from '../lib/runtime/claude.mjs';
 import * as neutral from '../lib/runtime/neutral.mjs';
 import * as opencode from '../lib/runtime/opencode.mjs';
 import { checkSession, projectTranscriptDir, usageFromTranscript } from '../lib/runtime/claude-transcripts.mjs';
-import * as budget from '../lib/budget.mjs';
-import { discover } from '../lib/profiles.mjs';
+import * as budget from '../lib/core/budget/budget.mjs';
+import { discover } from '../lib/core/profiles/catalog.mjs';
 import { tmpProject, cli, FIX, write } from './helpers.mjs';
 
 const tmp = (t) => {

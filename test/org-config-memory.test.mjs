@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpProject, write, cli, FIX } from './helpers.mjs';
-import { findOrgSource, parseRef, resolveConfig, ORG_LAYERS } from '../lib/resolve-config.mjs';
-import * as memory from '../lib/org-config-memory.mjs';
-import { orgTarget } from '../lib/improve.mjs';
+import { findOrgSource, parseRef, resolveConfig, ORG_LAYERS } from '../lib/core/config/resolve.mjs';
+import * as memory from '../lib/core/config/org-memory.mjs';
+import { orgTarget } from '../lib/core/improve/improve.mjs';
 
 const org = (dir, name, extra = '') => write(path.join(dir, `${name}.yaml`), `schemaVersion: 1\norg: ${name}\n${extra}`);
 const BRIEF = path.join(FIX, 'brief.md');
@@ -156,7 +156,7 @@ test('a remembered local file that is gone warns and falls back; it never fails 
 });
 
 test('the session-start loader (both CLIs\' plugins) finds the remembered org config from the caches and files', async (t) => {
-  const { loadConfigDetailed } = await import('../lib/agent-sync.mjs');
+  const { loadConfigDetailed } = await import('../lib/core/profiles/agent-sync.mjs');
   const root = tmpProject(t);
   const mem = org(root, 'acme');
   memory.remember(root, parseRef(mem, root));

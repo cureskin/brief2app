@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, write } from './helpers.mjs';
-import { deriveLinks, workflowLinks, applyCorrections, repoLinks, linksDiff, linkLine, CORRECTIONS_FILE, LINK_KINDS } from '../lib/repo-links.mjs';
-import { proposeText, prepareProposal, applyProposal, PROPOSAL_FILE } from '../lib/org-proposal.mjs';
-import { loadDep } from '../lib/deps.mjs';
-import { validateLayer, parseYamlSafe } from '../lib/resolve-config.mjs';
+import { deriveLinks, workflowLinks, applyCorrections, repoLinks, linksDiff, linkLine, CORRECTIONS_FILE, LINK_KINDS } from '../lib/core/project/repo-links.mjs';
+import { proposeText, prepareProposal, applyProposal, PROPOSAL_FILE } from '../lib/core/improve/org-proposal.mjs';
+import { loadDep } from '../lib/core/setup/deps.mjs';
+import { validateLayer, parseYamlSafe } from '../lib/core/config/resolve.mjs';
 import { validate } from '../lib/util/validate.mjs';
 import { sha256 } from '../lib/util/fsutil.mjs';
 

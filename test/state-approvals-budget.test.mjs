@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpProject, readFix } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
-import * as ap from '../lib/approvals.mjs';
-import * as budget from '../lib/budget.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import * as ap from '../lib/core/run/approvals.mjs';
+import * as budget from '../lib/core/budget/budget.mjs';
 import { writeJson, appendJsonl, readJsonl } from '../lib/util/fsutil.mjs';
 
 function run(t) {
