@@ -37,7 +37,14 @@ Failed: 0
 
 ![Login form, empty, after the change](./login-after.png)
 
+## Differences from the mocks
+
+- The real API returns the hint text from the tenant settings; the fixture hard-codes it.
+- Sign-in takes a second redirect on the real backend (unconfirmed).
+
 ## Before and after
+
+Setup: UI 9f8e7d6 -> 1a2b3c4 with VITE_DATA_SOURCE=api; example-org/api at 4d5e6f7 from main, local MongoDB and Redis on 4017/4018, sign-in by its e2e fake OAuth server, users seeded through the API; app on 3017, API on 4016
 
 ### Login, empty
 
@@ -189,7 +196,10 @@ test('a ui, api, ci and script report that follows the template passes', () => {
 test('the template of every type: placeholders to fill, and a Before and after that proof publish renders', () => {
   const t = reportTemplate(['ui', 'api', 'ci', 'script']);
   assert.match(t, /Head SHA: \{\{HEAD_SHA\}\}/);
-  assert.match(t, /Data: test/);
+  assert.match(t, /Data: local/, 'a ui report runs on the real backend with local records');
+  assert.match(reportTemplate(['api']), /Data: test/);
+  assert.match(t, /## Differences from the mocks\n\n<!--[^\n]*unconfirmed[^\n]*-->\n- <one line>/);
+  assert.match(t, /Setup: UI [0-9a-f]{7} -> [0-9a-f]{7} with VITE_DATA_SOURCE=api;[^\n]*\n[^\n]*fault injected in the browser/);
   const unfilled = validateReport(t.split(HEAD_PLACEHOLDER).join(HEAD), { types: ['api', 'ci', 'script', 'ui'], head: HEAD, cfg, reportDir: '/r', attachments: [] });
   assert.ok(unfilled.errors.some((e) => /template placeholders/.test(e)));
   assert.doesNotMatch(t, /## Flow proof|## Screenshots|POST \//, 'no request lines and no hand-placed screenshots');
@@ -225,7 +235,7 @@ test('ui: screenshots must be attached local images with alt text; minAttachment
   assert.ok(ok(UI.replace('./login-after.png', 'https://example.com/x.png'), ['ui']).errors.some((e) => /not a local file/.test(e)));
   const two = proofConfig({ types: { ui: { minAttachments: 2 } } });
   assert.ok(ok(UI, ['ui'], { cfg: two }).errors.some((e) => /at least 2 part\(s\) with the e2e test's screenshots/.test(e)));
-  assert.deepEqual(ok(UI.replace(/## Screenshots[\s\S]*?## Before/, '## Before'), ['ui']).errors, [], 'the Screenshots section is optional now');
+  assert.deepEqual(ok(UI.replace(/## Screenshots[\s\S]*?## Differences/, '## Differences'), ['ui']).errors, [], 'the Screenshots section is optional now');
   assert.deepEqual(imageRefs('```\n![a](b.png)\n```\n<!-- ![c](d.png) -->\n![e](f.png "t")'), [{ alt: 'e', dest: 'f.png' }]);
   assert.equal(replaceImages('x ![a](b.png) y', (alt, dest) => `[${alt}:${dest}]`), 'x [a:b.png] y');
 });
@@ -369,4 +379,16 @@ test('validateReport reads counts with thousands separators', () => {
     const r = ok(API.replace('Passed: 8', `Passed: ${p}`).replace('Failed: 0', `Failed: ${f}`), ['api']);
     assert.deepEqual([r.counts.passed, r.counts.failed], want, p);
   }
+});
+
+test('ui: the real-backend Setup line with its commits and the Differences from the mocks are required', () => {
+  const noSetup = UI.replace(/\nSetup: [^\n]*\n/, '\n');
+  assert.ok(ok(noSetup, ['ui']).errors.some((e) => /needs a "Setup:" line with the commits \(proof capture --setup/.test(e)));
+  const noCommit = UI.replace(/\nSetup: [^\n]*\n/, '\nSetup: the real API, local MongoDB, seeded through the API\n');
+  assert.ok(ok(noCommit, ['ui']).errors.some((e) => /"Setup:" line with the commits/.test(e)));
+  const inComment = UI.replace(/\n(Setup: [^\n]*)\n/, '\n<!-- $1 -->\n');
+  assert.ok(ok(inComment, ['ui']).errors.some((e) => /"Setup:" line/.test(e)), 'a commented-out Setup line does not count');
+  const noDiff = UI.replace(/## Differences from the mocks[\s\S]*?## Before/, '## Before');
+  assert.ok(ok(noDiff, ['ui']).errors.some((e) => /missing section "## Differences from the mocks"/.test(e)));
+  assert.deepEqual(ok(API, ['api']).errors, [], 'backend reports need neither');
 });

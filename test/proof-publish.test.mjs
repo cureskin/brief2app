@@ -34,6 +34,10 @@ Failed: 0
 ![Orders, empty state](./orders-empty.png)
 
 ${extra}
+## Differences from the mocks
+
+- none found
+
 ## Before and after
 
 <!-- proof publish renders this section from b2a proof capture -->
@@ -46,6 +50,7 @@ function capturePart(dir, { id = 1, title = 'Orders, empty', shots = true, baseE
   const side = (sha, exit, output, images) => ({ sha, exit, timedOut: false, durationMs: 1200, output, outputSha256: sha256(output), images });
   return {
     id, title, test: 'npx playwright test orders.spec.ts', createdAt: '2026-12-31T09:00:00.000Z', deps: 'linked', noBehaviourChange,
+    ...(shots ? { setup: 'UI ccccccc -> aaaaaaa with VITE_DATA_SOURCE=api; o/api at 4d5e6f7 from main, local MongoDB on 4017, sign-in by its fake OAuth server, orders seeded through the API; app on 3017' } : {}),
     base: { ref: 'origin/main', ...side('c'.repeat(40), baseExit, baseOut, shots ? img(`${id}-before-1.png`, 'png-before') : []) },
     head: side(head, headExit, headOut, shots ? img(`${id}-after-1.png`, 'png') : []),
   };
@@ -397,4 +402,21 @@ test('publish: refuses a ui capture in demo mode and warns when a screenshot has
   const demo = setup(t, { capture: [{ headOut: 'PASS orders.spec.ts\n  banner: Demo data: this page shows sample data' }] });
   await assert.rejects(publishProof(demo.base), (e) => e.errors.some((x) => /demo marker "Demo data"/.test(x)));
   assert.ok(!demo.w.calls.some((c) => c[1] === 'publish'));
+});
+
+test('publish: the Setup line comes from proof capture --setup, and a browser fault is labelled as such', async (t) => {
+  const s = setup(t, { capture: [{ fault: 'GET /orders/summary answers 500 while the list loads' }] });
+  const cap = path.join(s.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json');
+  const rec = readJsonIfExists(cap);
+  rec.parts[0].fault = 'GET /orders/summary answers 500 while the list loads';
+  writeJson(cap, rec);
+  await publishProof(s.base);
+  const body = s.w.bodies[0];
+  assert.match(body, /## Before and after\n\nSetup: UI ccccccc -> aaaaaaa with VITE_DATA_SOURCE=api; o\/api at 4d5e6f7/);
+  assert.match(body, /fault injected in the browser: GET \/orders\/summary answers 500 while the list loads \(produced by the evidence test, not the backend's behaviour\)/);
+  const bare = setup(t);
+  const rec2 = readJsonIfExists(path.join(bare.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json'));
+  delete rec2.parts[0].setup;
+  writeJson(path.join(bare.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json'), rec2);
+  await assert.rejects(publishProof(bare.base), (e) => e.errors.some((x) => /"Setup:" line with the commits \(proof capture --setup/.test(x)));
 });

@@ -41,6 +41,8 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "deps": { "type": "string", "description": "How the base worktree got its dependencies (none, linked, or the install command)." },
         "noBehaviourChange": { "type": "boolean", "description": "A refactor or migration: the test passes on both sides." },
+        "setup": { "type": "string", "minLength": 1, "description": "A ui part's real-backend setup (UI base and head commits with the data-source flag, backend repo and commit, stores, sign-in, seeding, ports), rendered as the section's Setup line." },
+        "fault": { "type": "string", "minLength": 1, "description": "What a browser-side route fault in the evidence test produced; rendered as 'fault injected in the browser: ...', never the backend's behaviour." },
         "evidenceOnly": { "const": true, "description": "The test was an evidence-only file copied in for the run and removed after: never committed." },
         "evidenceTest": { "type": "object", "required": ["path", "source", "sha256"], "additionalProperties": false, "properties": {
           "path": { "type": "string" }, "source": { "type": "string" }, "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } },

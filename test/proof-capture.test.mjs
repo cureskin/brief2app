@@ -41,6 +41,7 @@ test('capture: the test fails on the base worktree and passes on the head; outpu
   fs.utimesSync(path.join(r.wt, 'shots', 'old.png'), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
   const part = await captureProof({
     runDir: r.runDir, key: KEY, test: 'sh check.sh; s=$?; mkdir -p shots && cp value.txt shots/screen.png; exit $s', worktree: r.wt, base: r.base, screenshots: 'shots', title: 'value shows new',
+    setup: 'UI base -> head with VITE_DATA_SOURCE=api; o/api at 4d5e6f7 from main, local MongoDB on 4017, seeded through the API', fault: 'GET /value answers 500',
   });
   assert.deepEqual([part.id, part.title, part.base.sha, part.head.sha, part.base.exit, part.head.exit, part.deps], [1, 'value shows new', r.base, r.head, 1, 0, 'none']);
   assert.equal(part.base.output, 'FAIL value is old');
@@ -59,8 +60,11 @@ test('capture: the test fails on the base worktree and passes on the head; outpu
   assert.deepEqual([second.id, second.title, second.head.images], [2, 'sh check.sh', []]);
   const md = renderBeforeAfter([part], { dir, reportDir: path.join(r.runDir, 'artifacts', 'proof', 'task-1') });
   // side by side: the header, the screenshots in one row, the results with the output in the next
-  assert.match(md, /### value shows new\n\nTest: `sh check\.sh; .*` at [0-9a-f]{7} \(base [0-9a-f]{7}\)\n\n\| Before \([0-9a-f]{40} [0-9a-f]{7}\) \| After \(head [0-9a-f]{7}\) \|\n\| --- \| --- \|\n\| !\[Before: value shows new \(1\)\]\(\.\.\/o__api__7\/capture\/1-before-1\.png\) \| !\[After: value shows new \(1\)\]\(\.\.\/o__api__7\/capture\/1-after-1\.png\) \|\n\| exit 1, \d+\.\d s<br><pre>FAIL value is old<\/pre> \| exit 0, \d+\.\d s<br><pre>PASS value is new<\/pre> \|/);
-  assert.deepEqual(validateReport(`# Verification report\n\nHead SHA: ${r.head}\nChange type: ui\nData: test\n\n## Commands run\n\n- \`sh check.sh\`: value\n\n## Results\n\nPassed: 1\nFailed: 0\n\n${md}`, { types: ['ui'], head: r.head, cfg: proofConfig({}), reportDir: path.join(r.runDir, 'artifacts', 'proof', 'task-1'), attachments: [...part.base.images, ...part.head.images].map((i) => path.join(dir, i.file)) }).errors, [], 'the rendered table passes validateReport');
+  assert.deepEqual([part.setup, part.fault], ['UI base -> head with VITE_DATA_SOURCE=api; o/api at 4d5e6f7 from main, local MongoDB on 4017, seeded through the API', 'GET /value answers 500']);
+  assert.match(md, /^## Before and after\n\nSetup: UI base -> head with VITE_DATA_SOURCE=api; o\/api at 4d5e6f7/);
+  assert.match(md, /fault injected in the browser: GET \/value answers 500 \(produced by the evidence test, not the backend's behaviour\)/);
+  assert.match(md, /### value shows new\n\nTest: `sh check\.sh; .*` at [0-9a-f]{7} \(base [0-9a-f]{7}\)\n\nfault injected in the browser: [^\n]*\n\n\| Before \([0-9a-f]{40} [0-9a-f]{7}\) \| After \(head [0-9a-f]{7}\) \|\n\| --- \| --- \|\n\| !\[Before: value shows new \(1\)\]\(\.\.\/o__api__7\/capture\/1-before-1\.png\) \| !\[After: value shows new \(1\)\]\(\.\.\/o__api__7\/capture\/1-after-1\.png\) \|\n\| exit 1, \d+\.\d s<br><pre>FAIL value is old<\/pre> \| exit 0, \d+\.\d s<br><pre>PASS value is new<\/pre> \|/);
+  assert.deepEqual(validateReport(`# Verification report\n\nHead SHA: ${r.head}\nChange type: ui\nData: test\n\n## Commands run\n\n- \`sh check.sh\`: value\n\n## Results\n\nPassed: 1\nFailed: 0\n\n## Differences from the mocks\n\n- none found\n\n${md}`, { types: ['ui'], head: r.head, cfg: proofConfig({}), reportDir: path.join(r.runDir, 'artifacts', 'proof', 'task-1'), attachments: [...part.base.images, ...part.head.images].map((i) => path.join(dir, i.file)) }).errors, [], 'the rendered table passes validateReport');
 });
 
 test('capture: a dirty head worktree, a missing test and a lone --into are refused', async (t) => {
