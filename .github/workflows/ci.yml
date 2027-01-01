@@ -103,9 +103,11 @@ jobs:
         run: node bin/brief2app.mjs ci secrets-scan --base "origin/${{ github.base_ref || 'main' }}"
 
   # Single stable required-check name for branch protection (matrix job names include the Node version).
+  # !cancelled(), not always(): opening a PR with a label fires opened and labeled at once, the concurrency group cancels
+  # the first run, and always() made its ci-ok report a failure next to the green run (2027-01-01, PR #143).
   ci-ok:
     name: ci-ok
-    if: always()
+    if: ${{ !cancelled() }}
     needs: [test, plugin, policy]
     runs-on: ubuntu-latest
     timeout-minutes: 5
