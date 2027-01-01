@@ -123,7 +123,8 @@ test('CLI: opencode install writes into the project, is idempotent, never touche
   assert.match(r1.json.next, /opencode debug agents --standalone/);
   const skill = fs.readFileSync(path.join(project, '.opencode', 'skills', 'brief2app-build', 'SKILL.md'), 'utf8');
   assert.ok(skill.includes("--user-self-improve 'local'"));
-  assert.ok(skill.includes(`B2A_RUNTIME=opencode B2A_DEPS_DIR="${env.B2A_DATA_DIR}"`) || skill.includes('B2A_RUNTIME=opencode'));
+  assert.ok(skill.includes(`B2A_DEPS_DIR="${env.B2A_DATA_DIR}" node "`) && skill.includes('/bin/brief2app-opencode.mjs"'));
+  assert.ok(!skill.includes('B2A_RUNTIME'));
   const r2 = cli(dir, ['opencode', 'install', '--project', project, '--self-improve', 'local'], env);
   assert.deepEqual([r2.json.created, r2.json.updated, r2.json.kept, r2.json.removed], [[], [], [], []]);
   assert.equal(r2.json.unchanged.length, r1.json.created.length);

@@ -7,6 +7,13 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const FIX = path.join(ROOT, 'test', 'fixtures');
 
+// The guards remember GitHub lookups under the data folder: a test process gets its own, never the developer's ~/.brief2app.
+process.env.B2A_DATA_DIR ??= fs.mkdtempSync(path.join(os.tmpdir(), 'b2a-data-'));
+process.on('exit', () => fs.rmSync(process.env.B2A_DATA_DIR, { recursive: true, force: true }));
+
+/** Forget the remembered lookups, so one case's fake `gh` answers never reach the next. */
+export const forgetLookups = (env = process.env) => fs.rmSync(path.join(env.B2A_SHARED_DIR || env.B2A_DATA_DIR || '', 'cache'), { recursive: true, force: true });
+
 /** Fresh temp project + isolated cache/managed dirs. Sets env for the duration of a test. */
 export function tmpProject(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b2a-test-'));
@@ -67,6 +74,7 @@ export function cli(cwd, args, env = {}) {
 
 /** Run a hook script with JSON stdin. */
 export function hook(name, input, env = {}) {
+  forgetLookups({ ...process.env, ...env });
   const r = spawnSync(process.execPath, [path.join(ROOT, 'hooks', 'scripts', `${name}.mjs`)], {
     input: JSON.stringify(input), encoding: 'utf8', env: { ...process.env, ...env },
   });

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { tmpProject, cli, write, FIX } from './helpers.mjs';
+import { spawnSync } from 'node:child_process';
+import { tmpProject, cli, write, FIX, ROOT } from './helpers.mjs';
 import { validate } from '../lib/util/validate.mjs';
 import { writeJson } from '../lib/util/fsutil.mjs';
 
@@ -129,4 +130,11 @@ test('org config: telemetry keeps secrets and b2a.* out; an unknown source is a 
     'telemetry: { source: gateway }',
     'agents: { tiers: { fast: haiku } }',
   ]) assert.equal(check(bad).code, 1, bad);
+});
+
+test('bin/brief2app-opencode.mjs pins the opencode host for the whole command, whatever the shell says', (t) => {
+  const { root, runId } = start(t);
+  const run = (entry) => JSON.parse(spawnSync(process.execPath, [path.join(ROOT, 'bin', entry), 'models', runId], { cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root, CLAUDECODE: '1', B2A_RUNTIME: '' } }).stdout);
+  assert.equal(run('brief2app.mjs').runtime, 'claude-code');
+  assert.equal(run('brief2app-opencode.mjs').runtime, 'opencode');
 });

@@ -238,10 +238,9 @@ test('policy-guard checks every path of a multi-file edit', (t) => {
   assert.equal(decide(['src/a.ts', '.env']), 'deny');
 });
 
-test('definition.setup: pins the runtime, makes the dependencies resolvable, registers the tool hook and the idle subscription, and cleans up', async (t) => {
+test('definition.setup: runs with the runtime pinned in its own env (never the process env), makes the dependencies resolvable, registers the tool hook and the idle subscription, and cleans up', async (t) => {
   const { root } = setup(t);
   const savedRuntime = process.env.B2A_RUNTIME;
-  t.after(() => { if (savedRuntime === undefined) delete process.env.B2A_RUNTIME; else process.env.B2A_RUNTIME = savedRuntime; });
   const registered = [];
   const idle = [];
   let release;
@@ -264,7 +263,7 @@ test('definition.setup: pins the runtime, makes the dependencies resolvable, reg
   assert.equal(def.id, 'brief2app.install');
   const cleanup = await def.setup(ctx);
   await gate;
-  assert.equal(process.env.B2A_RUNTIME, 'opencode');
+  assert.equal(process.env.B2A_RUNTIME, savedRuntime, 'setup never writes the process environment');
   assert.deepEqual(ensured.map((e) => e.root), ['/plugin']);
   assert.deepEqual(synced, [root], 'the generated agents are brought up to date once, after the dependency step');
   assert.ok(ensured[0].data.endsWith(path.join('opencode', 'brief2app')) || ensured[0].data === process.env.B2A_DATA_DIR, ensured[0].data);

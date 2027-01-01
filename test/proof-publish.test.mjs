@@ -420,3 +420,21 @@ test('publish: the Setup line comes from proof capture --setup, and a browser fa
   writeJson(path.join(bare.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json'), rec2);
   await assert.rejects(publishProof(bare.base), (e) => e.errors.some((x) => /"Setup:" line with the commits \(proof capture --setup/.test(x)));
 });
+
+test('check and publish read the same proof config: the run effective config, not a private default', async (t) => {
+  const s = setup(t, { capture: [{}] });
+  const { proofConfigOfRun } = await import('../lib/core/proof/proof.mjs');
+  assert.equal(proofConfigOfRun(s.runDir).required, false, 'no effective config: a run from before proof, never held back');
+  assert.equal((await checkProof({ key: KEY, runDir: s.runDir, gh: s.gh })).state, 'off');
+  writeJson(path.join(s.runDir, 'effective-config.json'), { config: { proof: { required: true, artifactName: 'proof-report', demoMarkers: ['Orders demo'] } } });
+  assert.deepEqual([proofConfigOfRun(s.runDir).required, proofConfigOfRun(s.runDir).artifactName], [true, 'proof-report']);
+  const missing = await checkProof({ key: KEY, runDir: s.runDir, gh: s.gh });
+  assert.deepEqual([missing.state, missing.rule], ['route', 'proof-missing']);
+  assert.match(missing.reason, /no proof-report for the head/);
+  const all = await checkRun({ runDir: s.runDir, gh: s.gh });
+  assert.deepEqual(all, []);
+  const rest = { ...s.base };
+  delete rest.cfg;
+  const r = await publishProof({ ...rest, repoDir: '/wt' });
+  assert.equal(r.name, 'proof-report', 'publish names the artifact from the same config');
+});

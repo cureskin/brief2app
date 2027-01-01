@@ -22,7 +22,8 @@ test('renderText resolves every Claude Code substitution and points skill refere
     'Profiles go to W/.claude/agents/<repo>-developer.md.',
   ].join('\n');
   const out = sk.renderText(src, ctx);
-  assert.ok(out.includes(`B2A_RUNTIME=opencode B2A_DEPS_DIR="/data/b2a" node "${ROOT}/bin/brief2app.mjs"`));
+  assert.ok(out.includes(`B2A_DEPS_DIR="/data/b2a" node "${ROOT}/bin/brief2app-opencode.mjs"`));
+  assert.ok(!out.includes('B2A_RUNTIME'), 'the host is pinned by the entry, not by skill text');
   assert.ok(out.includes('--session "$OPENCODE_SESSION_ID"'));
   assert.ok(out.includes("--user-org-config 'github:acme/org/config.yaml@main' --user-self-improve 'local'"));
   assert.ok(out.includes('/proj/.opencode/skills/brief2app-build/reference/phases.md'), 'a reference to another skill folder points at its rendered copy');

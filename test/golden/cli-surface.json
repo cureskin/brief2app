@@ -363,12 +363,12 @@
     "none": {
       "code": 64,
       "stdout": "",
-      "stderr": "usage: proof template --type ui,api,script,ci | proof install | proof enable <runId> | proof capture <runId> <owner/repo#n> --test \"<command>\" --worktree <head worktree> [--base <ref>] [--screenshots <dir>] [--title \"<part title>\"] [--evidence-test <file> --into <path>] [--no-behaviour-change] [--setup \"<ui real-backend setup>\"] [--fault \"<browser-side fault>\"] [--timeout-sec <n>] [--lines <n>] | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,script,ci [--attach <file>]... [<file>...] [--repo <worktree> [--base <ref>]] [--no-install] | proof check <runId> [<owner/repo#n>] [--head <sha>]"
+      "stderr": "usage: proof template --type ui,api,eval,script,ci | proof install | proof enable <runId> | proof capture <runId> <owner/repo#n> --test \"<command>\" --worktree <head worktree> [--base <ref>] [--screenshots <dir>] [--title \"<part title>\"] [--evidence-test <file> --into <path>] [--no-behaviour-change] [--setup \"<ui real-backend setup>\"] [--fault \"<browser-side fault>\"] [--timeout-sec <n>] [--lines <n>] | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,eval,script,ci [--attach <file>]... [<file>...] [--repo <worktree> [--base <ref>]] [--no-install] | proof check <runId> [<owner/repo#n>] [--head <sha>]"
     },
     "bogus": {
       "code": 64,
       "stdout": "",
-      "stderr": "usage: proof template --type ui,api,script,ci | proof install | proof enable <runId> | proof capture <runId> <owner/repo#n> --test \"<command>\" --worktree <head worktree> [--base <ref>] [--screenshots <dir>] [--title \"<part title>\"] [--evidence-test <file> --into <path>] [--no-behaviour-change] [--setup \"<ui real-backend setup>\"] [--fault \"<browser-side fault>\"] [--timeout-sec <n>] [--lines <n>] | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,script,ci [--attach <file>]... [<file>...] [--repo <worktree> [--base <ref>]] [--no-install] | proof check <runId> [<owner/repo#n>] [--head <sha>]"
+      "stderr": "usage: proof template --type ui,api,eval,script,ci | proof install | proof enable <runId> | proof capture <runId> <owner/repo#n> --test \"<command>\" --worktree <head worktree> [--base <ref>] [--screenshots <dir>] [--title \"<part title>\"] [--evidence-test <file> --into <path>] [--no-behaviour-change] [--setup \"<ui real-backend setup>\"] [--fault \"<browser-side fault>\"] [--timeout-sec <n>] [--lines <n>] | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,eval,script,ci [--attach <file>]... [<file>...] [--repo <worktree> [--base <ref>]] [--no-install] | proof check <runId> [<owner/repo#n>] [--head <sha>]"
     }
   },
   "budget": {

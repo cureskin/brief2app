@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
-import { ROOT, FIX } from '../helpers.mjs';
+import { ROOT, FIX, forgetLookups } from '../helpers.mjs';
 import * as opencodePlugin from '../../lib/hosts/opencode/plugin.mjs';
 
 const RUN_ID = '20270101-200211-fbd8ea';
@@ -117,6 +117,7 @@ export const mask = (text, w) => String(text ?? '').replaceAll(w.tmp, '<tmp>');
 
 /** The environment every hook runs with (and the test process itself, for the in-process opencode path). */
 export function hookEnv(w, line) {
+  forgetLookups();
   const env = { ...process.env, ...GIT_ENV, PATH: `${w.bin}:${process.env.PATH}`, CLAUDE_PROJECT_DIR: w.roots[line.fx].root, B2A_RUNTIME: 'claude-code', FAKE_GH_PARENT: line.ghParent ?? '', FAKE_GH_HEAD: line.ghHead ?? '', FAKE_GH_FAIL: line.ghFail ? '1' : '' };
   for (const k of ['GH_REPO', 'GH_HOST', 'B2A_PROJECT_DIR', 'OPENCODE_SESSION_ID', 'OPENCODE']) delete env[k];
   return { ...env, ...(line.env ?? {}) };

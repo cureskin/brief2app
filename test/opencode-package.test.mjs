@@ -179,10 +179,11 @@ test('setup registers every agent, skill and command, installs the guard hook an
   st.createRun(project, { runId: '20261231-100000-abcdef' });
   const lines = stderrLines(t);
   const fake = fakeCtx(project);
+  const before = { runtime: process.env.B2A_RUNTIME, package: process.env.B2A_OPENCODE_PACKAGE };
   const cleanup = await definition().setup(fake.ctx);
   assert.deepEqual(lines, []);
-  assert.equal(process.env.B2A_RUNTIME, 'opencode');
-  assert.equal(process.env.B2A_OPENCODE_PACKAGE, '1');
+  assert.equal(process.env.B2A_RUNTIME, before.runtime, 'setup never writes the process environment');
+  assert.equal(process.env.B2A_OPENCODE_PACKAGE, before.package);
   const roles = fs.readdirSync(path.join(ROOT, 'agents'), { recursive: true }).filter((f) => f.endsWith('.md')).map((f) => path.basename(f, '.md')).sort();
   assert.deepEqual([...fake.agents.keys()].sort(), roles);
   assert.deepEqual([...fake.skills.keys()].sort(), ['brief2app-approve', 'brief2app-build', 'brief2app-config', 'brief2app-discover', 'brief2app-onboard', 'brief2app-retro', 'brief2app-status']);

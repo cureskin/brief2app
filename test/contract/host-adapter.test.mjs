@@ -25,3 +25,13 @@ test('every capability method is a method adapters can have', () => {
   for (const methods of Object.values(CAPABILITY_METHODS)) assert.ok(methods.length);
   assert.ok(BASE_METHODS.includes('projectRoot'));
 });
+
+test('each host names its own built-in tier map: no Claude model names leak into another host', () => {
+  const profiles = { developer: { frontmatter: {}, x: { modelTier: 'build' } } };
+  const model = (id) => RUNTIMES[id]({}).modelFor('developer', { profiles });
+  assert.deepEqual(RUNTIMES['claude-code']({}).defaultTiers(), { planning: 'opus', build: 'sonnet', review: 'opus', status: 'haiku' });
+  assert.deepEqual(RUNTIMES.opencode({}).defaultTiers(), {});
+  assert.equal(model('claude-code'), 'sonnet');
+  assert.equal(model('opencode'), 'inherit');
+  assert.equal(RUNTIMES.opencode({}).modelFor('developer', { profiles, tiers: { build: 'anthropic/claude-sonnet-4' } }), 'anthropic/claude-sonnet-4');
+});
