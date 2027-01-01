@@ -40,7 +40,7 @@
       "required": { "type": "boolean", "default": true, "description": "true (default): a PR without a verification-report for its current head is ROUTE to its developer and never MERGE. false: no proof is asked for or checked." },
       "artifactName": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9 ._-]*[A-Za-z0-9])?$", "not": { "pattern": "^[0-9]+$" }, "maxLength": 80, "default": "verification-report", "description": "Name of the artifact (the extension reads an all-digit name as an artifact number)." },
       "whenUnavailable": { "enum": ["comment", "block", "skip"], "default": "comment", "description": "When pull request artifacts cannot be used (the extension cannot be installed, or the feature preview is not enabled for the account): comment (default) posts the report as a PR comment marked for the head, block holds the PR at WAIT for the human to enable the preview, skip asks for no proof." },
-      "types": { "type": "object", "additionalProperties": false, "description": "Rules per change type: ui (screenshots), api (flow proof and tests), ci (workflow or docs only: output and a reason).", "properties": {
+      "types": { "type": "object", "additionalProperties": false, "description": "Rules per change type: ui (screenshots), api (flow proof and tests), script (scripts, CLIs, jobs and migrations with no HTTP surface: a run transcript), ci (workflow or docs only: output and a reason).", "properties": {
         "ui": { "type": "object", "additionalProperties": false, "properties": {
           "minAttachments": { "type": "integer", "minimum": 0, "default": 1, "description": "Images the Screenshots section must hold." },
           "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 }, "description": "Level-2 headings the report must also hold, non-empty." } } },
@@ -48,6 +48,8 @@
           "minRequests": { "type": "integer", "minimum": 0, "default": 1, "description": "Request lines (METHOD /path ... status) the Flow proof section must hold." },
           "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } } } },
         "ci": { "type": "object", "additionalProperties": false, "properties": {
+          "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } } } },
+        "script": { "type": "object", "additionalProperties": false, "properties": {
           "extraSections": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 80 } } } } } } } },
     "quality": { "type": "object", "properties": {
       "coverageMin": { "type": "number", "minimum": 0, "maximum": 100 } } },
