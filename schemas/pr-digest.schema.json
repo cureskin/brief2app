@@ -20,6 +20,10 @@
         "waitingFor": { "type": "array", "items": { "enum": ["checks", "sonar", "ignored checks"] } },
         "agent": { "type": ["string", "null"], "description": "Owner agent (merge-order.json agent or the tracker's developer)." },
         "missingLabel": { "const": true, "description": "An open PR without the brief2app label (ADR-039): the orchestrator adds it with gh pr edit --add-label brief2app. Absent when the label is there." },
+        "proofApproval": { "type": "object", "required": ["label", "reason"], "additionalProperties": false, "description": "proof.humanApproval.required (ADR-033): the head's proof exists but no human has signed it off with the label since it was published (HUMAN line). The PR is WAIT, never MERGE; the human reads the report and adds the label, or leaves review comments. Absent otherwise.", "properties": {
+          "label": { "type": "string" },
+          "reason": { "type": "string" }
+        } },
         "threads": { "type": "object", "description": "Unresolved review threads, every one of which keeps the PR from MERGE: unresolved = replyOrResolve (last comment not the run's; these are the thread items) + wait (last comment is the run's; the reviewer answers next).", "required": ["unresolved", "replyOrResolve", "wait"], "additionalProperties": false, "properties": {
           "unresolved": { "type": "integer", "minimum": 0 },
           "replyOrResolve": { "type": "integer", "minimum": 0 },

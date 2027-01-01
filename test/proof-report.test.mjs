@@ -36,6 +36,13 @@ Failed: 0
 ### Login, empty (after)
 
 ![Login form, empty, after the change](./login-after.png)
+
+## Before and after
+
+### Login, empty
+
+![Before: login form without the password hint](./login-before.png)
+![After: login form, empty, with the password hint](./login-after.png)
 `;
 const API = `# Verification report
 
@@ -63,6 +70,22 @@ GET /orders/ord_1 -> 200 { "status": "open" }
 ## Tests
 
 - orders.e2e: create then read: passed
+
+## Before and after
+
+### POST /orders
+
+Before:
+
+\`\`\`
+POST /orders -> 400 { "error": "unknown field note" }
+\`\`\`
+
+After:
+
+\`\`\`
+POST /orders -> 201 { "id": "ord_1" }
+\`\`\`
 `;
 const CI = `# Verification report
 
@@ -88,6 +111,22 @@ eslint: 0 problems
 ## Why no screenshot or flow applies
 
 Only the workflow file changed; no screen or endpoint is touched.
+
+## Before and after
+
+### \`npx eslint .\`
+
+Before (base):
+
+\`\`\`
+eslint: 3 problems
+\`\`\`
+
+After (head):
+
+\`\`\`
+eslint: 0 problems
+\`\`\`
 `;
 const SCRIPT = `# Verification report
 
@@ -111,8 +150,24 @@ $ npx jest scripts/db
 PASS scripts/db/db-indexes.test.ts
 Tests: 6 passed, 6 total
 \`\`\`
+
+## Before and after
+
+### \`npm run db:indexes -- --dry-run\`
+
+Before (base):
+
+\`\`\`
+unknown option --dry-run
+\`\`\`
+
+After (head):
+
+\`\`\`
+would create 2 indexes, drop 0
+\`\`\`
 `;
-const ok = (text, types, extra = {}) => validateReport(text, { types, head: HEAD, cfg, reportDir: '/r', attachments: ['/r/login-after.png'], ...extra });
+const ok = (text, types, extra = {}) => validateReport(text, { types, head: HEAD, cfg, reportDir: '/r', attachments: ['/r/login-after.png', '/r/login-before.png'], ...extra });
 
 test('a ui, api, ci and script report that follows the template passes', () => {
   assert.deepEqual(ok(UI, ['ui']).errors, []);
@@ -120,7 +175,7 @@ test('a ui, api, ci and script report that follows the template passes', () => {
   assert.deepEqual(ok(CI, ['ci']).errors, []);
   assert.deepEqual(ok(SCRIPT, ['script']).errors, []);
   const r = ok(UI, ['ui']);
-  assert.deepEqual([r.counts, r.images], [{ passed: 12, failed: 0 }, 1]);
+  assert.deepEqual([r.counts, r.images], [{ passed: 12, failed: 0 }, 3]);
 });
 
 test('every type of the template, filled in, passes; unfilled it fails on placeholders', () => {
@@ -134,7 +189,8 @@ test('every type of the template, filled in, passes; unfilled it fails on placeh
   assert.match(script, /Change type: script\n[\s\S]*## Commands run[\s\S]*## Results[\s\S]*## Run transcript\n\n[\s\S]*```\n\$ <command>\n<command output>\n```/);
   assert.doesNotMatch(script, /## Flow proof|## Screenshots|## Output/);
   const filled = script.split(HEAD_PLACEHOLDER).join(HEAD).replace('`<command>`: <what it checked>', '`node scripts/x.mjs`: the run')
-    .replace('Passed: <n>', 'Passed: 1').replace('Failed: <n>', 'Failed: 0').replace('$ <command>\n<command output>', '$ node scripts/x.mjs\ndone: 3 rows');
+    .replace('Passed: <n>', 'Passed: 1').replace('Failed: <n>', 'Failed: 0').replace('$ <command>\n<command output>', '$ node scripts/x.mjs\ndone: 3 rows')
+    .replace('### `<command>`', '### `node scripts/x.mjs`').replaceAll('<command output>', 'rows: 3');
   assert.deepEqual(ok(filled, ['script']).errors, []);
 });
 
@@ -162,7 +218,7 @@ test('ui: screenshots must be attached local images with alt text', () => {
   assert.ok(ok(none, ['ui']).errors.some((e) => /at least 1 image/.test(e)));
   const two = proofConfig({ types: { ui: { minAttachments: 2 } } });
   assert.ok(ok(UI, ['ui'], { cfg: two }).errors.some((e) => /at least 2 image/.test(e)));
-  assert.ok(ok(UI.replace(/## Screenshots[\s\S]*/, ''), ['ui']).errors.some((e) => /missing section "## Screenshots"/.test(e)));
+  assert.ok(ok(UI.replace(/## Screenshots[\s\S]*?## Before/, '## Before'), ['ui']).errors.some((e) => /missing section "## Screenshots"/.test(e)));
   assert.deepEqual(imageRefs('```\n![a](b.png)\n```\n<!-- ![c](d.png) -->\n![e](f.png "t")'), [{ alt: 'e', dest: 'f.png' }]);
   assert.equal(replaceImages('x ![a](b.png) y', (alt, dest) => `[${alt}:${dest}]`), 'x [a:b.png] y');
 });
@@ -173,7 +229,7 @@ test('api: request lines with a status and a tests section are required', () => 
   const many = proofConfig({ types: { api: { minRequests: 3 } } });
   assert.ok(ok(API, ['api'], { cfg: many }).errors.some((e) => /at least 3 request/.test(e)));
   const parsed = parseReport(API);
-  assert.deepEqual(parsed.sections.map((s) => s.title), ['commands run', 'results', 'flow proof', 'tests']);
+  assert.deepEqual(parsed.sections.map((s) => s.title), ['commands run', 'results', 'flow proof', 'tests', 'before and after']);
   assert.equal(parsed.fields['change type'], 'api');
 });
 
@@ -265,6 +321,52 @@ test('scrub never masks a secret format silently: it is left for the caller to r
   const r = scrubText(`log: ${token}`);
   assert.deepEqual(r.left, ['github-token']);
   assert.ok(r.text.includes(token));
+});
+
+// ---- Before and after (human decision 2027-01-01): the base branch next to the head
+test('before and after: every report needs the section', () => {
+  for (const [text, types] of [[UI, ['ui']], [API, ['api']], [CI, ['ci']]]) {
+    const without = text.replace(/\n## Before and after[\s\S]*$/, '\n');
+    assert.ok(ok(without, types).errors.some((e) => /missing section "## Before and after"/.test(e)), types[0]);
+  }
+  assert.match(reportTemplate(['ui']), /## Before and after\n[\s\S]*!\[Before: [\s\S]*!\[After: /);
+  assert.match(reportTemplate(['api']), /## Before and after[\s\S]*Before:\n\n```[\s\S]*After:\n\n```/);
+});
+
+test('before and after, ui: a Before and After screenshot pair per changed screen and state; a new screen did not exist', () => {
+  const noBefore = UI.replace('![Before: login form without the password hint](./login-before.png)\n', '');
+  assert.ok(ok(noBefore, ['ui']).errors.some((e) => /"### Login, empty" under "## Before and after" needs a Before/.test(e)));
+  const secondState = `${UI}\n### Login, error\n\n![After: login form with the error](./login-after.png)\n`;
+  assert.ok(ok(secondState, ['ui']).errors.some((e) => /"### Login, error" .* needs a Before/.test(e)), 'each state needs its pair');
+  const altWithoutSide = UI.replace('![Before: login form', '![Login form').replace('![After: login form', '![Login form');
+  assert.ok(ok(altWithoutSide, ['ui']).errors.some((e) => /Before and an After screenshot/.test(e)));
+  const newScreen = UI.replace('![Before: login form without the password hint](./login-before.png)', 'Before: did not exist');
+  assert.deepEqual(ok(newScreen, ['ui']).errors, []);
+  const noHeading = UI.replace('### Login, empty\n', '');
+  assert.ok(ok(noHeading, ['ui']).errors.some((e) => /needs one "### <screen, state/.test(e)));
+  const codeOnly = `${UI.replace(/\n## Before and after[\s\S]*$/, '\n')}\n## Before and after\n\n### Login\n\nBefore:\n\n\`\`\`\nold\n\`\`\`\n\nAfter:\n\n\`\`\`\nnew\n\`\`\`\n`;
+  assert.ok(ok(codeOnly, ['ui']).errors.some((e) => /Before and an After screenshot/.test(e)), 'a ui change shows screenshots');
+});
+
+test('before and after, api, script and ci: the output on the base and on the head in code blocks, or an operation that did not exist', () => {
+  const emptyBefore = API.replace(/Before:\n\n```\nPOST \/orders -> 400[^\n]*\n```/, 'Before:\n\n```\n```');
+  assert.ok(ok(emptyBefore, ['api']).errors.some((e) => /"### POST \/orders" .* needs a Before/.test(e)));
+  const noAfter = API.replace(/After:\n\n```\nPOST \/orders -> 201[^\n]*\n```\n/, '');
+  assert.ok(ok(noAfter, ['api']).errors.some((e) => /needs an After/.test(e)));
+  const newOp = API.replace(/Before:\n\n```\nPOST \/orders -> 400[^\n]*\n```/, 'Before: operation did not exist');
+  assert.deepEqual(ok(newOp, ['api']).errors, []);
+  const screenshotOnly = API.replace(/### POST \/orders[\s\S]*$/, '### Orders\n\n![Before: orders](./login-before.png)\n![After: orders](./login-after.png)\n');
+  assert.ok(ok(screenshotOnly, ['api']).errors.some((e) => /the api output on the base and on the head/.test(e)));
+  assert.deepEqual(ok(CI, ['ci']).errors, []);
+  assert.deepEqual(ok(SCRIPT, ['script']).errors, []);
+  const scriptNoBefore = SCRIPT.replace(/Before \(base\):\n\n```\nunknown option[^\n]*\n```\n/, '');
+  assert.ok(ok(scriptNoBefore, ['script']).errors.some((e) => /"### `npm run db:indexes -- --dry-run`" .* needs a Before/.test(e)));
+  assert.ok(ok(SCRIPT.replace(/\n## Before and after[\s\S]*$/, '\n'), ['script']).errors.some((e) => /missing section "## Before and after"/.test(e)));
+  const newCommand = SCRIPT.replace(/Before \(base\):\n\n```\nunknown option[^\n]*\n```/, 'Before: command did not exist');
+  assert.deepEqual(ok(newCommand, ['script']).errors, []);
+  const scriptShots = SCRIPT.replace(/### `npm run[\s\S]*$/, '### Run\n\n![Before: run](./login-before.png)\n![After: run](./login-after.png)\n');
+  assert.ok(ok(scriptShots, ['script']).errors.some((e) => /the script output on the base and on the head/.test(e)));
+  assert.match(reportTemplate(['script']), /## Before and after[\s\S]*### `<command>`[\s\S]*Before:\n\n```[\s\S]*After:\n\n```/);
 });
 
 test('validateReport reads counts with thousands separators', () => {

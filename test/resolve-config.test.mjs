@@ -412,6 +412,24 @@ test('proof defaults on with a comment fallback; an org tunes it and a bad value
   }
 });
 
+test('proof.humanApproval: off by default, an org turns it on with its own label, bad values are refused', async (t) => {
+  const dir = tmpProject(t);
+  const eff = await resolveConfig({ projectRoot: dir });
+  assert.deepEqual(eff.config.proof.humanApproval, { required: false, label: 'proof-approved', comment: true });
+  write(path.join(dir, 'on.yaml'), 'schemaVersion: 1\nproof: { humanApproval: { required: true, label: qa-ok, comment: false } }\n');
+  const on = (await resolveConfig({ projectRoot: dir, flag: path.join(dir, 'on.yaml') })).config.proof.humanApproval;
+  assert.deepEqual(on, { required: true, label: 'qa-ok', comment: false });
+  for (const [bad, re] of [
+    ['proof: { humanApproval: { required: "yes" } }', /required/],
+    ['proof: { humanApproval: { label: "" } }', /label/],
+    ['proof: { humanApproval: { label: "a,b" } }', /label/],
+    ['proof: { humanApproval: { reviewers: [x] } }', /additional properties "reviewers"/],
+  ]) {
+    write(path.join(dir, 'bad.yaml'), `schemaVersion: 1\n${bad}\n`);
+    await assert.rejects(resolveConfig({ projectRoot: dir, flag: path.join(dir, 'bad.yaml') }), re, bad);
+  }
+});
+
 test('org-config schema: observability.alerting is an optional non-empty string; other observability keys stay open', () => {
   const org = (observability) => ({ schemaVersion: 1, observability });
   assert.equal(validate('org-config.schema.json', org({ tracing: 'opentelemetry' })).valid, true);

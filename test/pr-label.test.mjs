@@ -65,3 +65,11 @@ test('ensurePrLabel: creates the label only when the repo lacks it, never throws
   assert.equal(f.calls.length, 1);
   assert.equal(ensurePrLabel('', f.exec), 'unknown');
 });
+
+test('ensurePrLabel: ensures another label by name, colour and description (the proof sign-off label)', async () => {
+  const { ensurePrLabel } = await import('../lib/pr-label.mjs');
+  const calls = [];
+  const exec = (cmd, args) => { calls.push(args.join(' ')); return args[1] === 'list' ? 'brief2app\n' : ''; };
+  assert.equal(ensurePrLabel('o/r', exec, { name: 'proof-approved', color: '0e8a16', description: 'Signed off' }), 'created');
+  assert.deepEqual(calls, ['label list --repo o/r --search proof-approved --json name --jq .[].name', 'label create proof-approved --repo o/r --color 0e8a16 --description Signed off']);
+});
