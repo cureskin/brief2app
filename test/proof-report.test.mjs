@@ -276,6 +276,12 @@ test('changed files decide the types the report must declare', () => {
   assert.deepEqual(classifyFiles([]), []);
   assert.deepEqual(classifyFiles(['package.json', 'package-lock.json']), ['ci']);
   assert.deepEqual(classifyFiles(['server/package.json', 'yarn.lock', 'pnpm-lock.yaml', 'go.sum']), ['ci']);
+  assert.deepEqual(classifyFiles(['packages/ui/package.json']), ['ci']);
+  assert.deepEqual(classifyFiles(['packages/ui/package.json', 'src/orders.ts']), ['api']);
+  assert.deepEqual(classifyFiles(['pyproject.toml', 'poetry.lock']), ['ci']);
+  assert.deepEqual(classifyFiles(['composer.json', 'composer.lock', 'uv.lock']), ['ci']);
+  assert.deepEqual(classifyFiles(['test/e2e/smoke.sh']), ['script']);
+  assert.deepEqual(classifyFiles(['tests/test_orders.py', 'app/orders_test.py', 'pkg/orders_test.go', 'spec/orders_spec.rb']), ['script']);
   assert.deepEqual(classifyFiles(['package.json', 'src/orders.ts']), ['api']);
   assert.deepEqual(classifyFiles(['src/package.ts']), ['api']);
   assert.deepEqual(missingTypes(['ci'], ['api', 'ui']), ['ui', 'api']);
@@ -295,6 +301,7 @@ test('changed files decide the types the report must declare', () => {
   assert.deepEqual(missingTypes(['api'], classifyFiles(['src/orders.ts', 'src/orders.unit.test.ts'])), []);
   assert.deepEqual(missingTypes(['ci'], classifyFiles(['src/route/x.unit.test.ts'])), ['script']);
   assert.deepEqual(classifyFiles(['server/src/components/aws/s3.ts', 'backend/pages/list.js']), ['api']);
+  assert.deepEqual(classifyFiles(['src/components/server/Button.js', 'app/pages/backend/list.js']), ['ui']);
   assert.deepEqual(classifyFiles(['server/src/components/aws/s3.unit.test.ts']), ['script']);
   assert.deepEqual(classifyFiles(['server/views/mail.html', 'src/components/Button.ts', 'apps/web/pages/index.ts']), ['ui']);
   assert.deepEqual(classifyFiles(['src/subscripts/x.ts', 'src/binary.ts']), ['api']);
