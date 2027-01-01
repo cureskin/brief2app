@@ -273,6 +273,9 @@ test('changed files decide the types the report must declare', () => {
   assert.deepEqual(missingTypes(['script'], classifyFiles(['src/route/x.unit.test.ts'])), []);
   assert.deepEqual(missingTypes(['api'], classifyFiles(['src/orders.ts', 'src/orders.unit.test.ts'])), []);
   assert.deepEqual(missingTypes(['ci'], classifyFiles(['src/route/x.unit.test.ts'])), ['script']);
+  assert.deepEqual(classifyFiles(['server/src/components/aws/s3.ts', 'backend/pages/list.js']), ['api']);
+  assert.deepEqual(classifyFiles(['server/src/components/aws/s3.unit.test.ts']), ['script']);
+  assert.deepEqual(classifyFiles(['server/views/mail.html', 'src/components/Button.ts', 'apps/web/pages/index.ts']), ['ui']);
   assert.deepEqual(classifyFiles(['src/subscripts/x.ts', 'src/binary.ts']), ['api']);
   assert.deepEqual(missingTypes(['script'], ['script']), []);
   assert.deepEqual(missingTypes(['api'], ['script']), []);
