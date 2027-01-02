@@ -94,7 +94,9 @@ test('an eval-only report publishes with no captured test, and the diff must be 
   const base = { runDir, key: 'o/api#7', reportFile: report, attach: [], types: ['eval'], cfg: CFG, gh, repoDir: '/wt', cwd: dir, now: () => Date.parse('2027-01-02T10:00:00Z') };
   const r = await publishProof({ ...base, git: changed('src/prompt/classify.md\n') });
   assert.deepEqual([r.mode, r.types], ['artifact', ['eval']]);
-  await assert.rejects(publishProof({ ...base, types: ['api'], git: changed('src/prompt/classify.md\n') }), (e) => e.errors.some((x) => /need eval proof but --type is api/.test(x)));
+  const wrong = await publishProof({ ...base, types: ['api'], git: changed('src/prompt/classify.md\n') });
+  assert.equal(wrong.status, 'uploaded_with_problems');
+  assert.ok(wrong.problems.some((x) => /need eval proof but --type is api/.test(x)));
 });
 
 test('a role in the profile is mapped to the enum', () => {

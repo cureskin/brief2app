@@ -28,6 +28,16 @@ test('with proof for the head the PR still merges and the evidence names the rep
   assert.equal(e.reasons.at(-1), 'proof: verification-report for 1111111');
 });
 
+test('a proof with problems is present but not clean: the merge evidence and the wait for approval both say so', () => {
+  const remote = { status: 'present', problems: ['the test passes on the base too'] };
+  const e = digest(snap('open-green.json'), withProof(remote));
+  assert.equal(e.verdict, 'MERGE');
+  assert.match(e.reasons.at(-1), /^proof: verification-report for 1111111, not clean: 1 problem\(s\)/);
+  const waiting = digest(snap('open-green.json', (n) => { n.reviewDecision = 'REVIEW_REQUIRED'; n.latestReviews.nodes = []; }), withProof(remote));
+  assert.equal(waiting.verdict, 'WAIT');
+  assert.match(waiting.reasons[1], /not clean/);
+});
+
 test('a run without proof config, or proof.required false, is never held back', () => {
   assert.equal(digest(snap('open-green.json')).verdict, 'MERGE');
   assert.equal(digest(snap('open-green.json'), { cfg: proofConfig(undefined), remote: null }).verdict, 'MERGE');
@@ -126,6 +136,17 @@ test('pollOnce reads the artifact list only when proof is required, and routes a
   assert.match(present.digest.prs[0].reasons.at(-1), /^proof: verification-report/);
   const again = await pollOnce({ runDir: dir, gh, config });
   assert.deepEqual([verdict(again), artifactCalls(gh)], ['MERGE', 2], 'a present report for the same head is not read again');
+});
+
+test('pollOnce: problems recorded for the head show in the digest and clear on a clean republish', async (t) => {
+  const dir = tmpRun(t);
+  const gh = fakeGh({ list: [{ number: 3, name: 'verification-report', commitOid: HEAD, updatedAt: '2026-12-31T10:00:00Z' }] });
+  const config = { prWatch: { selfLogin: 'run-agent' }, proof: {} };
+  const record = (o) => fs.writeFileSync(path.join(dir, 'artifacts', 'proof-records.json'), JSON.stringify({ prs: { [KEY]: { name: 'verification-report', headSha: HEAD, mode: 'artifact', ...o } } }));
+  record({ problems: ['x'] });
+  assert.match((await pollOnce({ runDir: dir, gh, config })).digest.prs[0].reasons.at(-1), /not clean: 1 problem/);
+  record({});
+  assert.equal((await pollOnce({ runDir: dir, gh, config })).digest.prs[0].reasons.at(-1), 'proof: verification-report for 1111111');
 });
 
 test('pollOnce: a stale report, a disabled preview and a failing read each give their own verdict', async (t) => {

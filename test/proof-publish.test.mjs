@@ -151,26 +151,57 @@ test('publish: without a tracker entry the record is still written; a flat track
   assert.equal(readJsonIfExists(flat)[KEY].proof.headSha, HEAD);
 });
 
-test('publish: refuses with every reason listed and publishes nothing', async (t) => {
+test('publish: a report with problems is uploaded, lists them near the top and says so in the status', async (t) => {
+  const s = setup(t, { localHead: 'b'.repeat(40), changed: 'src/pages/Orders.tsx\nsrc/orders.ts\n', capture: [{ baseExit: 0 }] });
+  fs.writeFileSync(s.report, REPORT('![linked](https://example.com/x.png)\n'));
+  const html = path.join(path.dirname(s.report), 'page.html');
+  fs.writeFileSync(html, '<p>x</p>');
+  const r = await publishProof({ ...s.base, attach: [html], repoDir: '/wt' });
+  assert.deepEqual([r.status, r.mode, r.degraded], ['uploaded_with_problems', 'artifact', false]);
+  for (const want of [/checkout is at bbbbbbb but the PR head is aaaaaaa/, /need api proof but --type is ui/, /passes on the base too/, /an HTML file is never evidence/, /orders-empty\.png is referenced but not attached/, /never link them/]) {
+    assert.ok(r.problems.some((x) => want.test(x)), String(want));
+  }
+  const body = s.w.bodies[0];
+  assert.ok(body.indexOf('## Proof problems') > body.indexOf('Data: local') && body.indexOf('## Proof problems') < body.indexOf('## Commands run'));
+  const listed = body.slice(body.indexOf('## Proof problems'), body.indexOf('## Commands run')).split('\n').filter((l) => l.startsWith('- '));
+  assert.equal(listed.length, r.problems.length, 'one line per problem');
+  assert.ok(!body.includes(s.dir), 'no local paths in the upload');
+  assert.match(body, /\*\[image not uploaded: Orders, empty state \(orders-empty\.png\)\]\*/);
+  assert.match(body, /\*\[image not uploaded: linked \(x\.png\)\]\*/);
+  const publish = s.w.calls.find((c) => c[1] === 'publish');
+  assert.ok(!publish.includes(html), 'a file that cannot be evidence is left out');
+  assert.deepEqual(readJsonIfExists(path.join(s.runDir, 'artifacts', 'proof-records.json')).prs[KEY].problems, r.problems);
+});
+
+test('publish: a clean report has no problems section, an empty problems list and the plain status', async (t) => {
+  const s = setup(t);
+  const r = await publishProof(s.base);
+  assert.deepEqual([r.status, r.problems], ['created', []]);
+  assert.doesNotMatch(s.w.bodies[0], /Proof problems/);
+  assert.equal(readJsonIfExists(path.join(s.runDir, 'artifacts', 'proof-records.json')).prs[KEY].problems, undefined);
+});
+
+test('publish: no capture for the head still uploads the report, which says so', async (t) => {
+  const s = setup(t, { capture: [] });
+  const r = await publishProof(s.base);
+  assert.equal(r.status, 'uploaded_with_problems');
+  assert.match(s.w.bodies[0], /- no proof capture for the head aaaaaaa/);
+});
+
+test('publish: secret-looking values and an SVG with tokens are refused and nothing is uploaded', async (t) => {
   const s = setup(t);
   fs.writeFileSync(s.report, REPORT(`\nleaked ${FAKE_TOKEN}\n`));
-  await assert.rejects(publishProof({ ...s.base, attach: [] }), (e) => {
+  const svg = path.join(path.dirname(s.report), 'shot.svg');
+  fs.writeFileSync(svg, `<svg>${FAKE_TOKEN}</svg>`);
+  await assert.rejects(publishProof({ ...s.base, attach: [s.shot, svg] }), (e) => {
     assert.ok(e instanceof ProofError);
-    assert.ok(e.errors.some((x) => /referenced but not attached/.test(x)));
+    assert.equal(e.errors.length, 2, 'only the unsafe content refuses');
     assert.ok(e.errors.some((x) => /secret-looking values \(github-token\)/.test(x)));
+    assert.ok(e.errors.some((x) => /^SVG .*shot\.svg holds tokens or personal data/.test(x)));
     return true;
   });
   assert.ok(!s.w.calls.some((c) => c[1] === 'publish'));
   assert.equal(readJsonIfExists(path.join(s.runDir, 'artifacts', 'proof-records.json')), null);
-});
-
-test('publish: the checkout must be at the PR head and the declared type must cover the diff', async (t) => {
-  const s = setup(t, { localHead: 'b'.repeat(40), changed: 'src/pages/Orders.tsx\nsrc/orders.ts\n' });
-  await assert.rejects(publishProof({ ...s.base, repoDir: '/wt' }), (e) => {
-    assert.ok(e.errors.some((x) => /checkout is at bbbbbbb but the PR head is aaaaaaa/.test(x)));
-    assert.ok(e.errors.some((x) => /need api proof but --type is ui/.test(x)));
-    return true;
-  });
 });
 
 test('publish: a script-only diff publishes with --type script and no request lines; --type ci is refused', async (t) => {
@@ -199,7 +230,10 @@ Tests: 4 passed, 4 total
 `);
   const r = await publishProof({ ...s.base, attach: [], types: ['script'], repoDir: '/wt' });
   assert.deepEqual([r.mode, r.passed, r.types], ['artifact', 4, ['script']]);
-  await assert.rejects(publishProof({ ...s.base, attach: [], types: ['ci'], repoDir: '/wt' }), (e) => e.errors.some((x) => /need script proof but --type is ci/.test(x)));
+  assert.equal(r.status, 'created');
+  const ci = await publishProof({ ...s.base, attach: [], types: ['ci'], repoDir: '/wt' });
+  assert.equal(ci.status, 'uploaded_with_problems');
+  assert.ok(ci.problems.some((x) => /need script proof but --type is ci/.test(x)));
 });
 
 test('publish: a closed PR, a bad type and a bad key are refused', async (t) => {
@@ -286,6 +320,19 @@ test('check: present, stale, missing, unavailable with and without a comment, of
   assert.equal((await chk({ cfg: proofConfig({ required: false }) })).status, 'off');
   s.w.listFail = 'i/o timeout';
   assert.equal((await chk()).state, 'wait');
+});
+
+test('check: a report uploaded with problems is present but not clean', async (t) => {
+  const s = setup(t, { capture: [{ baseExit: 0 }] });
+  writeJson(path.join(s.runDir, 'effective-config.json'), { config: { proof: { required: true } } });
+  const published = await publishProof(s.base);
+  const r = await checkProof({ key: KEY, runDir: s.runDir, gh: s.gh });
+  assert.deepEqual([r.state, r.status, r.clean, r.problems], ['ok', 'present', false, published.problems]);
+  assert.match(r.reason, /not clean: 1 problem\(s\) listed under "Proof problems", the human decides/);
+  writeCapture(s.runDir, [{}]);
+  await publishProof(s.base);
+  const clean = await checkProof({ key: KEY, runDir: s.runDir, gh: s.gh });
+  assert.deepEqual([clean.state, clean.clean, clean.problems], ['ok', undefined, undefined]);
 });
 
 test('check without a key covers the open tracked PRs only', async (t) => {
@@ -395,13 +442,12 @@ test('CLI: proof enable turns proof on for a run frozen before proof existed, th
   assert.equal(cli(w.root, ['proof', 'enable'], w.env).code, 64);
 });
 
-test('publish: refuses a ui capture in demo mode and warns when a screenshot has no page text', async (t) => {
+test('publish: lists a ui capture in demo mode and warns when a screenshot has no page text', async (t) => {
   const s = setup(t);
   const warned = await publishProof(s.base);
   assert.ok(warned.warnings.some((w) => /has screenshots but no page text/.test(w)));
   const demo = setup(t, { capture: [{ headOut: 'PASS orders.spec.ts\n  banner: Demo data: this page shows sample data' }] });
-  await assert.rejects(publishProof(demo.base), (e) => e.errors.some((x) => /demo marker "Demo data"/.test(x)));
-  assert.ok(!demo.w.calls.some((c) => c[1] === 'publish'));
+  assert.ok((await publishProof(demo.base)).problems.some((x) => /demo marker "Demo data"/.test(x)));
 });
 
 test('publish: the Setup line comes from proof capture --setup, and a browser fault is labelled as such', async (t) => {
@@ -418,7 +464,7 @@ test('publish: the Setup line comes from proof capture --setup, and a browser fa
   const rec2 = readJsonIfExists(path.join(bare.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json'));
   delete rec2.parts[0].setup;
   writeJson(path.join(bare.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json'), rec2);
-  await assert.rejects(publishProof(bare.base), (e) => e.errors.some((x) => /"Setup:" line with the commits \(proof capture --setup/.test(x)));
+  assert.ok((await publishProof(bare.base)).problems.some((x) => /"Setup:" line with the commits \(proof capture --setup/.test(x)));
 });
 
 test('check and publish read the same proof config: the run effective config, not a private default', async (t) => {
