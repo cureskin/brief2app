@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './helpers.mjs';
-import { parseFrontmatter } from '../lib/frontmatter.mjs';
-import { fromOpencode } from '../lib/runtime/claude-mirror.mjs';
-import { fromClaude } from '../lib/runtime/opencode-mirror.mjs';
-import { TOOL_ACTIONS, exportProfile, fromPermissions, toPermissions } from '../lib/runtime/opencode-profile.mjs';
+import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
+import { fromOpencode } from '../lib/hosts/claude-code/mirror.mjs';
+import { fromClaude } from '../lib/hosts/opencode/mirror.mjs';
+import { TOOL_ACTIONS, exportProfile, fromPermissions, toPermissions } from '../lib/hosts/opencode/profile.mjs';
 
 const rule = (action, resource, effect) => ({ action, resource, effect });
 const oc = (fm, body = 'Body.\n') => `---\n${fm}---\n${body}`;

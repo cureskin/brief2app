@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stack": {
+    "frameworks.backend": { "choice": "fastify", "origin": "architect", "reason": "small, fast, well supported" },
+    "data.primary": { "choice": "postgres", "origin": "architect", "reason": "relational data, boring" }
+  },
+  "components": [{ "name": "api", "responsibility": "REST API" }, { "name": "web", "responsibility": "UI" }],
+  "nfrCoverage": { "NFR-001": "audit table written in the same transaction" },
+  "dependencies": [{ "name": "fastify", "version": "5.x", "license": "MIT" }, { "name": "evil-lib", "license": "AGPL-3.0" }]
+}

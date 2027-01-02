@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkCommand, checkExtension, checkPrArtifact } from '../hooks/scripts/git-guard.mjs';
+import { checkCommand } from '../lib/policy/rules/git/command.mjs';
+import { checkExtension, checkPrArtifact } from '../lib/policy/rules/gh/pr-artifact.mjs';
 
 const ctx = {
   cwd: '/ws/api',

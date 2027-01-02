@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { proofConfig } from '../lib/proof.mjs';
+import { proofConfig } from '../lib/core/proof/proof.mjs';
 import {
   HEAD_PLACEHOLDER, beforeAfterParts, classifyFiles, missingTypes, reportTemplate, parseReport, imageRefs, replaceImages, validateReport, validateAttachments, scrubText,
-} from '../lib/proof-report.mjs';
+} from '../lib/core/proof/proof-report.mjs';
 
 const HEAD = 'a'.repeat(40);
 const cfg = proofConfig({});

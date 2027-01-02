@@ -3,6 +3,11 @@
 
 # Protected paths: changes need a security code owner.
 /hooks/               @yog27ray
+/lib/policy/         @yog27ray
+/lib/hosts/claude-code/hook-shim.mjs @yog27ray
+/lib/hosts/opencode/plugin.mjs @yog27ray
+/lib/hosts/opencode/package.mjs @yog27ray
+/opencode/            @yog27ray
 /.github/             @yog27ray
 /CODEOWNERS           @yog27ray
 /schemas/org-config*  @yog27ray

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ARTIFACT_NAME, PROOF_DEFAULTS, proofConfig, classifyGhError, remoteStatus, commentMarker, hasCommentProof, proofDecision, enableProof,
-} from '../lib/proof.mjs';
+} from '../lib/core/proof/proof.mjs';
 
 const HEAD = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);

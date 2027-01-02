@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpProject, cli, FIX, ROOT, write } from './helpers.mjs';
-import { validate } from '../lib/validate.mjs';
-import { checkProfile } from '../lib/profiles.mjs';
-import { UI_FILE, isUiFile } from '../lib/ui-files.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { checkProfile } from '../lib/core/profiles/catalog.mjs';
+import { UI_FILE, isUiFile } from '../lib/core/proof/ui-files.mjs';
 
 function start(t, { before } = {}) {
   const root = tmpProject(t);
@@ -196,6 +196,17 @@ test('G3 requires valid ux-reviewer findings for a UI phase; review-scope resets
   assert.deepEqual([api.uiChanged, api.changedFiles], [false, ['src/services/release.ts']]);
   assert.deepEqual(JSON.parse(fs.readFileSync(uxFile, 'utf8')), { phase: 'P1', reviewer: 'ux-reviewer', findings: [] });
   assert.equal(g3().ready, true);
+
+  // The repo's role in the project profile decides what is UI code: a ui repo's service file is a UI change, an api repo's is not.
+  const stateFile = path.join(ctx.R, 'run-state.json');
+  const profile = path.join(ctx.root, 'profile');
+  const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  write(stateFile, JSON.stringify({ ...state, profileDir: profile }));
+  write(path.join(profile, 'system-map.json'), JSON.stringify({ repos: [{ name: path.basename(ctx.root), role: 'web app' }] }));
+  assert.deepEqual([scope().uiChanged, scope().uiFiles], [true, ['src/services/release.ts']]);
+  write(path.join(profile, 'system-map.json'), JSON.stringify({ repos: [{ name: path.basename(ctx.root), role: 'api' }] }));
+  assert.equal(scope().uiChanged, false);
+  write(stateFile, JSON.stringify(state));
 
   // A UI round clears the file: a failed or skipped ux run leaves G3 not ready.
   write(path.join(ctx.root, 'templates/release.ejs'), '<p></p>'); git('add', 'templates'); git('commit', '-qm', 'ui');

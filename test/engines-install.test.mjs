@@ -9,11 +9,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { tmpProject, write, ROOT } from './helpers.mjs';
-import * as inst from '../lib/engines/install.mjs';
-import * as engines from '../lib/engines/index.mjs';
-import * as cbm from '../lib/engines/codebase-memory.mjs';
-import * as cg from '../lib/engines/codegraph.mjs';
-import { PINNED, PINNED_INSTALL, ENGINE_ENV } from '../lib/tools.mjs';
+import * as inst from '../lib/infra/engines/install.mjs';
+import * as engines from '../lib/infra/engines/index.mjs';
+import * as cbm from '../lib/infra/engines/codebase-memory.mjs';
+import * as cg from '../lib/infra/engines/codegraph.mjs';
+import { PINNED, PINNED_INSTALL, ENGINE_ENV } from '../lib/infra/tools.mjs';
 
 const ok = (stdout) => ({ code: 0, stdout, stderr: '', error: null });
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');

@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { checkCommand, resolveProjectRepos } from '../hooks/scripts/git-guard.mjs';
-import { segments, BRACE } from '../hooks/scripts/shell-parse.mjs';
+import { checkCommand } from '../lib/policy/rules/git/command.mjs';
+import { resolveProjectRepos } from '../lib/policy/rules/git/push.mjs';
+import { segments, BRACE } from '../lib/policy/shell/parse.mjs';
 
 /** Workspace dir with child repos; returns {root, exec} where exec answers `git -C <dir> remote get-url origin`. */
 function workspace({ rootIsRepo = false, children = {} } = {}) {

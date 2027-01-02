@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "costForecastUsd": 30,
+  "assumptions": ["Email via a transactional provider"],
+  "openQuestions": [],
+  "phases": [
+    { "id": "P1", "name": "MVP", "goal": "Teams can manage tasks", "scope": ["FR-001", "FR-002", "FR-003"],
+      "exitCriteria": ["All acceptance tests pass"], "deliverables": ["api", "web"], "risks": [], "previewEnv": true,
+      "tasks": [
+        { "id": "T1", "title": "Scaffold", "ownerRole": "developer", "filesOwned": ["package.json", "src/app.ts"], "dependsOn": [], "estimateTokens": 80000 },
+        { "id": "T2", "title": "Auth + teams", "ownerRole": "developer", "filesOwned": ["src/auth/**"], "dependsOn": ["T1"], "estimateTokens": 150000 },
+        { "id": "T3", "title": "Tasks", "ownerRole": "developer", "filesOwned": ["src/tasks/**"], "dependsOn": ["T1"], "estimateTokens": 150000 },
+        { "id": "T4", "title": "CI", "ownerRole": "devops-release", "filesOwned": [".github/workflows/**"], "dependsOn": [], "estimateTokens": 60000 }
+      ] },
+    { "id": "P2", "name": "Admin", "goal": "Admins and audit", "scope": ["FR-004", "NFR-001"],
+      "exitCriteria": ["Non-admin cannot invite"], "deliverables": ["roles"], "risks": [], "previewEnv": false,
+      "tasks": [{ "id": "T5", "title": "Roles", "ownerRole": "developer", "filesOwned": ["src/roles/**"], "dependsOn": [], "estimateTokens": 120000 }] }
+  ]
+}

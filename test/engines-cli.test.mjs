@@ -11,9 +11,9 @@ import { git, commit, identityIn, put, json } from './onboard-helpers.mjs';
 import { scriptWorkspace } from './script-fixtures.mjs';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { onPath, ENGINE_ENV } from '../lib/tools.mjs';
-import { platformKey, MARKER } from '../lib/engines/install.mjs';
-import { validate } from '../lib/validate.mjs';
+import { onPath, ENGINE_ENV } from '../lib/infra/tools.mjs';
+import { platformKey, MARKER } from '../lib/infra/engines/install.mjs';
+import { validate } from '../lib/util/validate.mjs';
 
 const FAKE_CBM = `#!/usr/bin/env node
 const fs = require('fs'); const path = require('path');

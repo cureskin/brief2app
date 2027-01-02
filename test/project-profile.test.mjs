@@ -6,10 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, readFix, write } from './helpers.mjs';
 import { git, mkRepo, commit, pkg, repoMap, systemMap, onboarded, writeAdr } from './onboard-helpers.mjs';
-import * as pp from '../lib/project-profile.mjs';
-import * as ap from '../lib/approvals.mjs';
-import { checkProfile } from '../lib/profiles.mjs';
-import { writeJson, readJson } from '../lib/fsutil.mjs';
+import * as pp from '../lib/core/project/project-profile.mjs';
+import * as ap from '../lib/core/run/approvals.mjs';
+import { checkProfile } from '../lib/core/profiles/catalog.mjs';
+import { writeJson, readJson } from '../lib/util/fsutil.mjs';
 
 test('names, step numbers and the profile folder', (t) => {
   assert.throws(() => pp.assertProjectName('Bad Name'), /kebab-case/);

@@ -6,13 +6,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, readFix } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
-import * as ap from '../lib/approvals.mjs';
-import { writeJson, readJsonl, readJsonIfExists } from '../lib/fsutil.mjs';
-import { decide as policy } from '../hooks/scripts/policy-guard.mjs';
-import { decide as budgetDecide } from '../hooks/scripts/budget-check.mjs';
-import { startAgent, registryFile } from '../lib/agents-registry.mjs';
-import * as op from '../lib/runtime/opencode-plugin.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import * as ap from '../lib/core/run/approvals.mjs';
+import { writeJson, readJsonl, readJsonIfExists } from '../lib/util/fsutil.mjs';
+import { policyGuard as policy } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { budgetCheck as budgetDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { startAgent, registryFile } from '../lib/core/delivery/agents-registry.mjs';
+import * as op from '../lib/hosts/opencode/plugin.mjs';
 
 function setup(t, { g2 = false, budgets = { perRunUsdMax: 10 } } = {}) {
   const root = tmpProject(t);
@@ -238,10 +238,9 @@ test('policy-guard checks every path of a multi-file edit', (t) => {
   assert.equal(decide(['src/a.ts', '.env']), 'deny');
 });
 
-test('definition.setup: pins the runtime, makes the dependencies resolvable, registers the tool hook and the idle subscription, and cleans up', async (t) => {
+test('definition.setup: runs with the runtime pinned in its own env (never the process env), makes the dependencies resolvable, registers the tool hook and the idle subscription, and cleans up', async (t) => {
   const { root } = setup(t);
   const savedRuntime = process.env.B2A_RUNTIME;
-  t.after(() => { if (savedRuntime === undefined) delete process.env.B2A_RUNTIME; else process.env.B2A_RUNTIME = savedRuntime; });
   const registered = [];
   const idle = [];
   let release;
@@ -264,7 +263,7 @@ test('definition.setup: pins the runtime, makes the dependencies resolvable, reg
   assert.equal(def.id, 'brief2app.install');
   const cleanup = await def.setup(ctx);
   await gate;
-  assert.equal(process.env.B2A_RUNTIME, 'opencode');
+  assert.equal(process.env.B2A_RUNTIME, savedRuntime, 'setup never writes the process environment');
   assert.deepEqual(ensured.map((e) => e.root), ['/plugin']);
   assert.deepEqual(synced, [root], 'the generated agents are brought up to date once, after the dependency step');
   assert.ok(ensured[0].data.endsWith(path.join('opencode', 'brief2app')) || ensured[0].data === process.env.B2A_DATA_DIR, ensured[0].data);

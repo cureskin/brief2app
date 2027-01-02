@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, FIX, readFix, write } from './helpers.mjs';
 import { mkRepo, pkg, repoMap, systemMap, json, put, identityIn, workspace, onboardToGate, writeRules, ENGINES_OFF } from './onboard-helpers.mjs';
-import { readJsonl } from '../lib/fsutil.mjs';
+import { readJsonl } from '../lib/util/fsutil.mjs';
 
 /** Onboard project shop through G0 approval. */
 function approved(ws) {

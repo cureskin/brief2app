@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, write, readFix, FIX } from './helpers.mjs';
-import { writeJson } from '../lib/fsutil.mjs';
-import { validate } from '../lib/validate.mjs';
-import * as rm from '../lib/retro-metrics.mjs';
+import { writeJson } from '../lib/util/fsutil.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import * as rm from '../lib/core/improve/retro-metrics.mjs';
 
 const ORG = 'schemaVersion: 1\norg: acme\n';
 
@@ -130,7 +130,7 @@ test('engines: one entry per engine with counts, time and cost; an engine that o
   assert.equal(inputs.enginesReason, undefined);
   const [draft] = inputs.draftProposals;
   assert.equal(inputs.draftProposals.length, 1, 'no proposal for the skipped engine');
-  assert.deepEqual([draft.slug, draft.scope, draft.configChange, draft.files], ['engine-codegraph-contradicts', 'generic', undefined, ['lib/engines/codegraph.mjs', 'lib/tools.mjs', 'defaults/engines/codegraph/package-lock.json']]);
+  assert.deepEqual([draft.slug, draft.scope, draft.configChange, draft.files], ['engine-codegraph-contradicts', 'generic', undefined, ['lib/infra/engines/codegraph.mjs', 'lib/infra/tools.mjs', 'defaults/engines/codegraph/package-lock.json']]);
   assert.match(draft.title, /^fix\(engines\): investigate why codegraph only contradicted the scripts$/);
   assert.match(draft.rationale, /adapter and its output parser .* or bump the pin/);
   assert.ok(validate('retro.schema.json', { runId, problems: [], proposals: [draft] }).valid, 'a measured generic proposal');

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { reservePort, reservePorts, releasePort, releaseTask, withFileLock, readReservations, preferredPort, portIsFree, PORT_DEFAULTS } from '../lib/ports.mjs';
+import { reservePort, reservePorts, releasePort, releaseTask, withFileLock, readReservations, preferredPort, portIsFree, PORT_DEFAULTS } from '../lib/core/delivery/ports.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
 const tmpFile = (t) => {

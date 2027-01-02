@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpProject, cli, FIX, write, readFix } from './helpers.mjs';
-import { validate } from '../lib/validate.mjs';
-import * as compliance from '../lib/compliance.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import * as compliance from '../lib/core/compliance/compliance.mjs';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const FEATURES_OFF = { payments: false, ai: false, fileUploads: false, publicSignup: false, multiTenant: false, mobileApp: false, dataSharing: false, crossBorder: false };

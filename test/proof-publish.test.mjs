@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cli, tmpProject, write, FIX } from './helpers.mjs';
-import { readJsonIfExists, sha256, writeJson } from '../lib/fsutil.mjs';
-import { proofConfig, commentMarker } from '../lib/proof.mjs';
+import { readJsonIfExists, sha256, writeJson } from '../lib/util/fsutil.mjs';
+import { proofConfig, commentMarker } from '../lib/core/proof/proof.mjs';
 import {
   publishProof, checkProof, checkRun, installExtension, recordProof, ProofError, EXIT_PROOF_ROUTE,
-} from '../lib/proof-publish.mjs';
+} from '../lib/core/proof/proof-publish.mjs';
 
 const HEAD = 'a'.repeat(40);
 const KEY = 'o/api#7';
@@ -419,4 +419,22 @@ test('publish: the Setup line comes from proof capture --setup, and a browser fa
   delete rec2.parts[0].setup;
   writeJson(path.join(bare.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json'), rec2);
   await assert.rejects(publishProof(bare.base), (e) => e.errors.some((x) => /"Setup:" line with the commits \(proof capture --setup/.test(x)));
+});
+
+test('check and publish read the same proof config: the run effective config, not a private default', async (t) => {
+  const s = setup(t, { capture: [{}] });
+  const { proofConfigOfRun } = await import('../lib/core/proof/proof.mjs');
+  assert.equal(proofConfigOfRun(s.runDir).required, false, 'no effective config: a run from before proof, never held back');
+  assert.equal((await checkProof({ key: KEY, runDir: s.runDir, gh: s.gh })).state, 'off');
+  writeJson(path.join(s.runDir, 'effective-config.json'), { config: { proof: { required: true, artifactName: 'proof-report', demoMarkers: ['Orders demo'] } } });
+  assert.deepEqual([proofConfigOfRun(s.runDir).required, proofConfigOfRun(s.runDir).artifactName], [true, 'proof-report']);
+  const missing = await checkProof({ key: KEY, runDir: s.runDir, gh: s.gh });
+  assert.deepEqual([missing.state, missing.rule], ['route', 'proof-missing']);
+  assert.match(missing.reason, /no proof-report for the head/);
+  const all = await checkRun({ runDir: s.runDir, gh: s.gh });
+  assert.deepEqual(all, []);
+  const rest = { ...s.base };
+  delete rest.cfg;
+  const r = await publishProof({ ...rest, repoDir: '/wt' });
+  assert.equal(r.name, 'proof-report', 'publish names the artifact from the same config');
 });

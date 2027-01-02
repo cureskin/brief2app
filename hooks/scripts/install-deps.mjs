@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // SessionStart: installed plugins do not ship node_modules. Install pinned runtime
 // dependencies into ${CLAUDE_PLUGIN_DATA} when package-lock.json changes, then bring the project's generated agents
-// up to date with the plugin: pending setup migrations first, then the agent refresh and the runtime mirror (lib/session-start.mjs,
+// up to date with the plugin: pending setup migrations first, then the agent refresh and the runtime mirror (lib/core/setup/session-start.mjs,
 // ADR-034 and ADR-036; after the install, since it needs the dependencies).
 import { fileURLToPath } from 'node:url';
-import { ensureDeps } from '../../lib/deps-install.mjs';
-import { dataDirs } from '../../lib/runtime/index.mjs';
-import { projectRootOf, readInput } from './_hook.mjs';
+import { ensureDeps } from '../../lib/infra/deps-install.mjs';
+import { dataDirs } from '../../lib/hosts/index.mjs';
+import { projectRootOf, readInput } from '../../lib/hosts/claude-code/hook-shim.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const say = (systemMessage) => process.stdout.write(JSON.stringify({ systemMessage }));
@@ -19,8 +19,8 @@ try {
 }
 
 try {
-  const { context, loadConfig } = await import('../../lib/agent-sync.mjs');
-  const { sessionStart } = await import('../../lib/session-start.mjs');
+  const { context, loadConfig } = await import('../../lib/core/profiles/agent-sync.mjs');
+  const { sessionStart } = await import('../../lib/core/setup/session-start.mjs');
   const project = projectRootOf(readInput());
   const { warnings } = await sessionStart({ ctx: context({ root: project, config: await loadConfig({ root: project }) }) });
   if (warnings.length) say(warnings.join('\n'));

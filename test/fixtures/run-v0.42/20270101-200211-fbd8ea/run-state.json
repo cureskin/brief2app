@@ -1,0 +1,98 @@
+{
+  "runId": "20270101-200211-fbd8ea",
+  "pluginVersion": "0.42.0",
+  "stage": "plan",
+  "status": "running",
+  "steps": {
+    "intake": {
+      "attempts": 0,
+      "status": "done",
+      "updatedAt": "2027-01-01T20:02:11.095Z"
+    },
+    "discovery": {
+      "attempts": 0,
+      "status": "done",
+      "updatedAt": "2027-01-01T20:02:11.621Z",
+      "runtime": "claude-code"
+    },
+    "requirements": {
+      "attempts": 0,
+      "status": "done",
+      "updatedAt": "2027-01-01T20:02:11.857Z",
+      "runtime": "claude-code"
+    },
+    "gate:G1": {
+      "status": "done",
+      "attempts": 1,
+      "updatedAt": "2027-01-01T20:02:12.616Z"
+    },
+    "architecture": {
+      "attempts": 0,
+      "status": "done",
+      "updatedAt": "2027-01-01T20:02:13.092Z",
+      "runtime": "claude-code"
+    },
+    "plan": {
+      "attempts": 0,
+      "status": "done",
+      "updatedAt": "2027-01-01T20:02:13.651Z",
+      "runtime": "claude-code"
+    },
+    "gate:G2": {
+      "status": "done",
+      "attempts": 1,
+      "updatedAt": "2027-01-01T20:02:13.976Z"
+    }
+  },
+  "artifacts": {
+    "brief": {
+      "path": "artifacts/brief.json",
+      "sha256": "f62f0be96b8a6bb5483f90d09b9d1c66afa7a27f3fd861857fb8ecb9ad2b4626",
+      "version": 1,
+      "dependsOn": []
+    },
+    "effective-config": {
+      "path": "effective-config.json",
+      "sha256": "05be38477eeaf5d55bbd022b8eadcc313f742a4975c3713a8ef419b75390ce32",
+      "version": 1,
+      "dependsOn": []
+    },
+    "gap-report": {
+      "path": "artifacts/gap-report.json",
+      "sha256": "30d67466d8f5859e6c30a32c192d478dad138e7695c474f0b599d8b7779b6d32",
+      "version": 1,
+      "dependsOn": [
+        "brief"
+      ]
+    },
+    "requirements": {
+      "path": "artifacts/requirements.json",
+      "sha256": "009d6771ab0b5cc2cff65ce9f72b6263632000571f53de10c59cf251d3c1ba33",
+      "version": 1,
+      "dependsOn": [
+        "gap-report"
+      ]
+    },
+    "architecture": {
+      "path": "artifacts/architecture.json",
+      "sha256": "f77eb800fb66c69daeb88d2831bdbaf3495910092bdaed4426e6777a1a90771f",
+      "version": 1,
+      "dependsOn": [
+        "requirements"
+      ]
+    },
+    "plan": {
+      "path": "artifacts/plan.json",
+      "sha256": "0878e89ccffb12e00161bad18702efd1faacb40f97309de56f794d8bde0e07f7",
+      "version": 1,
+      "dependsOn": [
+        "requirements",
+        "architecture"
+      ]
+    }
+  },
+  "answers": {},
+  "headless": true,
+  "createdAt": "2027-01-01T20:02:11.072Z",
+  "updatedAt": "2027-01-01T20:02:13.976Z"
+}

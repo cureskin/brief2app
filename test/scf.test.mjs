@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, FIX, ROOT, write, readFix } from './helpers.mjs';
-import { validate } from '../lib/validate.mjs';
-import { sha256 } from '../lib/fsutil.mjs';
-import { loadDep } from '../lib/deps.mjs';
-import * as scf from '../lib/scf.mjs';
-import * as compliance from '../lib/compliance.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { sha256 } from '../lib/util/fsutil.mjs';
+import { loadDep } from '../lib/core/setup/deps.mjs';
+import * as scf from '../lib/core/compliance/scf.mjs';
+import * as compliance from '../lib/core/compliance/compliance.mjs';
 
 const RELEASE = '2099.1';
 const FILE = `scf-full-${RELEASE}.json`;

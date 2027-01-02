@@ -1,0 +1,5 @@
+{"ts":"2027-01-01T20:02:11.100Z","runId":"20270101-200211-fbd8ea","stage":"intake","role":"orchestrator","event":"run-created","sources":["defaults"]}
+{"ts":"2027-01-01T20:02:11.623Z","runId":"20270101-200211-fbd8ea","stage":"discovery","role":"orchestrator","event":"step","step":"discovery","status":"done"}
+{"ts":"2027-01-01T20:02:11.860Z","runId":"20270101-200211-fbd8ea","stage":"requirements","role":"orchestrator","event":"step","step":"requirements","status":"done"}
+{"ts":"2027-01-01T20:02:13.095Z","runId":"20270101-200211-fbd8ea","stage":"architecture","role":"orchestrator","event":"step","step":"architecture","status":"done"}
+{"ts":"2027-01-01T20:02:13.654Z","runId":"20270101-200211-fbd8ea","stage":"plan","role":"orchestrator","event":"step","step":"plan","status":"done"}

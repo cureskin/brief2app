@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FIX } from './helpers.mjs';
-import { normalizeSnapshot } from '../lib/pr-query.mjs';
-import { prWatchConfig, digestPr, digestLines } from '../lib/pr-digest.mjs';
-import { proofConfig, commentMarker } from '../lib/proof.mjs';
-import { pollOnce } from '../lib/pr-watch.mjs';
-import { validate } from '../lib/validate.mjs';
+import { normalizeSnapshot } from '../lib/core/delivery/pr-query.mjs';
+import { prWatchConfig, digestPr, digestLines } from '../lib/core/delivery/pr-digest.mjs';
+import { proofConfig, commentMarker } from '../lib/core/proof/proof.mjs';
+import { pollOnce } from '../lib/core/delivery/pr-watch.mjs';
+import { validate } from '../lib/util/validate.mjs';
 
 const HEAD = '1111111111111111111111111111111111111111';
 const KEY = 'example-org/api#7';

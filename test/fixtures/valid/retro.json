@@ -41,8 +41,8 @@
       "scope": "generic",
       "rationale": "codegraph@1.6.7 (engines.impact) added 0 items and contradicted the scripts 4 times. Check the adapter and its output parser against the contradiction examples in engine-report.json, or bump the pin.",
       "files": [
-        "lib/engines/codegraph.mjs",
-        "lib/tools.mjs"
+        "lib/infra/engines/codegraph.mjs",
+        "lib/infra/tools.mjs"
       ],
       "metrics": [
         {

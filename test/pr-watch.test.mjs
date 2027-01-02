@@ -6,7 +6,7 @@ import path from 'node:path';
 import {
   watchedPrs, fingerprint, watch, pollOnce, checkStalls, dropKnownHead, isActionableChange, noChecksSince, nextSleepMs,
   plainText, replyTarget, EXIT_TIMEOUT, WATCH_DEFAULTS, recordedState, trackerState,
-} from '../lib/pr-watch.mjs';
+} from '../lib/core/delivery/pr-watch.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
 const tmpRun = (t, tracker, order) => {

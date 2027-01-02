@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readFix, tmpProject } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
-import * as ap from '../lib/approvals.mjs';
-import { writeJson } from '../lib/fsutil.mjs';
-import { decide } from '../hooks/scripts/policy-guard.mjs';
-import { bashReason, editReason } from '../hooks/scripts/lessons-guard.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import * as ap from '../lib/core/run/approvals.mjs';
+import { writeJson } from '../lib/util/fsutil.mjs';
+import { policyGuard as decide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { bashReason, editReason } from '../lib/policy/rules/lessons.mjs';
 
 function setup(t) {
   const root = tmpProject(t);

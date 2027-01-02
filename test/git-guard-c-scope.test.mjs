@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { checkCommand, decide } from '../hooks/scripts/git-guard.mjs';
+import { gitGuard as decide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { checkCommand } from '../lib/policy/rules/git/command.mjs';
 
 // Human decision 2026-12-28: `git -c` is refused only inside the run's repos and worktrees, not in every directory.
 const IDENT = ['-c', 'user.name=t', '-c', 'user.email=t@t'];

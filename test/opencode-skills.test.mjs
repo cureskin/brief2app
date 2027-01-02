@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './helpers.mjs';
-import { parseFrontmatter } from '../lib/frontmatter.mjs';
-import { SKILL_VARS, SKILL_VAR_PATTERN } from '../lib/runtime/claude.mjs';
-import * as sk from '../lib/runtime/opencode-skills.mjs';
+import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
+import { SKILL_VARS, SKILL_VAR_PATTERN } from '../lib/hosts/claude-code/adapter.mjs';
+import * as sk from '../lib/hosts/opencode/skills.mjs';
 
 const ctx = { pluginRoot: ROOT, dataDir: '/data/b2a', skillsDir: '/proj/.opencode/skills', orgConfigPath: 'github:acme/org/config.yaml@main', selfImprove: 'local' };
 const SKILLS = fs.readdirSync(path.join(ROOT, 'skills'));
@@ -22,7 +22,8 @@ test('renderText resolves every Claude Code substitution and points skill refere
     'Profiles go to W/.claude/agents/<repo>-developer.md.',
   ].join('\n');
   const out = sk.renderText(src, ctx);
-  assert.ok(out.includes(`B2A_RUNTIME=opencode B2A_DEPS_DIR="/data/b2a" node "${ROOT}/bin/brief2app.mjs"`));
+  assert.ok(out.includes(`B2A_DEPS_DIR="/data/b2a" node "${ROOT}/bin/brief2app-opencode.mjs"`));
+  assert.ok(!out.includes('B2A_RUNTIME'), 'the host is pinned by the entry, not by skill text');
   assert.ok(out.includes('--session "$OPENCODE_SESSION_ID"'));
   assert.ok(out.includes("--user-org-config 'github:acme/org/config.yaml@main' --user-self-improve 'local'"));
   assert.ok(out.includes('/proj/.opencode/skills/brief2app-build/reference/phases.md'), 'a reference to another skill folder points at its rendered copy');

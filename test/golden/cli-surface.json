@@ -1,0 +1,562 @@
+{
+  "init-run": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: init-run --brief <file> is required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Unexpected argument '__unknown__'. This command does not take positional arguments"
+    }
+  },
+  "resume": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "next": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "step": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "record-artifact": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "validate": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: validate <schema.json> <file>"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: validate <schema.json> <file>"
+    }
+  },
+  "gaps": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    }
+  },
+  "plan": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    }
+  },
+  "gate": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "approve": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "parallelism": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "review-scope": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "request-size": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "impact": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--repos a,b] [--depth <size>] [--request \"...\"] [--out <file>] [--engine-report <file>] | impact check <runId> | impact diff <runId> --base <ref> --branch <ref> [--repo <dir>] [--repo-name <name>] [--task <id>]"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: impact analyze [<runId>] [--base <ref> --head <ref>] [--seed <file>] [--profile-dir <dir>] [--repos a,b] [--depth <size>] [--request \"...\"] [--out <file>] [--engine-report <file>] | impact check <runId> | impact diff <runId> --base <ref> --branch <ref> [--repo <dir>] [--repo-name <name>] [--task <id>]"
+    }
+  },
+  "human-prs": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "affected": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: affected <runId> --repo <dir> [--base <ref>] [--head <ref>] [--pr <owner/repo#n>] [--out <file>]"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: affected <runId> --repo <dir> [--base <ref>] [--head <ref>] [--pr <owner/repo#n>] [--out <file>]"
+    }
+  },
+  "onboard": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: onboard preflight [--project <name>] [--org-config <ref>] | onboard init --project <name> (--repos a,b | --all [--exclude a,b]) [--profile-dir <dir>] [--org-config <ref>] [--restart|--refresh|--recheck] | onboard init --project <name> (--add a,b | --add-new [--exclude a,b]) | onboard add <project> <repo>... | onboard status|next|compliance|agents|gate|stale|links|org-config <project> | onboard check <project> [--step <step>] | onboard snapshot <project> [<repo>...] [--fetch|--remove] | onboard facts <project> [<repo>...] | onboard facts --dir <repo folder> | onboard system-index <project> | onboard step <project> <step> <status> | onboard record-repo <project> <repo> | onboard smoke <project> <repo> --status passed|failed | onboard approve <project> [--decision ...] [--steps a,b] | onboard convention <project> <repo> <file> [--new]"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: onboard preflight [--project <name>] [--org-config <ref>] | onboard init --project <name> (--repos a,b | --all [--exclude a,b]) [--profile-dir <dir>] [--org-config <ref>] [--restart|--refresh|--recheck] | onboard init --project <name> (--add a,b | --add-new [--exclude a,b]) | onboard add <project> <repo>... | onboard status|next|compliance|agents|gate|stale|links|org-config <project> | onboard check <project> [--step <step>] | onboard snapshot <project> [<repo>...] [--fetch|--remove] | onboard facts <project> [<repo>...] | onboard facts --dir <repo folder> | onboard system-index <project> | onboard step <project> <step> <status> | onboard record-repo <project> <repo> | onboard smoke <project> <repo> --status passed|failed | onboard approve <project> [--decision ...] [--steps a,b] | onboard convention <project> <repo> <file> [--new]"
+    }
+  },
+  "adr": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: adr index <dir> | adr check <dir> [--source recorded-from-code] | adr for-files --dir <dir> [--dir <dir>...] [--repo <name>] [--all] <file or glob>..."
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: adr index <dir> | adr check <dir> [--source recorded-from-code] | adr for-files --dir <dir> [--dir <dir>...] [--repo <name>] [--all] <file or glob>..."
+    }
+  },
+  "compliance": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: compliance applicability|check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>] | compliance scf fetch|lookup"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: compliance applicability|check|scope|agents|evidence <runId> | compliance route <runId> --base <ref> --branch <ref> [--repo <dir>] [--phase <P> --task <id>] | compliance scf fetch|lookup"
+    }
+  },
+  "sarif": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: sarif fetch <runId> --pr <owner/repo#n> [--workflow <file>] | sarif map <runId> --task <id> --sarif <dir> [--sarif <dir>...] [--phase <P>] [--base <ref> --head <ref>] [--repo <dir>]"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: sarif fetch <runId> --pr <owner/repo#n> [--workflow <file>] | sarif map <runId> --task <id> --sarif <dir> [--sarif <dir>...] [--phase <P>] [--base <ref> --head <ref>] [--repo <dir>]"
+    }
+  },
+  "port": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "agents-health": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "lessons": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: lessons add <role> --lesson \"<one rule>\" --evidence <PR thread URL | finding:<id> | run:<run-id>> [--evidence ...] | lessons list [<role>] [--retired] | lessons show <role> | lessons remove <role> <lessonId> [--reason <text>] | lessons ack <role>   (a person accepts a lessons file that was edited outside this command)"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: lessons add <role> --lesson \"<one rule>\" --evidence <PR thread URL | finding:<id> | run:<run-id>> [--evidence ...] | lessons list [<role>] [--retired] | lessons show <role> | lessons remove <role> <lessonId> [--reason <text>] | lessons ack <role>   (a person accepts a lessons file that was edited outside this command)"
+    }
+  },
+  "agents": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: agents start <runId> <taskId> --agent-id <id> --role <role> [--lane <l>] [--phase <p>] [--worktree <dir>] | agents stop <runId> --agent-id <id> | agents list <runId> | agents status [<runId>] [--global] | agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global] | agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--kind developer|migration] [--force]"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: agents start <runId> <taskId> --agent-id <id> --role <role> [--lane <l>] [--phase <p>] [--worktree <dir>] | agents stop <runId> --agent-id <id> | agents list <runId> | agents status [<runId>] [--global] | agents refresh [<runId>] [--dry-run] [--force] [--prune] [--global] | agents write-developer <runId> --repo <repo> --description <text> --preamble-file <file> [--kind developer|migration] [--force]"
+    }
+  },
+  "setup": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: setup status [--user-org-config <ref>] | setup org-config [--forget] | setup migrate [--dry-run] | setup rollback <backup>"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: setup status [--user-org-config <ref>] | setup org-config [--forget] | setup migrate [--dry-run] | setup rollback <backup>"
+    }
+  },
+  "runtimes": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: runtimes sync [--dry-run] | runtimes status"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: runtimes sync [--dry-run] | runtimes status"
+    }
+  },
+  "watch-prs": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "pr-digest": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "pr-threads": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: pr-threads <runId> <owner/repo#n>"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: pr-threads <runId> <owner/repo#n>"
+    }
+  },
+  "resolve-thread": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: resolve-thread <runId> <owner/repo#n> <threadId|rootCommentId> --reason \"<accepted: ...>\""
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: resolve-thread <runId> <owner/repo#n> <threadId|rootCommentId> --reason \"<accepted: ...>\""
+    }
+  },
+  "proof": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: proof template --type ui,api,eval,script,ci | proof install | proof enable <runId> | proof capture <runId> <owner/repo#n> --test \"<command>\" --worktree <head worktree> [--base <ref>] [--screenshots <dir>] [--title \"<part title>\"] [--evidence-test <file> --into <path>] [--no-behaviour-change] [--setup \"<ui real-backend setup>\"] [--fault \"<browser-side fault>\"] [--timeout-sec <n>] [--lines <n>] | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,eval,script,ci [--attach <file>]... [<file>...] [--repo <worktree> [--base <ref>]] [--no-install] | proof check <runId> [<owner/repo#n>] [--head <sha>]"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: proof template --type ui,api,eval,script,ci | proof install | proof enable <runId> | proof capture <runId> <owner/repo#n> --test \"<command>\" --worktree <head worktree> [--base <ref>] [--screenshots <dir>] [--title \"<part title>\"] [--evidence-test <file> --into <path>] [--no-behaviour-change] [--setup \"<ui real-backend setup>\"] [--fault \"<browser-side fault>\"] [--timeout-sec <n>] [--lines <n>] | proof publish <runId> <owner/repo#n> --report <md> --type ui,api,eval,script,ci [--attach <file>]... [<file>...] [--repo <worktree> [--base <ref>]] [--no-install] | proof check <runId> [<owner/repo#n>] [--head <sha>]"
+    }
+  },
+  "budget": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    }
+  },
+  "cost": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: cost report <runId>"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: cost report <runId>"
+    }
+  },
+  "telemetry": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: telemetry env <runId> [--phase P] [--task T] [--role R] [--shell]"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: telemetry env <runId> [--phase P] [--task T] [--role R] [--shell]"
+    }
+  },
+  "models": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "status": {
+    "none": {
+      "code": 0,
+      "stdout": "{",
+      "stderr": ""
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "finish": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "error: Invalid run id \"__unknown__\""
+    }
+  },
+  "config": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: config show|validate|init|migrate"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: config show|validate|init|migrate"
+    }
+  },
+  "profiles": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: profiles list|validate"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: profiles list|validate"
+    }
+  },
+  "opencode": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: opencode install [--project <dir> | --global] [--user-org-config <ref>] [--self-improve off|local|on] [--dry-run] | opencode uninstall [--project <dir> | --global] [--dry-run]"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: opencode install [--project <dir> | --global] [--user-org-config <ref>] [--self-improve off|local|on] [--dry-run] | opencode uninstall [--project <dir> | --global] [--dry-run]"
+    }
+  },
+  "improve": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: run id required"
+    }
+  },
+  "gh": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: gh preflight <owner/repo>"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: gh preflight <owner/repo>"
+    }
+  },
+  "ci": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check|pr-text"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: ci validate-profiles|validate-examples|protected-paths|secrets-scan|check-repository|release-check|pr-text"
+    }
+  },
+  "retro": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: retro inputs <runId> | retro check <runId>"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: retro inputs <runId> | retro check <runId>"
+    }
+  },
+  "engines": {
+    "none": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: engines install [--engine <id>] [--check] [--org-config <ref>] | engines status [--repo <path>] [--org-config <ref>] | engines outdated | engines report <runId> | engines report --project <name> | engines report --file <engine-report.json> [--ledger <ledger.jsonl>]"
+    },
+    "bogus": {
+      "code": 64,
+      "stdout": "",
+      "stderr": "usage: engines install [--engine <id>] [--check] [--org-config <ref>] | engines status [--repo <path>] [--org-config <ref>] | engines outdated | engines report <runId> | engines report --project <name> | engines report --file <engine-report.json> [--ledger <ledger.jsonl>]"
+    }
+  },
+  "version": {
+    "none": {
+      "code": 0,
+      "stdout": "{",
+      "stderr": ""
+    },
+    "bogus": {
+      "code": 0,
+      "stdout": "{",
+      "stderr": ""
+    }
+  },
+  "help": {
+    "none": 0
+  },
+  "<unknown command>": {
+    "code": 64,
+    "stdout": "",
+    "stderr": "usage: unknown command \"no-such-command\". Run: node bin/brief2app.mjs help"
+  }
+}

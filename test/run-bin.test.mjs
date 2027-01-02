@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { runBinScript, writeRunBin, runBinPath } from '../lib/run-bin.mjs';
+import { runBinScript, writeRunBin, runBinPath } from '../lib/core/run/run-bin.mjs';
 import { tmpProject, cli, write, FIX, ROOT } from './helpers.mjs';
 
 const tmpDir = (t) => {

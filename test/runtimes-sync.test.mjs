@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, write, cli } from './helpers.mjs';
-import * as prov from '../lib/agent-provenance.mjs';
-import * as mirror from '../lib/runtimes-sync.mjs';
-import { parseFrontmatter } from '../lib/frontmatter.mjs';
+import * as prov from '../lib/core/profiles/agent-provenance.mjs';
+import * as mirror from '../lib/core/setup/runtimes-sync.mjs';
+import { parseFrontmatter } from '../lib/util/frontmatter.mjs';
 
 const read = (f) => fs.readFileSync(f, 'utf8');
 const OC_AGENT = '---\ndescription: Reviews.\nmode: subagent\npermissions:\n  - { action: edit, resource: "*", effect: deny }\n  - { action: shell, resource: "*", effect: deny }\n---\nReview it.\n';
@@ -249,7 +249,7 @@ test('dry run reports what would change and writes nothing; the command prints t
 test('the session start of either runtime mirrors; agents.autoRefresh: false only reports; a failure never throws', async (t) => {
   const root = project(t);
   const p = paths(root);
-  const { sessionStart } = await import('../lib/session-start.mjs');
+  const { sessionStart } = await import('../lib/core/setup/session-start.mjs');
   write(p.ocAgent('reviewer'), OC_AGENT);
   const off = await sessionStart({ root, env: {}, config: { agents: { autoRefresh: false } } });
   assert.match(off.warnings.join('\n'), /would mirror 1 file/);
@@ -258,7 +258,7 @@ test('the session start of either runtime mirrors; agents.autoRefresh: false onl
   assert.match(on.warnings.join('\n'), /runtimes: mirrored 1 file for the other CLI/);
   assert.equal(fs.existsSync(p.ccAgent('reviewer')), true);
   write(p.ocAgent('reviewer'), OC_AGENT.replace('Review it.', 'x'));
-  assert.match((await (await import('../lib/runtime/opencode-plugin.mjs')).syncGeneratedAgents(root)).join('\n'), /updated 1 mirrored file/);
+  assert.match((await (await import('../lib/hosts/opencode/plugin.mjs')).syncGeneratedAgents(root)).join('\n'), /updated 1 mirrored file/);
   assert.match(mirror.sessionStart({ root: null, env: {} }).warnings[0], /could not mirror/);
   assert.match(mirror.warningLines({ root: null, env: {} })[0], /could not check/);
 });

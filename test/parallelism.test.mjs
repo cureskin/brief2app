@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { decide, settings, sample, disk, DEFAULTS, DISK_WARN_FREE_PCT } from '../lib/parallelism.mjs';
+import { decide, settings, sample, disk, DEFAULTS, DISK_WARN_FREE_PCT } from '../lib/core/plan/parallelism.mjs';
 import { tmpProject, cli, FIX } from './helpers.mjs';
 
 const cfg = { ...DEFAULTS };

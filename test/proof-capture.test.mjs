@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { readJsonIfExists, sha256, sha256File } from '../lib/fsutil.mjs';
-import { validate } from '../lib/validate.mjs';
-import { captureProof, cellText, partProblems, renderBeforeAfter, runTest } from '../lib/proof-capture.mjs';
-import { validateReport } from '../lib/proof-report.mjs';
-import { proofConfig } from '../lib/proof.mjs';
+import { readJsonIfExists, sha256, sha256File } from '../lib/util/fsutil.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { captureProof, cellText, partProblems, renderBeforeAfter, runTest } from '../lib/core/proof/proof-capture.mjs';
+import { validateReport } from '../lib/core/proof/proof-report.mjs';
+import { proofConfig } from '../lib/core/proof/proof.mjs';
 
 const KEY = 'o/api#7';
 const CHECK = 'grep -q new value.txt && echo "PASS value is new" || { echo "FAIL value is $(cat value.txt)"; exit 1; }';

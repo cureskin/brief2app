@@ -15,7 +15,7 @@
         "name": { "type": "string", "description": "Artifact name (proof.artifactName)." },
         "headSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$", "description": "The PR head the report was published for." },
         "mode": { "enum": ["artifact", "comment"], "description": "artifact: a pull request artifact; comment: the fallback PR comment (artifacts unavailable)." },
-        "types": { "type": "array", "items": { "enum": ["api", "ci", "script", "ui"] }, "minItems": 1 },
+        "types": { "type": "array", "items": { "enum": ["api", "ci", "eval", "script", "ui"] }, "minItems": 1 },
         "passed": { "type": ["integer", "null"], "minimum": 0 },
         "failed": { "type": ["integer", "null"], "minimum": 0 },
         "attachments": { "type": "integer", "minimum": 0 },

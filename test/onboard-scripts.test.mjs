@@ -7,14 +7,14 @@ import path from 'node:path';
 import { tmpProject, write, cli, FIX } from './helpers.mjs';
 import { git, commit, json, put, identityIn, ENGINES_OFF } from './onboard-helpers.mjs';
 import { scriptWorkspace, fakeBin, SPEC } from './script-fixtures.mjs';
-import { repoFacts, parseJsonc, listFiles, parseSpec, specOperations } from '../lib/repo-facts.mjs';
-import { methodNames, clientMethods, methodReferences, importsPackage, buildSystemIndex, scriptOwnedErrors, nxGraph } from '../lib/system-index.mjs';
-import { analyzeImpact, specDiff, unitsOverlap, staticRelatedTests, relatedTests } from '../lib/impact-analyze.mjs';
-import { importGraph, loadTypeScript, resolveStatic, astGrepFacts, astGrepRules, redisPrefix } from '../lib/code-scan.mjs';
+import { repoFacts, parseJsonc, listFiles, parseSpec, specOperations } from '../lib/core/project/repo-facts.mjs';
+import { methodNames, clientMethods, methodReferences, importsPackage, buildSystemIndex, scriptOwnedErrors, nxGraph } from '../lib/core/project/system-index.mjs';
+import { analyzeImpact, specDiff, unitsOverlap, staticRelatedTests, relatedTests } from '../lib/core/impact/impact-analyze.mjs';
+import { importGraph, loadTypeScript, resolveStatic, astGrepFacts, astGrepRules, redisPrefix } from '../lib/core/impact/code-scan.mjs';
 import YAML from 'yaml';
-import * as tools from '../lib/tools.mjs';
-import { validate } from '../lib/validate.mjs';
-import { checkReport, analysisErrors } from '../lib/impact.mjs';
+import * as tools from '../lib/infra/tools.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { checkReport, analysisErrors } from '../lib/core/impact/impact.mjs';
 
 /** A runner that answers by command name, recording calls. */
 function fakeRunner(answers) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpProject } from './helpers.mjs';
-import { prepare, openPr, checkEnv, currentDiff } from '../lib/improve.mjs';
+import { prepare, openPr, checkEnv, currentDiff } from '../lib/core/improve/improve.mjs';
 
 function recorder(fail = {}) {
   const calls = [];

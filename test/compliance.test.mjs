@@ -5,11 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpProject, cli, FIX, ROOT, write, readFix } from './helpers.mjs';
-import { validate } from '../lib/validate.mjs';
-import { checkProfile } from '../lib/profiles.mjs';
-import { resolveConfig, ConfigError } from '../lib/resolve-config.mjs';
-import { stepOrder, stageOfStep } from '../lib/state.mjs';
-import * as compliance from '../lib/compliance.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { checkProfile } from '../lib/core/profiles/catalog.mjs';
+import { resolveConfig, ConfigError } from '../lib/core/config/resolve.mjs';
+import { stepOrder, stageOfStep } from '../lib/core/run/state.mjs';
+import * as compliance from '../lib/core/compliance/compliance.mjs';
 
 const ORG = 'schemaVersion: 1\ncompliance: { frameworks: [ISO27001, DPDP], lock: true }\n';
 const config = { compliance: { frameworks: ['ISO27001', 'DPDP'], blockOn: ['blocking'] } };

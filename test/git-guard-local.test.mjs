@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkCommand, checkConfigRead, gitExecCommands } from '../hooks/scripts/git-guard.mjs';
+import { checkCommand } from '../lib/policy/rules/git/command.mjs';
+import { checkConfigRead } from '../lib/policy/rules/git/config.mjs';
+import { gitExecCommands } from '../lib/policy/rules/git/local-denylist.mjs';
 
 // Human decision 2026-12-06 "All local, guard pushes": local git is allowed, a denylist stays.
 const noKey = () => { const e = new Error('no such key'); e.status = 1; throw e; };

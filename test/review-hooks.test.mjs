@@ -6,13 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpProject, readFix } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
-import { writeJson } from '../lib/fsutil.mjs';
-import { decide as policy } from '../hooks/scripts/policy-guard.mjs';
-import { checkCommand, decide as gitDecide } from '../hooks/scripts/git-guard.mjs';
-import { decide as artifactDecide } from '../hooks/scripts/artifact-check.mjs';
-import { segments, stripPrefix, redirections, LITERAL } from '../hooks/scripts/shell-parse.mjs';
-import { isMain } from '../hooks/scripts/_hook.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import { writeJson } from '../lib/util/fsutil.mjs';
+import { policyGuard as policy } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { gitGuard as gitDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { checkCommand } from '../lib/policy/rules/git/command.mjs';
+import { artifactCheck as artifactDecide } from '../lib/hosts/claude-code/hook-shim.mjs';
+import { segments, stripPrefix, redirections, LITERAL } from '../lib/policy/shell/parse.mjs';
+import { isMain } from '../lib/util/is-main.mjs';
 
 const denied = (r) => JSON.parse(r.stdout || '{}').hookSpecificOutput?.permissionDecision === 'deny';
 

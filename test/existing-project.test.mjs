@@ -6,12 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, cli, FIX, readFix, write } from './helpers.mjs';
 import { git, mkRepo, commit, pkg, systemMap, json, put, identityIn, workspace, onboardToGate } from './onboard-helpers.mjs';
-import * as st from '../lib/state.mjs';
-import * as ap from '../lib/approvals.mjs';
-import { checkPlan as checkCompliancePlan } from '../lib/compliance.mjs';
-import { renderPlan } from '../lib/plan.mjs';
-import { validate } from '../lib/validate.mjs';
-import { readJsonl } from '../lib/fsutil.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import * as ap from '../lib/core/run/approvals.mjs';
+import { checkPlan as checkCompliancePlan } from '../lib/core/compliance/compliance.mjs';
+import { renderPlan } from '../lib/core/plan/plan.mjs';
+import { validate } from '../lib/util/validate.mjs';
+import { readJsonl } from '../lib/util/fsutil.mjs';
 
 test('onboarding: seven steps, G0 on the whole profile, then a request runs in existing-project mode', (t) => {
   const ws = workspace(t);

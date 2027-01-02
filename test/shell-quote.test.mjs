@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { shArg, shQuote } from '../lib/shell-quote.mjs';
+import { shArg, shQuote } from '../lib/util/shell-quote.mjs';
 
 test('shQuote and shArg give the shell exactly one word, whatever the value holds', () => {
   for (const value of ['plain', '/a b/c', "O'Neil", 'a;b', '$HOME `x`', '', '"q"', 'a\nb']) {

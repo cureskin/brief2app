@@ -7,8 +7,8 @@ import path from 'node:path';
 import { write, FIX, tmpProject, cli } from './helpers.mjs';
 import { mkRepo, pkg, git, commit, ENGINES_OFF, put, repoMap, writeRules } from './onboard-helpers.mjs';
 import { workspaceOf, driveRound, jsonOf, stateOf } from './workspace-helpers.mjs';
-import { discoverRepos, selfReason, newRepoWarnings, workspaceDrift } from '../lib/workspace.mjs';
-import * as pp from '../lib/project-profile.mjs';
+import { discoverRepos, selfReason, newRepoWarnings, workspaceDrift } from '../lib/core/project/workspace.mjs';
+import * as pp from '../lib/core/project/project-profile.mjs';
 
 const CALL_WEB_API = { from: 'web', to: 'api', via: 'http', description: 'GET /orders' };
 const CALL_WORKER_API = { from: 'worker', to: 'api', via: 'queue', description: 'order events' };

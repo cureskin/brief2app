@@ -5,10 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpProject, readFix } from './helpers.mjs';
-import * as st from '../lib/state.mjs';
-import * as ap from '../lib/approvals.mjs';
-import * as budget from '../lib/budget.mjs';
-import { writeJson, appendJsonl, readJsonl } from '../lib/fsutil.mjs';
+import * as st from '../lib/core/run/state.mjs';
+import { activeRun } from '../lib/core/run/active-run.mjs';
+import * as ap from '../lib/core/run/approvals.mjs';
+import * as budget from '../lib/core/budget/budget.mjs';
+import { writeJson, appendJsonl, readJsonl } from '../lib/util/fsutil.mjs';
 
 function run(t) {
   const root = tmpProject(t);
@@ -243,4 +244,15 @@ test('fsutil jsonl errors are readable', (t) => {
   appendJsonl(f, { a: 1 });
   fs.appendFileSync(f, '{oops\n');
   assert.throws(() => readJsonl(f), /x\.jsonl:2/);
+});
+
+test('getActiveRun and the policy facts read the marker through one reader: a corrupt marker is corrupt for both', (t) => {
+  const root = tmpProject(t);
+  fs.mkdirSync(path.join(root, '.brief2app'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.brief2app', 'active-run'), 'not a run id\n');
+  assert.deepEqual(activeRun(root), { runId: 'not a run id', dir: null, corrupt: true });
+  assert.equal(st.getActiveRun(root), 'not a run id');
+  fs.writeFileSync(path.join(root, '.brief2app', 'active-run'), '20261202-100000-abcdef\n');
+  assert.deepEqual([activeRun(root).dir, st.getActiveRun(root)], [st.runDir(root, '20261202-100000-abcdef'), '20261202-100000-abcdef']);
+  assert.throws(() => st.runDir(root, 'not a run id'), /Invalid run id/);
 });

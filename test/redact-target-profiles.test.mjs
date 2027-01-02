@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpProject, write, ROOT, fakeFetch } from './helpers.mjs';
-import { findSecrets, redact, precheck, orgTerms, findOrgData, looksLikeSecret, diffPaths } from '../lib/redact.mjs';
-import { resolveTarget, parseRepo, checkForkRepository } from '../lib/improve-target.mjs';
-import { checkProfile, discover, fetchProfileDir } from '../lib/profiles.mjs';
-import { detectCredentials, preflight, childEnv } from '../lib/gh-auth.mjs';
-import { branchName, prBody, saveLocal, recentRetros } from '../lib/improve.mjs';
+import { findSecrets, redact, precheck, orgTerms, findOrgData, looksLikeSecret, diffPaths } from '../lib/core/improve/redact.mjs';
+import { resolveTarget, parseRepo, checkForkRepository } from '../lib/core/improve/improve-target.mjs';
+import { checkProfile, discover, fetchProfileDir } from '../lib/core/profiles/catalog.mjs';
+import { detectCredentials, preflight, childEnv } from '../lib/core/delivery/gh-auth.mjs';
+import { branchName, prBody, saveLocal, recentRetros } from '../lib/core/improve/improve.mjs';
 
 const SECRETS = {
   'aws-access-key': ['AKIA', 'ABCDEFGHIJKLMNOP'].join(''),
