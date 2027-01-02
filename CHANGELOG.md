@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.42.0...brief2app--v0.43.0) (2027-01-02)
+
+
+### Features
+
+* restructure the plugin into layers (core, policy, hosts, infra, cli) with a repo-role-driven eval proof type ([#153](https://github.com/flashsprintsolutions/brief2app/issues/153)) ([07aec36](https://github.com/flashsprintsolutions/brief2app/commit/07aec3616bc3ffa9456bef64f78e435f7fd55bfb))
+
 ## [0.42.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.41.0...brief2app--v0.42.0) (2027-01-01)
 
 
