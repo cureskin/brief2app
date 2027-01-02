@@ -40,6 +40,7 @@
         "test": { "type": "string", "minLength": 1, "description": "The test command, run with sh -c on both sides." },
         "createdAt": { "type": "string", "format": "date-time" },
         "deps": { "type": "string", "description": "How the base worktree got its dependencies (none, linked, or the install command)." },
+        "supersededBy": { "type": "integer", "minimum": 1, "description": "Id of a later capture with the same title on the same head commit: this part stays in the record but proof publish ignores it." },
         "noBehaviourChange": { "type": "boolean", "description": "A refactor or migration: the test passes on both sides." },
         "setup": { "type": "string", "minLength": 1, "description": "A ui part's real-backend setup (UI base and head commits with the data-source flag, backend repo and commit, stores, sign-in, seeding, ports), rendered as the section's Setup line." },
         "fault": { "type": "string", "minLength": 1, "description": "What a browser-side route fault in the evidence test produced; rendered as 'fault injected in the browser: ...', never the backend's behaviour." },

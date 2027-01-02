@@ -122,6 +122,7 @@ When artifacts cannot be used (the preview is off for the account, or the extens
 - **`ui` repo:** every code file is UI code, so queries, mocks, hooks and integration e2e need `ui` proof, not `api` and `script` proof. Test files and `scripts/`, `bin/`, `migrations/`, `ci/`, `tools/` files stay `script`. The same role makes `review-scope` set `uiChanged` for the UX review.
 - **`api`, mixed or no profile:** path rules as before (a page, component or style file is `ui`; other code `api`; tests and script folders `script`).
 - **Any role:** a file under the repo's `evalPaths` (globs in its `system-map.json` entry) needs `eval`.
+- **No project profile** (a greenfield run): `repoInfo` falls back to `proof.repos.<repo>` of the run's effective config, with the same two keys (`role`, `evalPaths`). A repo that is in a profile never reads it; a repo in neither is classified by path rules alone. Example: `proof: { repos: { releasebook: { role: api, evalPaths: ['src/prompt/**'] } } }`. The effective config is frozen at `init-run`, so set it in the org config before the run starts.
 - **Docs, CI and dependency manifests only:** `ci`.
 
 `B2A proof check` and `proof publish` read the proof settings from the run's effective config through one function (`proofConfigOfRun`), so they never disagree about `required`, the artifact name or the demo markers.

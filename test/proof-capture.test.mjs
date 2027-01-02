@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { readJsonIfExists, sha256, sha256File } from '../lib/util/fsutil.mjs';
 import { validate } from '../lib/util/validate.mjs';
-import { captureProof, cellText, partProblems, renderBeforeAfter, runTest } from '../lib/core/proof/proof-capture.mjs';
+import { applyCapture, captureProof, cellText, partProblems, renderBeforeAfter, runTest } from '../lib/core/proof/proof-capture.mjs';
 import { validateReport } from '../lib/core/proof/proof-report.mjs';
 import { proofConfig } from '../lib/core/proof/proof.mjs';
 
@@ -135,4 +135,19 @@ test('no demo mode: a ui capture whose page text or output shows a demo marker i
   const backend = { ...part, base: { ...part.base, images: [] }, head: { ...part.head, images: [] } };
   assert.deepEqual(partProblems(backend, { demoMarkers }), [], 'only ui captures (with screenshots) are checked');
   assert.deepEqual(validate('proof-capture.schema.json', readJsonIfExists(path.join(r.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json'))).errors, []);
+});
+
+test('capture: a later capture with the same title on the same head supersedes the earlier one in publish; other titles stay', async (t) => {
+  const r = repo(t);
+  const cap = (title, extra = {}) => captureProof({ runDir: r.runDir, key: KEY, test: 'sh check.sh', worktree: r.wt, base: r.base, title, ...extra });
+  await cap('value', { base: r.head });
+  await cap('other');
+  await cap('value');
+  const file = path.join(r.runDir, 'artifacts', 'proof', 'o__api__7', 'capture.json');
+  const record = readJsonIfExists(file);
+  assert.deepEqual(record.parts.map((x) => [x.id, x.title, x.supersededBy ?? null]), [[1, 'value', 3], [2, 'other', null], [3, 'value', null]]);
+  assert.deepEqual(validate('proof-capture.schema.json', record).errors, []);
+  const { text, errors } = applyCapture({ text: '## Before and after\n', head: r.head, runDir: r.runDir, p: { key: KEY, owner: 'o', name: 'api', number: 7 }, reportDir: path.dirname(file) });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(text.match(/^### .*$/gm), ['### other', '### value']);
 });
