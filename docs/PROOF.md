@@ -4,7 +4,15 @@ Human request, 2026-12-31: developers must share proof of what they changed, a s
 
 ## What is required
 
-Every task PR has a `verification-report` artifact for its **current head commit**. A new push makes the earlier report stale, so a fix round publishes again before it returns.
+Every task PR has a `verification-report` artifact that still holds for its head.
+
+**A report stays valid across later commits** (human decision, 2027-01-02: "we don't need to re generate proof on every small fixes also like handling a review comment if there is no change which can impact the proof"). `proof publish --repo <worktree>` records the **proven files** in `proof-records.json`: the PR's changed files at that head (prose such as `*.md` aside, unless it is an eval prompt or a dependency manifest) and the test files the capture commands name. When the head moves, `proof check` and the digest compare the report's commit with the head (`gh api repos/<repo>/compare/<proof head>...<head>`):
+
+- no proven file changed (a review reply, a change elsewhere, a default-branch merge that leaves them alone): the report is **present**, with its `headSha` and the `commitsSince`; nothing is republished;
+- a proven file changed (a fix to it, even a lint fix, or a default-branch merge that brings a change to it): `proof-stale`, so capture and publish again for the head;
+- the report is also stale when there is nothing to compare: published without `--repo` at the head, from another run, as a PR comment, after rewritten history, or when GitHub lists 300 or more changed files.
+
+The check is by file. A later commit that changes behaviour only through a file the PR had not touched is not flagged: the developer publishes again when they know the report no longer shows what the code does.
 
 | Change | The report holds |
 |---|---|
@@ -68,7 +76,7 @@ Run it once per changed behaviour. `proof publish` then takes the parts for the 
 
 **Evidence-only tests.** Committed e2e tests stay happy flows only; edge cases stay in unit and integration tests. When the change is proven by a scenario that is not a happy flow, write an **evidence-only** test outside the repo (`R/artifacts/proof/<task-id>/evidence-tests/<name>`) and pass `--evidence-test <file> --into <path in the repo>`: capture copies it into both worktrees at that path, runs the command, and removes it from both (with any folder it created). It refuses a path that is tracked in the repo or already exists. The part records the test's source, its sha256 and `evidenceOnly: true`, and the report shows "Evidence-only test (not committed)" with the source in a collapsed `<details>` block. The test is never committed.
 
-**Approval.** The PR approval is the proof approval (human decision, 2027-01-01: "lets consider then pr approved as proof approved, no need of separate process of proof approval"). The reviewer reads the report for the head before approving, and the report must exist for the current head before merge.
+**Approval.** The PR approval is the proof approval (human decision, 2027-01-01: "lets consider then pr approved as proof approved, no need of separate process of proof approval"). The reviewer reads the report before approving, and a report that still holds for the head must exist before merge.
 
 ## The commands (`R/bin/b2a`, or `brief2app`)
 
@@ -93,11 +101,11 @@ proof install
 
 **What is still refused** (nothing is uploaded): secret-looking values left after scrubbing, an SVG that holds tokens or personal data, and what leaves nothing to publish to (a bad PR key or `--type`, a PR that is not open, no readable report file).
 
-`proof check` is read-only and for watchers: it prints `{ pr, head, status, state, reason }` (`state`: `ok`, `route`, `wait`, `off`) and exits 0, 4 (missing or stale, the developer publishes) or 5 (the list could not be read, or artifacts are unavailable and `whenUnavailable` is `block`). Without a PR it checks every open PR of the run.
+`proof check` is read-only and for watchers: it prints `{ pr, head, status, state, reason }`, plus `headSha` and `commitsSince` when the report of an earlier head is still valid, (`state`: `ok`, `route`, `wait`, `off`) and exits 0, 4 (missing or stale, the developer publishes) or 5 (the list could not be read, or artifacts are unavailable and `whenUnavailable` is `block`). Without a PR it checks every open PR of the run.
 
 ## Enforcement
 
-- `watch-prs` and `pr-digest` read `gh pr-artifact list <n> --commit all --json number,name,commitOid,updatedAt` for each open PR (one call per poll until the head has a report) and give the PR an item of kind `proof`: `proof-missing` (no report), `proof-stale` (the report is for an older head) or `proof-comment` (artifacts unavailable, see below). A `proof` item is `ROUTE` to the developer once the checks have reported, and a PR with one is never `MERGE`. The `MERGE` evidence lists `proof: verification-report for <head>`.
+- `watch-prs` and `pr-digest` read `gh pr-artifact list <n> --commit all --json number,name,commitOid,updatedAt` for each open PR (one call per poll, plus a compare when the report is for an earlier head, until the head has a valid report) and give the PR an item of kind `proof`: `proof-missing` (no report), `proof-stale` (the report is for an older head and a proven file changed since, see above) or `proof-comment` (artifacts unavailable, see below). A `proof` item is `ROUTE` to the developer once the checks have reported, and a PR with one is never `MERGE`. The `MERGE` evidence lists `proof: verification-report for <head>`, or for the earlier head with `still valid at <head>`.
 - A list that cannot be read (network, rate limit) is `WAIT` ("proof: could not be read"), never `ROUTE` and never `MERGE`.
 - The merge rules in `skills/build/reference/phases.md` and the delivery manager's **Mergeable now** list require the proof line.
 - Runs that started before proof existed have no `proof` key in their frozen effective config: `proof.required` is off for them. `proof enable <run-id>` records `proof: { required: true }` in that run's effective config, with its provenance, when the human wants proof there too. It never turns anything off, and a run that already has a `proof` key is left as it is.
@@ -116,7 +124,7 @@ When artifacts cannot be used (the preview is off for the account, or the extens
 
 - The digest checks that a report exists for the head, not what is in it; `proof publish` checks the content and lists what it finds, and the reviewer reads it before approving the PR.
 - With `merge.requireApprovalOnHead` off, an approval given before a report was uploaded with problems still merges; the `MERGE` evidence says `not clean`. Anyone with write access can publish an artifact with that name by hand, and `capture.json` is a local file: the hashes stop a hand-typed or edited log in a `proof publish` run, not a person who edits the record itself.
-- A report is bound to one head: after merging the default branch into the PR, publish again (the screenshots upload again).
+- Carrying a report to a later head is by file name (see **A report stays valid across later commits**), and needs the run's `proof-records.json`.
 - Personal data in a screenshot is not detected. The e2e test runs on test or fixture data only.
 - Only the last lines of each side's output are kept (`--lines`); a long log shows its tail.
 

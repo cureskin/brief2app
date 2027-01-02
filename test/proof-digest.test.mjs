@@ -106,6 +106,7 @@ function fakeGh(world) {
       if (world.fail) throw Object.assign(new Error('x'), { stderr: world.fail });
       return JSON.stringify(world.list);
     }
+    if (args[0] === 'api' && /compare/.test(args[1])) return JSON.stringify(world.compare);
     throw new Error(`unexpected gh ${args.join(' ')}`);
   };
   fn.calls = calls;
@@ -147,6 +148,27 @@ test('pollOnce: problems recorded for the head show in the digest and clear on a
   assert.match((await pollOnce({ runDir: dir, gh, config })).digest.prs[0].reasons.at(-1), /not clean: 1 problem/);
   record({});
   assert.equal((await pollOnce({ runDir: dir, gh, config })).digest.prs[0].reasons.at(-1), 'proof: verification-report for 1111111');
+});
+
+test('pollOnce: a report of an earlier head merges after unrelated commits and routes after proven ones change', async (t) => {
+  const old = '2'.repeat(40);
+  const world = { list: [{ number: 3, name: 'verification-report', commitOid: old, updatedAt: '2026-12-30T10:00:00Z' }] };
+  const config = { prWatch: { selfLogin: 'run-agent' }, proof: {} };
+  const poll = async (files) => {
+    const dir = tmpRun(t);
+    fs.writeFileSync(path.join(dir, 'artifacts', 'proof-records.json'), JSON.stringify({ prs: { [KEY]: { name: 'verification-report', headSha: old, files: ['src/a.ts'] } } }));
+    world.compare = { status: 'ahead', commits: [{ sha: HEAD }], files: files.map((filename) => ({ filename })) };
+    const gh = fakeGh(world);
+    const first = (await pollOnce({ runDir: dir, gh, config })).digest.prs[0];
+    return { first, dir, gh };
+  };
+  const kept = await poll(['README.md']);
+  assert.equal(kept.first.verdict, 'MERGE');
+  assert.match(kept.first.reasons.at(-1), /for 2222222, still valid at 1111111/);
+  await pollOnce({ runDir: kept.dir, gh: kept.gh, config });
+  assert.equal(artifactCalls(kept.gh), 1, 'kept while the head and the record stay');
+  const changed = await poll(['src/a.ts']);
+  assert.deepEqual([changed.first.verdict, changed.first.items[0].rule], ['ROUTE', 'proof-stale']);
 });
 
 test('pollOnce: a stale report, a disabled preview and a failing read each give their own verdict', async (t) => {

@@ -105,6 +105,10 @@ function setup(t, world = {}) {
       if (w.listFail) throw Object.assign(new Error('x'), { stderr: w.listFail });
       return JSON.stringify(w.list);
     }
+    if (a === 'api') {
+      if (w.compareFail) throw Object.assign(new Error('x'), { stderr: w.compareFail });
+      return JSON.stringify(w.compare);
+    }
     throw new Error(`unexpected gh ${args.join(' ')}`);
   };
   const git = (args) => {
@@ -333,6 +337,45 @@ test('check: a report uploaded with problems is present but not clean', async (t
   await publishProof(s.base);
   const clean = await checkProof({ key: KEY, runDir: s.runDir, gh: s.gh });
   assert.deepEqual([clean.state, clean.clean, clean.problems], ['ok', undefined, undefined]);
+});
+
+const NEXT = 'd'.repeat(40);
+const compare = (files, o = {}) => ({ status: 'ahead', commits: [{ sha: NEXT }], files: files.map((filename) => ({ filename })), ...o });
+
+test('publish records the files the proof ran or covered, only for a checkout at the head', async (t) => {
+  const s = setup(t, { changed: 'src/pages/Orders.tsx\ndocs/notes.md\nrequirements.txt\n' });
+  await publishProof({ ...s.base, repoDir: '/wt' });
+  const rec = () => readJsonIfExists(path.join(s.runDir, 'artifacts', 'proof-records.json')).prs[KEY];
+  assert.deepEqual(rec().files, ['orders.spec.ts', 'requirements.txt', 'src/pages/Orders.tsx']);
+  await publishProof(s.base);
+  assert.equal(rec().files, undefined);
+});
+
+test('check: a head that moved past the proof keeps it valid unless a proven file changed', async (t) => {
+  const s = setup(t);
+  writeJson(path.join(s.runDir, 'effective-config.json'), { config: { proof: { required: true } } });
+  await publishProof({ ...s.base, repoDir: '/wt' });
+  s.w.pr.headRefOid = NEXT;
+  const chk = () => checkProof({ key: KEY, runDir: s.runDir, gh: s.gh });
+  s.w.compare = compare(['README.md', 'src/other.ts']);
+  const kept = await chk();
+  assert.deepEqual([kept.state, kept.status, kept.head, kept.headSha, kept.commitsSince], ['ok', 'present', NEXT, HEAD, ['ddddddd']]);
+  assert.match(kept.reason, /for aaaaaaa, still valid at ddddddd \(1 commit\(s\) since, no proven file changed\)/);
+  assert.deepEqual(s.w.calls.find((c) => c[0] === 'api'), ['api', `repos/o/api/compare/${HEAD}...${NEXT}`]);
+  for (const file of ['src/pages/Orders.tsx', 'e2e/orders.spec.ts']) {
+    s.w.compare = compare(['src/other.ts', file]);
+    const flagged = await chk();
+    assert.deepEqual([flagged.state, flagged.rule, flagged.status], ['route', 'proof-stale', 'stale'], file);
+    assert.match(flagged.reason, /proven files changed since/);
+  }
+  s.w.compare = compare([], { files: [{ filename: 'src/pages/Renamed.tsx', previous_filename: 'src/pages/Orders.tsx' }] });
+  assert.equal((await chk()).rule, 'proof-stale');
+  s.w.compare = compare([], { status: 'diverged' });
+  assert.equal((await chk()).rule, 'proof-stale', 'rewritten history');
+  s.w.compare = compare(Array.from({ length: 300 }, (_, i) => `x/${i}`));
+  assert.equal((await chk()).rule, 'proof-stale', 'a cut file list');
+  s.w.compareFail = 'i/o timeout';
+  assert.equal((await chk()).state, 'wait');
 });
 
 test('check without a key covers the open tracked PRs only', async (t) => {

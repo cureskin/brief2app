@@ -10,7 +10,7 @@
       "type": "object",
       "required": ["name", "headSha", "mode", "types", "publishedAt"],
       "additionalProperties": false,
-      "description": "The last proof published for the PR: the audit trail. The digest asks GitHub whether the current head has the artifact and reads only `problems` from here.",
+      "description": "The last proof published for the PR: the audit trail. The digest asks GitHub whether the current head has the artifact and reads `problems` and `files` from here.",
       "properties": {
         "name": { "type": "string", "description": "Artifact name (proof.artifactName)." },
         "headSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$", "description": "The PR head the report was published for." },
@@ -22,6 +22,7 @@
         "artifactNumber": { "type": ["integer", "null"], "minimum": 1 },
         "scrubbed": { "type": ["object", "null"], "additionalProperties": { "type": "integer", "minimum": 1 }, "description": "Scrub rule -> number of values masked before publishing." },
         "problems": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Validation problems the report was uploaded with; absent when it was clean." },
+        "files": { "type": "array", "items": { "type": "string" }, "description": "The files the proof ran or covered: the report stays valid on later heads until one changes. Absent when published without --repo at the head." },
         "degraded": { "type": "string", "description": "Why artifacts were unavailable (mode comment)." },
         "publishedAt": { "type": "string", "format": "date-time" }
       }
