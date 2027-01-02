@@ -47,6 +47,7 @@ For a UI part the first row holds the two screenshots and the second row the res
 3. Runs the command in the base worktree, then in the head worktree, each with a timeout (default 600 s), and records the commit, exit code, duration and the last lines of output (default 80). It never edits the output.
 4. With `--screenshots <dir>` (relative to each worktree), copies only the images created after that side's run started, and the page text files (`<name>.txt`) the e2e test saved next to them.
 5. Appends one part to `R/artifacts/proof/<owner>__<repo>__<n>/capture.json` (`schemas/proof-capture.schema.json`) with a sha256 of each output and image, and removes the temporary worktree.
+6. **Re-capture replaces.** A later capture with the same `--title` on the same head commit supersedes the earlier one: the old part stays in `capture.json` marked `supersededBy: <new id>` (the record stays honest), and `proof publish` ignores it, so a wrong capture (for example one taken without `--no-behaviour-change` that passes on the base) never blocks publishing once a correct one is taken. Parts with different titles both stay.
 
 Run it once per changed behaviour. `proof publish` then takes the parts for the PR's current head and refuses:
 

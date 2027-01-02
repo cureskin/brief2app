@@ -336,6 +336,8 @@ proof:
     api: {}                                  # a Tests section (minRequests is accepted and ignored)
     script: {}                               # scripts, CLIs, jobs, migrations: a Run transcript section
     ci: { extraSections: [Rollback] }        # extraSections work for every type
+  repos:                                     # runs with no project profile: role and prompt paths per repo folder
+    releasebook: { role: api, evalPaths: ['src/prompt/**'] }   # role: api|ui|worker|library|client|infra|docs|other
 ```
 
 One human step per GitHub account the runs use: **Settings > Feature preview > Pull Request Artifacts > Enable** (public preview, per user). Without it, `whenUnavailable` decides: `comment` (default) has the developer post the report as a PR comment marked for the head; `block` holds the PR at `WAIT` for you to enable the preview; `skip` asks for no proof. A run whose effective config was written before this key existed is not held back; `brief2app proof enable <run-id>` turns proof on for it.
