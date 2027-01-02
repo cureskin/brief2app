@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.1](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.43.0...brief2app--v0.43.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **proof:** repo role and eval paths without a profile, and a re-capture supersedes ([#155](https://github.com/flashsprintsolutions/brief2app/issues/155)) ([5b4977e](https://github.com/flashsprintsolutions/brief2app/commit/5b4977ecc49158b2928bbe80d3476c5a5dadd73c))
+
 ## [0.43.0](https://github.com/flashsprintsolutions/brief2app/compare/brief2app--v0.42.0...brief2app--v0.43.0) (2027-01-02)
 
 
